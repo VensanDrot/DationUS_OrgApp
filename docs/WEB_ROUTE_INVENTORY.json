@@ -1,0 +1,221 @@
+{
+  "source_commit": "cf6bb80dd5db4aaa72e763290761c66c44cb0dea",
+  "routes": [
+    {
+      "path": "/forgot-password",
+      "native_status": "planned"
+    },
+    {
+      "path": "/login",
+      "native_status": "planned"
+    },
+    {
+      "path": "/register",
+      "native_status": "planned"
+    },
+    {
+      "path": "/verify-otp",
+      "native_status": "planned"
+    },
+    {
+      "path": "/invite/:token",
+      "native_status": "planned"
+    },
+    {
+      "path": "/customer-invite/:token",
+      "native_status": "planned"
+    },
+    {
+      "path": "/terms",
+      "native_status": "planned"
+    },
+    {
+      "path": "/privacy",
+      "native_status": "planned"
+    },
+    {
+      "path": "/pay/:token",
+      "native_status": "planned"
+    },
+    {
+      "path": "/save-card/:token",
+      "native_status": "planned"
+    },
+    {
+      "path": "/profile/setup",
+      "native_status": "planned"
+    },
+    {
+      "path": "/",
+      "native_status": "planned"
+    },
+    {
+      "path": "dashboard",
+      "native_status": "planned"
+    },
+    {
+      "path": "my-day",
+      "native_status": "planned"
+    },
+    {
+      "path": "my-calendar",
+      "native_status": "planned"
+    },
+    {
+      "path": "bookings",
+      "native_status": "planned"
+    },
+    {
+      "path": "bookings/:bookingId",
+      "native_status": "planned"
+    },
+    {
+      "path": "intake-forms",
+      "native_status": "planned"
+    },
+    {
+      "path": "intake-forms/:serviceId",
+      "native_status": "planned"
+    },
+    {
+      "path": "action-inbox",
+      "native_status": "planned"
+    },
+    {
+      "path": "customer-follow-up",
+      "native_status": "planned"
+    },
+    {
+      "path": "customer-follow-up/settings",
+      "native_status": "planned"
+    },
+    {
+      "path": "recovery-report",
+      "native_status": "planned"
+    },
+    {
+      "path": "worker-earnings",
+      "native_status": "planned"
+    },
+    {
+      "path": "waitlist",
+      "native_status": "planned"
+    },
+    {
+      "path": "waitlist/new",
+      "native_status": "planned"
+    },
+    {
+      "path": "day-closures",
+      "native_status": "planned"
+    },
+    {
+      "path": "booking-recovery",
+      "native_status": "planned"
+    },
+    {
+      "path": "classes",
+      "native_status": "planned"
+    },
+    {
+      "path": "classes/programs/new",
+      "native_status": "planned"
+    },
+    {
+      "path": "classes/programs/:serviceId",
+      "native_status": "planned"
+    },
+    {
+      "path": "transactions",
+      "native_status": "planned"
+    },
+    {
+      "path": "orgs/create",
+      "native_status": "planned"
+    },
+    {
+      "path": "orgs/:org_id/settings",
+      "native_status": "planned"
+    },
+    {
+      "path": "settings",
+      "native_status": "planned"
+    },
+    {
+      "path": "notifications",
+      "native_status": "planned"
+    },
+    {
+      "path": "docs",
+      "native_status": "planned"
+    },
+    {
+      "path": "branches",
+      "native_status": "planned"
+    },
+    {
+      "path": "branches/new",
+      "native_status": "planned"
+    },
+    {
+      "path": "branches/:branchId/edit",
+      "native_status": "planned"
+    },
+    {
+      "path": "services",
+      "native_status": "planned"
+    },
+    {
+      "path": "categories",
+      "native_status": "planned"
+    },
+    {
+      "path": "services/categories",
+      "native_status": "planned"
+    },
+    {
+      "path": "services/new",
+      "native_status": "planned"
+    },
+    {
+      "path": "services/:serviceId",
+      "native_status": "planned"
+    },
+    {
+      "path": "customers",
+      "native_status": "planned"
+    },
+    {
+      "path": "customers/:customerId",
+      "native_status": "planned"
+    },
+    {
+      "path": "team",
+      "native_status": "planned"
+    },
+    {
+      "path": "team/invite",
+      "native_status": "planned"
+    },
+    {
+      "path": "team/roles",
+      "native_status": "planned"
+    },
+    {
+      "path": "team/members/:memberId/edit",
+      "native_status": "planned"
+    },
+    {
+      "path": "team/workers/:workerId/edit",
+      "native_status": "planned"
+    },
+    {
+      "path": "workers",
+      "native_status": "planned"
+    },
+    {
+      "path": "*",
+      "native_status": "planned"
+    }
+  ]
+}

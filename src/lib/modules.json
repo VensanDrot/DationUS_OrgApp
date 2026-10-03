@@ -1,0 +1,212 @@
+[
+  {
+    "id": "dashboard",
+    "title": "Dashboard",
+    "group": "Overview",
+    "path": "/dashboard",
+    "icon": "LayoutDashboard",
+    "permissions": [
+      "VIEW_BOOKINGS"
+    ],
+    "organizationWide": false
+  },
+  {
+    "id": "action-inbox",
+    "title": "Needs attention",
+    "group": "Overview",
+    "path": "/action-inbox",
+    "icon": "Inbox",
+    "permissions": [
+      "VIEW_BOOKINGS"
+    ],
+    "organizationWide": false
+  },
+  {
+    "id": "bookings",
+    "title": "Bookings",
+    "group": "Scheduling",
+    "path": "/bookings",
+    "icon": "CalendarDays",
+    "permissions": [
+      "VIEW_BOOKINGS"
+    ],
+    "organizationWide": false
+  },
+  {
+    "id": "classes",
+    "title": "Classes",
+    "group": "Scheduling",
+    "path": "/classes",
+    "icon": "UsersRound",
+    "permissions": [
+      "VIEW_BOOKINGS"
+    ],
+    "organizationWide": false
+  },
+  {
+    "id": "waitlist",
+    "title": "Waitlist",
+    "group": "Scheduling",
+    "path": "/waitlist",
+    "icon": "UsersRound",
+    "permissions": [
+      "VIEW_BOOKINGS"
+    ],
+    "organizationWide": false
+  },
+  {
+    "id": "day-closures",
+    "title": "Day closures",
+    "group": "Scheduling",
+    "path": "/day-closures",
+    "icon": "CalendarX2",
+    "permissions": [
+      "VIEW_BOOKINGS"
+    ],
+    "organizationWide": false
+  },
+  {
+    "id": "booking-recovery",
+    "title": "Cancellation recovery",
+    "group": "Scheduling",
+    "path": "/booking-recovery",
+    "icon": "CalendarDays",
+    "permissions": [
+      "VIEW_BOOKINGS"
+    ],
+    "organizationWide": false
+  },
+  {
+    "id": "branches",
+    "title": "Branches",
+    "group": "Business",
+    "path": "/branches",
+    "icon": "MapPin",
+    "permissions": [
+      "VIEW_BRANCHES"
+    ],
+    "organizationWide": false
+  },
+  {
+    "id": "services",
+    "title": "Services",
+    "group": "Business",
+    "path": "/services",
+    "icon": "Scissors",
+    "permissions": [
+      "VIEW_SERVICES"
+    ],
+    "organizationWide": false
+  },
+  {
+    "id": "categories",
+    "title": "Categories",
+    "group": "Business",
+    "path": "/categories",
+    "icon": "Tags",
+    "permissions": [
+      "VIEW_SERVICES"
+    ],
+    "organizationWide": true
+  },
+  {
+    "id": "intake-forms",
+    "title": "Pre-visit questions",
+    "group": "Business",
+    "path": "/intake-forms",
+    "icon": "FileCheck2",
+    "permissions": [
+      "MANAGE_INTAKE"
+    ],
+    "organizationWide": true
+  },
+  {
+    "id": "customers",
+    "title": "Customers",
+    "group": "People",
+    "path": "/customers",
+    "icon": "UserRound",
+    "permissions": [
+      "VIEW_CUSTOMERS"
+    ],
+    "organizationWide": false
+  },
+  {
+    "id": "customer-follow-up",
+    "title": "Customer follow-up",
+    "group": "People",
+    "path": "/customer-follow-up",
+    "icon": "CalendarDays",
+    "permissions": [
+      "VIEW_CUSTOMERS",
+      "VIEW_BOOKINGS"
+    ],
+    "organizationWide": false
+  },
+  {
+    "id": "team",
+    "title": "Team",
+    "group": "People",
+    "path": "/team",
+    "icon": "Users",
+    "permissions": [
+      "VIEW_WORKERS"
+    ],
+    "organizationWide": false
+  },
+  {
+    "id": "team-roles",
+    "title": "Roles & permissions",
+    "group": "People",
+    "path": "/team/roles",
+    "icon": "ShieldCheck",
+    "permissions": [
+      "VIEW_ROLES"
+    ],
+    "organizationWide": false
+  },
+  {
+    "id": "transactions",
+    "title": "Transactions",
+    "group": "Payments & reports",
+    "path": "/transactions",
+    "icon": "Receipt",
+    "permissions": [
+      "VIEW_BILLING"
+    ],
+    "organizationWide": false
+  },
+  {
+    "id": "recovery-report",
+    "title": "Recovery report",
+    "group": "Payments & reports",
+    "path": "/recovery-report",
+    "icon": "ChartNoAxesCombined",
+    "permissions": [
+      "VIEW_BILLING",
+      "VIEW_BOOKINGS"
+    ],
+    "organizationWide": false
+  },
+  {
+    "id": "worker-earnings",
+    "title": "Worker earnings",
+    "group": "Payments & reports",
+    "path": "/worker-earnings",
+    "icon": "ChartNoAxesCombined",
+    "permissions": [
+      "VIEW_BILLING",
+      "VIEW_BOOKINGS"
+    ],
+    "organizationWide": false
+  },
+  {
+    "id": "docs",
+    "title": "Documentation",
+    "group": "Help",
+    "path": "/docs",
+    "icon": "BookOpen",
+    "permissions": [],
+    "organizationWide": false
+  }
+]

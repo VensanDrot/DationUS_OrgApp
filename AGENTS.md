@@ -39,3 +39,7 @@ Docs: https://docs.expo.dev/eas/index.md
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
 - Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+
+## Dation design and product rules
+
+The Org website is the reference: ../DationUS_OrgPlatform/src/index.css and src/components/ui. Preserve exact semantic colors, Inter, the original logo, and Lucide icon language. Reuse pure TypeScript libraries/contracts, not DOM components. The goal is full feature parity; update docs/PARITY.md and the route inventory as native screens land. Never label a preview or browser handoff as a completed native feature. Keep preview data separate from authenticated data. Do not introduce auth bypasses or simulate payment success. All payment and scheduling rules remain backend-authoritative. No production app-store submission, signing setup, or Terminal enablement without explicit authorization.
