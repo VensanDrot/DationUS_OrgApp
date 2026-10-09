@@ -1,0 +1,277 @@
+import { LoadingState } from "./LoadingState";
+import { useEffect, useState } from "react";
+import { View, Switch } from "react-native";
+import { router } from "expo-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Button, Card, Label, Muted } from "./ui";
+import { Field } from "./Field";
+import { api, errorText } from "../lib/session";
+import { useT } from "../lib/i18n";
+import { usePreferences } from "../lib/preferences";
+import type { WorkerOrganization } from "../lib/organizations";
+import type { Booking, BookingNoShowPreview } from "../types/booking.types";
+export function WorkerActions({
+  booking,
+  org,
+}: {
+  booking: Booking;
+  org: WorkerOrganization;
+}) {
+  const t = useT();
+  const locale = usePreferences((s) => s.locale);
+  const cache = useQueryClient();
+  const [action, setAction] = useState<"no-show" | "arrival" | null>(null);
+  const [reason, setReason] = useState("");
+  const [waive, setWaive] = useState(false);
+  const can = (permission: string) => org.permissions.includes(permission);
+  const prefix = `/worker/${org.id}/bookings/${booking.id}`;
+  const preview = useQuery({
+    queryKey: ["worker", org.id, org.worker_id, "no-show", booking.id],
+    enabled: action === "no-show",
+    retry: false,
+    queryFn: ({ signal }) =>
+      api
+        .get<BookingNoShowPreview>(prefix + "/no-show-preview", { signal })
+        .then((r) => r.data),
+  });
+  const mutation = useMutation({
+    mutationFn: (body: {
+      status: string;
+      reason?: string;
+      no_show_fee_action?: "WAIVE" | "APPLY";
+    }) => api.patch(prefix + "/status", body),
+    onSuccess: async () => {
+      setAction(null);
+      setReason("");
+      setWaive(false);
+      await cache.invalidateQueries({ queryKey: ["worker", org.id] });
+    },
+  });
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+  const starts = new Date(booking.starts_at).getTime();
+  const canRecover =
+    booking.status === "NO_SHOW" &&
+    can("START_OWN_APPOINTMENT") &&
+    (can("WAIVE_OWN_NO_SHOW_FEE") ||
+      (booking.cancellation_fee_cents === 0 &&
+        booking.deposit_retained_cents === 0 &&
+        booking.deposit_cancellation_credit_cents === 0));
+  const money = (cents: number) =>
+    new Intl.NumberFormat(locale, {
+      style: "currency",
+      currency: booking.currency,
+    }).format(cents / 100);
+  const show = (next: typeof action) => {
+    mutation.reset();
+    setReason("");
+    setWaive(false);
+    setAction(next);
+  };
+  return (
+    <View style={{ gap: 10 }}>
+      <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+        {booking.status === "CONFIRMED" && can("START_OWN_APPOINTMENT") ? (
+          <Button
+            label={t("Start")}
+            disabled={starts - now > 3600000 || mutation.isPending}
+            onPress={() => mutation.mutate({ status: "IN_PROGRESS" })}
+          />
+        ) : null}
+        {(booking.status === "IN_PROGRESS" ||
+          (booking.status === "CONFIRMED" && starts <= now)) &&
+        can("COMPLETE_OWN_APPOINTMENT") ? (
+          <Button
+            label={t("Complete")}
+            disabled={mutation.isPending}
+            onPress={() => mutation.mutate({ status: "COMPLETED" })}
+          />
+        ) : null}
+        {booking.status === "CONFIRMED" &&
+        starts <= now &&
+        can("MARK_OWN_NO_SHOW") ? (
+          <Button
+            secondary
+            label={t("No-show")}
+            disabled={mutation.isPending}
+            onPress={() => show("no-show")}
+          />
+        ) : null}
+        {canRecover ? (
+          <Button
+            secondary
+            label={t("Customer arrived")}
+            disabled={mutation.isPending}
+            onPress={() => show("arrival")}
+          />
+        ) : null}
+        {can("RECORD_OWN_PAYMENT") || can("SEND_OWN_PAYMENT_LINK") ? (
+          <Button
+            secondary
+            label={t("Payments")}
+            onPress={() =>
+              router.push({
+                pathname: "/worker-payment/[id]",
+                params: {
+                  id: booking.id,
+                  date: new Intl.DateTimeFormat("en-CA", {
+                    timeZone: booking.branch_timezone_snapshot,
+                    year: "numeric",
+                    month: "2-digit",
+                    day: "2-digit",
+                  }).format(new Date(booking.starts_at)),
+                },
+              })
+            }
+          />
+        ) : null}
+      </View>
+      {booking.status === "CONFIRMED" &&
+      starts - now > 3600000 &&
+      can("START_OWN_APPOINTMENT") ? (
+        <Muted>{t("Available one hour before the appointment")}</Muted>
+      ) : null}
+      {mutation.error ? (
+        <Label accessibilityRole="alert">
+          {errorText(mutation.error, t("Appointment wasn't updated"))}
+        </Label>
+      ) : null}
+      {action ? (
+        <Card>
+          <Label>
+            {t(
+              action === "no-show"
+                ? "Mark customer as no-show"
+                : "Customer arrived after no-show",
+            )}
+          </Label>
+          {action === "no-show" ? (
+            <>
+              <Muted>
+                {t(
+                  "Review the financial outcome before changing the appointment.",
+                )}
+              </Muted>
+              {preview.isPending ? (
+                <LoadingState />
+              ) : preview.error ? (
+                <>
+                  <Label>
+                    {errorText(preview.error, t("Unable to load. Try again."))}
+                  </Label>
+                  <Button
+                    secondary
+                    label={t("Retry")}
+                    onPress={() => {
+                      void preview.refetch();
+                    }}
+                  />
+                </>
+              ) : preview.data ? (
+                <>
+                  <Label>
+                    {t("Policy fee")}: {money(preview.data.fee_cents)}
+                  </Label>
+                  <Muted>
+                    {t("Deposit retained")}:{" "}
+                    {money(preview.data.deposit_retained_cents)}
+                  </Muted>
+                  <Muted>
+                    {t("Additional balance")}:{" "}
+                    {money(preview.data.additional_fee_cents)}
+                  </Muted>
+                  {preview.data.enrollment_covered ? (
+                    <Muted>
+                      {t(
+                        preview.data.enrollment_credit_effect === "RETURNED"
+                          ? "No cash fee. The visit credit will be returned to its original enrollment cycle."
+                          : preview.data.enrollment_credit_effect === "RETAINED"
+                            ? "No cash fee. The visit credit will remain used."
+                            : "No cash fee. No visit credit will be deducted.",
+                      )}
+                    </Muted>
+                  ) : null}
+                  {can("WAIVE_OWN_NO_SHOW_FEE") &&
+                  (preview.data.fee_cents > 0 ||
+                    preview.data.deposit_retained_cents > 0) ? (
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 8,
+                      }}
+                    >
+                      <Switch
+                        accessibilityLabel={t("Waive the no-show fee")}
+                        value={waive}
+                        disabled={mutation.isPending}
+                        onValueChange={setWaive}
+                      />
+                      <Label>{t("Waive the no-show fee")}</Label>
+                    </View>
+                  ) : null}
+                  {!waive && preview.data.additional_fee_cents > 0 ? (
+                    <Muted>
+                      {t(
+                        preview.data.automatic_collection_requested
+                          ? "Confirming requests automatic collection from an authorized card."
+                          : "The fee will be recorded but not charged. A manager can collect it or send a payment request.",
+                      )}
+                    </Muted>
+                  ) : null}
+                </>
+              ) : null}
+            </>
+          ) : (
+            <Muted>
+              {t(
+                Number(booking.cancellation_fee_paid_cents ?? 0) > 0
+                  ? "A no-show fee was already collected. It will remain recorded for a manager to review or refund; it will not reduce the service balance."
+                  : "Any uncollected no-show fee and open no-show payment link will be cancelled.",
+              )}
+            </Muted>
+          )}
+          {action === "arrival" || waive ? (
+            <Field
+              label={t("Reason")}
+              value={reason}
+              onChangeText={setReason}
+              editable={!mutation.isPending}
+              maxLength={500}
+            />
+          ) : null}
+          <Button
+            label={t(
+              action === "no-show" ? "Confirm no-show" : "Resume appointment",
+            )}
+            loading={mutation.isPending}
+            disabled={
+              (action === "no-show" && !preview.isSuccess) ||
+              ((waive || action === "arrival") && !reason.trim())
+            }
+            onPress={() =>
+              mutation.mutate(
+                action === "arrival"
+                  ? { status: "IN_PROGRESS", reason: reason.trim() }
+                  : {
+                      status: "NO_SHOW",
+                      no_show_fee_action: waive ? "WAIVE" : "APPLY",
+                      ...(waive ? { reason: reason.trim() } : {}),
+                    },
+              )
+            }
+          />
+          <Button
+            secondary
+            label={t("Cancel")}
+            disabled={mutation.isPending}
+            onPress={() => setAction(null)}
+          />
+        </Card>
+      ) : null}
+    </View>
+  );
+}

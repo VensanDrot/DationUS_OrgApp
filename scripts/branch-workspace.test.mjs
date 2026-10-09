@@ -1,0 +1,288 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import ts from "typescript";
+const compile = (source) =>
+  ts.transpileModule(source, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+      jsx: ts.JsxEmit.ReactJSX,
+    },
+  }).outputText;
+function load(path, deps = {}, extra = {}) {
+  const exports = {};
+  vm.runInNewContext(compile(readFileSync(path, "utf8")), {
+    exports,
+    Intl,
+    URL,
+    require: (k) => deps[k],
+    ...extra,
+  });
+  return exports;
+}
+const money = load("src/lib/money.ts");
+const model = load("src/lib/branchForm.ts", { "./money": money, "./paymentPolicyForm": load("src/lib/paymentPolicyForm.ts") });
+const jsx = (type, props) => ({ type, props });
+function nodes(n) {
+  if (Array.isArray(n)) return n.flatMap(nodes);
+  if (!n || typeof n !== "object" || !n.props) return [];
+  return [n, ...nodes(n.props.children)];
+}
+function workspace({ canEdit = true, width = 390 } = {}) {
+  const states = [],
+    refs = [],
+    events = [],
+    exports = {};
+  let index = 0,
+    refIndex = 0,
+    leave,
+    gate = false,
+    hold;
+  const branch = {
+    id: "branch-a",
+    name: "Downtown",
+    is_active: true,
+    timezone: "America/New_York",
+    phone: "",
+    email: "",
+    description: "",
+    org_policy_defaults: { cancellation_tiers: true, no_show_fee: true },
+    opening_hours: null,
+    customer_payment_policy_override: null,
+    public_booking_enabled_override: null,
+  };
+  let stored = { ...branch };
+  const org = { id: "org-a", branch_scope: null },
+    user = { id: "user-a" };
+  const state = { organization: org, mode: "management" };
+  const permits = (_o, permissions) =>
+    canEdit ||
+    !permissions.some((p) =>
+      ["UPDATE_BRANCH", "CREATE_BRANCH", "MANAGE_ORG_SETTINGS"].includes(p),
+    );
+  const api = {
+    get: async () => ({ data: stored }),
+    patch: async (_url, body) => {
+      events.push(body);
+      if (hold) await hold;
+      stored = { ...stored, ...body };
+      return { data: stored };
+    },
+  };
+  const deps = {
+    react: {
+      useState: (initial) => {
+        const i = index++;
+        if (!(i in states))
+          states[i] = typeof initial === "function" ? initial() : initial;
+        return [
+          states[i],
+          (next) => {
+            states[i] = typeof next === "function" ? next(states[i]) : next;
+          },
+        ];
+      },
+      useRef: (initial) => (refs[refIndex++] ??= { current: initial }),
+    },
+    "react/jsx-runtime": { jsx, jsxs: jsx },
+    "react-native": {
+      View: "View",
+      Pressable: "Pressable",
+      Linking: { openURL: async () => {} },
+      useWindowDimensions: () => ({ width, fontScale: 1 }),
+    },
+    "expo-router": {
+      router: { replace: (v) => events.push(v), canGoBack: () => false },
+    },
+    "@tanstack/react-query": {
+      useQueryClient: () => ({ invalidateQueries() {} }),
+    },
+    "../design/theme": {
+      useTheme: () => ({ colors: {}, dark: true }),
+      fonts: { medium: "Inter" },
+    },
+    "../lib/session": {
+      api,
+      errorText: (e) => e.message,
+      useSession: Object.assign((f) => f({ user }), {
+        getState: () => ({ user }),
+      }),
+    },
+    "../lib/organizations": {
+      permits,
+      useOrganization: Object.assign((f) => f(state), {
+        getState: () => state,
+      }),
+    },
+    "../lib/i18n": { useT: () => (s) => s },
+    "../lib/branchForm": model,
+    "../lib/customerForm": {
+      customerWriteUncertain: (status) => !status || status >= 500,
+    },
+    "../lib/photos": { canManagePhotos: () => canEdit },
+    "../lib/toast": { showSuccess: () => events.push("success") },
+    "../lib/unsavedChanges": {
+      requestLeave: (action) => {
+        if (gate) leave = action;
+        else action();
+      },
+    },
+    "../hooks/useUnsavedChanges": { useUnsavedChanges() {} },
+  };
+  const source = readFileSync("src/components/BranchEditor.tsx", "utf8");
+  const ast = ts.createSourceFile(
+    "branch.tsx",
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TSX,
+  );
+  for (const item of ast.statements)
+    if (ts.isImportDeclaration(item)) {
+      const path = item.moduleSpecifier.text;
+      if (!(path in deps))
+        deps[path] = Object.fromEntries(
+          (item.importClause?.namedBindings?.elements ?? []).map((n) => [
+            n.name.text,
+            n.name.text,
+          ]),
+        );
+    }
+  vm.runInNewContext(compile(source + "\nexports.Form = Form;"), {
+    exports,
+    Intl,
+    URL,
+    require: (k) => deps[k],
+  });
+  const render = () => {
+    index = 0;
+    refIndex = 0;
+    return nodes(
+      exports.Form({
+        branch,
+        defaults: branch.org_policy_defaults,
+        reload: async () => {},
+      }),
+    );
+  };
+  return {
+    render,
+    events,
+    branch,
+    block() {
+      gate = true;
+    },
+    accept() {
+      gate = false;
+      leave();
+    },
+    defer(p) {
+      hold = p;
+    },
+    field: (label) =>
+      render().find((n) => n.type === "Field" && n.props.label === label),
+    button: (label) =>
+      render().find((n) => n.type === "Button" && n.props.label === label),
+  };
+}
+test("branch workspace has the website tab order, named heading and top save/discard actions", () => {
+  const f = workspace(),
+    tree = f.render();
+  assert.equal(
+    tree.find((n) => n.type === "PageHeader").props.title,
+    "Edit · Downtown",
+  );
+  assert.deepEqual(
+    Array.from(tree.find((n) => n.type === "Tabs").props.items, (x) => x.label),
+    [
+      "Details",
+      "Policies & booking",
+      "Hours",
+      "Workers",
+      "Services",
+      "Reviews",
+      "Translations",
+    ],
+  );
+  assert.deepEqual(
+    tree
+      .filter((n) => n.type === "Card" && n.props.title)
+      .map((n) => n.props.title),
+    ["Basic info", "Contact", "Address", "Location preview"],
+  );
+  assert.equal(f.button("Save changes").props.disabled, true);
+  assert.equal(f.field("Branch name").props.required, true);
+});
+test("discard restores the branch draft and a blocked tab change keeps Details visible", () => {
+  const f = workspace();
+  f.field("Branch name").props.onChangeText("Changed");
+  assert.equal(f.button("Save changes").props.disabled, false);
+  f.block();
+  f.render()
+    .find((n) => n.type === "Tabs")
+    .props.onChange("hours");
+  assert.equal(
+    f.render().find((n) => n.type === "Tabs").props.value,
+    "details",
+  );
+  f.button("Discard changes").props.onPress();
+  assert.equal(f.field("Branch name").props.value, "Downtown");
+  f.accept();
+  assert.ok(f.render().some((n) => n.type === "BranchExceptions"));
+});
+test("branch saves stay in the editor, use persisted normalization and suppress duplicate writes", async () => {
+  const f = workspace();
+  let release;
+  f.defer(new Promise((resolve) => (release = resolve)));
+  f.field("Branch name").props.onChangeText("  Uptown  ");
+  f.button("Save changes").props.onPress();
+  f.button("Save changes").props.onPress();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(f.events.filter((e) => e && typeof e === "object").length, 1);
+  assert.equal(f.field("Branch name").props.editable, false);
+  release();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(f.field("Branch name").props.value, "Uptown");
+  assert.equal(f.button("Save changes").props.disabled, true);
+  f.field("Branch name").props.onChangeText("Midtown");
+  f.button("Save changes").props.onPress();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(f.field("Branch name").props.value, "Midtown");
+});
+test("branch read-only access does not expose mutation controls or translations", () => {
+  const f = workspace({ canEdit: false }),
+    tree = f.render();
+  assert.equal(f.button("Save changes"), undefined);
+  assert.equal(f.field("Branch name").props.editable, false);
+  assert.equal(
+    tree
+      .find((n) => n.type === "Tabs")
+      .props.items.some((t) => t.value === "translations"),
+    false,
+  );
+});
+test("worker and service tabs render independently and reviews remain reachable", () => {
+  const f = workspace();
+  for (const tab of ["workers", "services"]) {
+    f.render()
+      .find((n) => n.type === "Tabs")
+      .props.onChange(tab);
+    assert.equal(
+      f.render().find((n) => n.type === "BranchTools").props.section,
+      tab,
+    );
+  }
+  f.render()
+    .find((n) => n.type === "Tabs")
+    .props.onChange("reviews");
+  assert.ok(f.render().find((n) => n.type === "RecordActivity").props.reviews);
+});
+test("branch status remains part of the validated save payload", () => {
+  const draft = model.branchDraft();
+  draft.name = "Branch";
+  assert.equal(model.branchPayload(draft).is_active, true);
+  draft.is_active = false;
+  assert.equal(model.branchPayload(draft).is_active, false);
+});

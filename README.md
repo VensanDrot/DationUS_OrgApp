@@ -4,7 +4,7 @@ Dation Business for iOS and Android. React Native + Expo + TypeScript, aligned w
 
 ## Current status
 
-**Initialized native foundation, not a completed port.** Runs a native welcome screen, searchable module navigation, module handoff pages, theme controls and English/Spanish/Russian localization. There is no simulated business data or working payment button. Authentication, live organization data and native business mutations are not connected yet. Links explicitly open the existing Org website in the browser; this is not a WebView wrapper.
+**Native port in progress; not full feature parity.** Connected screens include staff login/challenge/registration/reset/legal acceptance, organization selection, dashboard summary, bookings and appointment creation, directory/detail views, classes, notifications, profile names, transactions, worker earnings and cash recording. Many administration and payment workflows remain unfinished; see the detailed parity checklist. Startup opens sign in directly, or the selected workspace/organization chooser for an existing session. Registration and password recovery are accessible from sign in. The old welcome and feature-preview routes redirect into this flow. No WebView is used.
 
 The goal is full Org platform parity, including detailed administration, not only a staff checkout app. `docs/WEB_ROUTE_INVENTORY.json` captures every web route at the source revision. `docs/PARITY.md` tracks the remaining work.
 
@@ -23,6 +23,8 @@ npm run check
 npm run export     # bundle validation for all three platforms
 ```
 
+Simulator Keychain errors (`required entitlement is not present`) indicate an incorrectly signed build. Rebuild with `npm run ios`; do not pass `CODE_SIGNING_ALLOWED=NO`. For a custom simulator-only Xcode build, use `CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-`. Xcode generates the simulator application identifier and embeds it in the executable's `__TEXT,__entitlements` section; the normal `codesign` entitlement output can be empty for this simulator build. Do not hardcode a fake team ID in app configuration or apply simulator signing flags to physical-device/release builds. Reinstall the corrected build without uninstalling the app, then verify session restoration after a cold restart.
+
 For a physical phone, set the public website/API URLs to the development computer's reachable LAN address. `localhost` on the phone refers to the phone. Production URLs must use HTTPS. Public Expo variables are bundled into the app: never add secrets.
 
 EAS development/preview/production profiles are included. Link the project to the intended Expo account before `npx eas-cli@latest build --profile development --platform ios` (or Android). No cloud project, signing credentials, app-store record or paid build has been created. Bundle IDs `com.dationus.orgapp` are provisional until registered.
@@ -36,8 +38,18 @@ EAS development/preview/production profiles are included. Link the project to th
 
 ## Security boundary
 
-Native session support must be designed and tested before connecting login. The existing staff web flow uses an HTTP-only refresh cookie. Do not copy browser tokens, store passwords, fabricate session claims or disable CSRF/origin checks. Keep tenant/branch enforcement, legal acceptance, OTP/challenge and refresh-family revocation on the server. Use a reviewed native credential transport with OS-protected storage for persisted credentials.
+The backend must include `/auth/native/login`, `/auth/native/verify-otp`, `/auth/native/refresh` and `/auth/native/logout`. These reuse existing staff authentication, challenges, rate limits and session revocation. They reject browser origins, cookies and fetch metadata; existing web cookie endpoints are unchanged. The app keeps access tokens in memory and refresh tokens in Expo SecureStore. Passwords are never persisted. The web preview deliberately cannot sign in through the native transport.
 
-Preview navigation shows the module catalog only, never business records. Its permission metadata is a porting reference, not an authorization mechanism. Authenticated navigation must enforce effective permissions and branch scope and clear cached data on account/workspace change.
+Tenant and branch authorization remain server-enforced. Native routes also gate permissions; changing accounts clears cached organization data. Booking creation and cash recording persist an idempotency key before submission and reuse it after uncertain failures. They do not automatically submit mutations offline. Cash recording records money already received; it does not charge a card.
+
+For Android emulators use the host address (normally `10.0.2.2`) instead of `localhost`. Physical phones require a reachable LAN address. Never expose a development API publicly to make login work.
 
 Tap to Pay is planned, not installed or enabled. It needs a compatible Stripe Terminal SDK/config plugin, native development builds, eligible devices/accounts, iOS entitlement approval, connected-account location mapping, audited backend payment endpoints and real-device testing. Never use a successful UI animation as payment confirmation.
+
+## Xcode 27 / iOS 27
+
+Expo 57 requires the `expo-build-properties` plugin with `ios.enableSceneSupport: true` (included in app.json). Without it iOS terminates the app at launch with “UIScene life cycle is required”. After pulling configuration changes, run `npx expo prebuild --platform ios` and `npm run ios` to rebuild the native app. Restarting Metro alone cannot update the installed app's native lifecycle.
+
+## Phone notification setup
+
+See [Setting up phone notifications](docs/PUSH_NOTIFICATIONS_SETUP.md) for the owner checklist, Apple/Firebase/Expo configuration, server deployment and device tests. Push is opt-in and remains disabled without configuration.

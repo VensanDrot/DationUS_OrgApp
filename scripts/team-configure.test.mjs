@@ -1,0 +1,248 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import vm from "node:vm";
+import { readFileSync } from "node:fs";
+import ts from "typescript";
+const jsx = (type, props) => ({ type, props });
+const nodes = (n) =>
+  Array.isArray(n)
+    ? n.flatMap(nodes)
+    : n?.props
+      ? [n, ...nodes(n.props.children)]
+      : [];
+const flush = async () => {
+  for (let i = 0; i < 30; i++) await Promise.resolve();
+};
+const profile = {};
+vm.runInNewContext(ts.transpileModule(readFileSync("src/lib/team/profile.ts", "utf8"), {compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{exports:profile});
+function fixture(kind = "staff") {
+  const person = {
+    id: "staff-a",
+    is_active: true,
+    invite_status: "ACCEPTED",
+    created_at: "2026-01-01",
+    role: { id: "role-a", name: "MANAGER" },
+    user: { id: "person-a", first_name: "Sam", last_name: "Person" },
+    branches: [],
+    latest_invite: null,
+  };
+  if (kind === "workers") { delete person.role; Object.assign(person,{profession:"Stylist",about:"Original",show_on_booking:true,accepts_tips:true,enable_sms:false,branches:[{branch_id:"secondary",branch_name:"Second",is_primary:false},{branch_id:"primary",branch_name:"First",is_primary:true},{branch_id:"inactive",branch_name:"Old",is_primary:false,is_active:false}]}); }
+  const org = {
+    id: "org-a",
+    branch_scope: null,
+    role: { name: "ORG_OWNER" },
+    effective_permissions: [],
+  };
+  const access = { organization: org, mode: "management" },
+    session = { user: { id: "actor-a" } };
+  let effects = [];
+  const states = [],
+    refs = [],
+    writes = [];
+  let si = 0,
+    ri = 0,
+    options,
+    queryHold,
+    failWrite = false;
+  const react = {
+    useEffect(fn) { effects.push(fn); },
+    useState(init) {
+      const i = si++;
+      if (!(i in states))
+        states[i] = typeof init === "function" ? init() : init;
+      return [
+        states[i],
+        (value) => {
+          states[i] = typeof value === "function" ? value(states[i]) : value;
+        },
+      ];
+    },
+    useRef(init) {
+      return (refs[ri++] ??= { current: init });
+    },
+  };
+  const useOrg = Object.assign((fn) => fn(access), { getState: () => access }),
+    useSession = Object.assign((fn) => fn(session), {
+      getState: () => session,
+    });
+  const api = {
+    get: async () => {
+      if (queryHold) await queryHold;
+      return { data: person };
+    },
+    patch: async (url, body) => {
+      writes.push({ url, body });
+      if (failWrite) throw Error("response lost");
+      return { data: person };
+    },
+  };
+  const exports = {};
+  const deps = {
+    react,
+    "../../../design/theme": {useTheme:()=>({colors:{}})},
+    "../../../lib/team/profile": profile,
+    "react/jsx-runtime": { jsx, jsxs: jsx },
+    "react-native": {
+      View: "View",
+      useWindowDimensions: () => ({ width: 390 }),
+    },
+    "expo-router": { router: {}, useLocalSearchParams: () => ({}) },
+    "@tanstack/react-query": {
+      useQuery: (opts) => ({
+        data: opts.queryKey.includes("active-roles")
+          ? [
+              { id: "role-a", name: "MANAGER", permissions: [] },
+              { id: "role-b", name: "ASSISTANT", permissions: [] },
+            ]
+          : { overrides: [] },
+      }),
+      useMutation: (opts) => {
+        options = opts;
+        return {
+          isPending: false,
+          reset() {},
+          mutate() {
+            void opts
+              .mutationFn()
+              .then((result) => opts.onSuccess?.(result))
+              .catch((error) => opts.onError?.(error))
+              .finally(() => opts.onSettled?.());
+          },
+        };
+      },
+      useQueryClient: () => ({ invalidateQueries: async () => {} }),
+    },
+    "../../../lib/session": { api, useSession, errorText: (e) => e.message },
+    "../../../lib/organizations": {
+      useOrganization: useOrg,
+      permits: () => true,
+    },
+    "../../../lib/i18n": { useT: () => (s) => s },
+    "../../../hooks/useUnsavedChanges": { useUnsavedChanges() {} },
+    "../../../lib/unsavedChanges": { requestLeave: (fn) => fn() },
+    "../../../lib/team/model": {
+      assignableRoles: (roles) => roles,
+      humanizeRole: (s) => s,
+      needsBranch: () => false,
+    },
+    "../../../lib/team/refreshAccess": { refreshTeamAccess: async () => {} },
+    "../../../lib/photos": { canManagePhotos: () => false },
+  };
+  vm.runInNewContext(
+    ts.transpileModule(readFileSync("src/app/team/[kind]/[id].tsx", "utf8"), {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+        jsx: ts.JsxEmit.ReactJSX,
+      },
+    }).outputText + "\nexports.Editor=Editor;",
+    {
+      exports,
+      require: (key) => deps[key] ?? new Proxy({}, { get: (_, prop) => prop }),
+      JSON,
+      Date,
+    },
+  );
+  const render = (activeTab = "profile") => {
+    si = ri = 0;
+    effects = [];
+    return exports.Editor({ person, kind: kind === "staff" ? "staff" : "worker", activeTab, secondaryContent: jsx("SecondaryPanel",{}) });
+  };
+  const find = (tree, type, label) =>
+    nodes(tree).find(
+      (n) => n.type === type && (!label || n.props.label === label),
+    );
+  function prepare() {
+    let tree = render();
+    find(tree, "OptionPicker", "Role").props.onChange("role-b");
+    tree = render();
+    find(tree, "MemberPermissions").props.controlled.onDraftChange({
+      roleId: "role-b",
+      overrides: [{ permission: "VIEW_BOOKINGS", effect: "ALLOW" }],
+      dirty: true,
+      conflicts: false,
+    });
+    tree = render();
+    find(tree, "Button", "Review changes").props.onPress();
+    tree = render();
+    find(tree, "Field", "Reason for change").props.onChangeText(
+      "Role and access reviewed",
+    );
+    find(tree, "CheckField").props.onChange(true);
+    tree = render();
+    return find(tree, "Button", "Confirm");
+  }
+  return {
+    render,
+    runEffects() { for (const effect of effects) effect(); },
+    find,
+    prepare,
+    writes,
+    access,
+    session,
+    hold(p) {
+      queryHold = p;
+    },
+    fail() {
+      failWrite = true;
+    },
+    options: () => options,
+  };
+}
+test("staff Configure saves role and permission exceptions atomically and blocks double taps", async () => {
+  const f = fixture(),
+    confirm = f.prepare();
+  confirm.props.onPress();
+  confirm.props.onPress();
+  await flush();
+  assert.equal(f.writes.length, 1);
+  assert.equal(f.writes[0].body.role_id, "role-b");
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(f.writes[0].body.permission_overrides)),
+    [{ permission: "VIEW_BOOKINGS", effect: "ALLOW" }],
+  );
+  assert.equal(f.writes[0].body.confirm_role_change_clears_overrides, true);
+});
+test("staff Configure rechecks workspace and actor after loading current record", async () => {
+  for (const kind of ["workspace", "actor"]) {
+    const f = fixture();
+    let release;
+    f.hold(new Promise((r) => (release = r)));
+    f.prepare().props.onPress();
+    if (kind === "workspace") f.access.mode = "worker";
+    else f.session.user = { id: "someone-else" };
+    release();
+    await flush();
+    assert.equal(f.writes.length, 0);
+  }
+});
+test("lost staff Configure response blocks replay until form is reopened", async () => {
+  const f = fixture();
+  f.fail();
+  f.prepare().props.onPress();
+  await flush();
+  const confirm = f.find(f.render(), "Button", "Confirm");
+  assert.equal(confirm.props.disabled, true);
+  confirm.props.onPress();
+  await flush();
+  assert.equal(f.writes.length, 1);
+});
+
+test("discarding a worker draft preserves primary-first branches and clears dirty state", () => {
+ const f=fixture("workers"); let tree=f.render();
+ const ids=()=>Array.from(f.find(tree,"BranchSelection").props.value,b=>b.id);
+ assert.deepEqual(ids(),["primary","secondary"]);
+ f.find(tree,"Field","About").props.onChangeText("Temporary draft"); tree=f.render();
+ assert.equal(f.find(tree,"Button","Save changes").props.disabled,false);
+ f.find(tree,"Button","Discard changes").props.onPress(); tree=f.render();
+ assert.deepEqual(ids(),["primary","secondary"]);
+ assert.equal(f.find(tree,"Field","About").props.value,"Original");
+ assert.equal(f.find(tree,"Button","Save changes").props.disabled,true);
+ assert.equal(f.writes.length,0);
+});
+
+test("leaving worker profile after discard clears the draft while keeping a tab transition host", () => {
+ const f=fixture("workers");let tree=f.render();f.find(tree,"Field","Profession").props.onChangeText("Temporary");
+ tree=f.render("schedule");assert.equal(f.find(tree,"TabPanel").props.value,"schedule");assert.ok(f.find(tree,"SecondaryPanel"));f.runEffects();
+ tree=f.render();assert.equal(f.find(tree,"Field","Profession").props.value,"Stylist");assert.equal(f.find(tree,"Button","Save changes").props.disabled,true);assert.equal(f.writes.length,0);
+});

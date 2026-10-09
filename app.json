@@ -3,12 +3,13 @@
     "name": "Dation Business",
     "slug": "dationus-org-app",
     "version": "0.1.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.dationus.orgapp"
+      "bundleIdentifier": "com.dationus.orgapp",
+      "requireFullScreen": false
     },
     "android": {
       "adaptiveIcon": {
@@ -26,7 +27,39 @@
       "expo-font",
       "expo-localization",
       "expo-router",
-      "expo-splash-screen"
+      "expo-splash-screen",
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "enableSceneSupport": true
+          }
+        }
+      ],
+      [
+        "expo-secure-store",
+        {
+          "configureAndroidBackup": true,
+          "faceIDPermission": "Use Face ID to unlock your saved Dation account."
+        }
+      ],
+      "@react-native-community/datetimepicker",
+      "expo-sharing",
+      [
+        "expo-notifications",
+        {
+          "defaultChannel": "dation-updates",
+          "color": "#4f46e5"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose photos for your Dation profile and business.",
+          "cameraPermission": "Take photos for your Dation profile and business.",
+          "microphonePermission": false
+        }
+      ]
     ],
     "scheme": "dation-org"
   }

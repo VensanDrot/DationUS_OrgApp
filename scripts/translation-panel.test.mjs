@@ -1,0 +1,88 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import ts from 'typescript';
+const jsx=(type,props)=>({type,props});
+const nodes=x=>Array.isArray(x)?x.flatMap(nodes):x?.props?[x,...nodes(x.props.children)]:[];
+function load(file,deps){const exports={};vm.runInNewContext(ts.transpileModule(readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports,Intl,Date,require:k=>deps[k]??new Proxy({},{get:(_,key)=>key})});return exports;}
+const presentation=load('src/lib/translationPresentation.ts',{});
+test('translation notices prioritize changed source, failures and stale content over pending',()=>{
+ const notice=presentation.translationNotice;
+ assert.equal(notice([{status:'MANUAL'},{status:'MACHINE'}]),null);
+ assert.equal(notice([{status:'PENDING'}]).warning,false);
+ assert.equal(notice([{status:'STALE'},{status:'PENDING'}]).title,'Translations require regeneration');
+ assert.equal(notice([{status:'FAILED'},{status:'STALE'}]).title,'Some translations need attention');
+ assert.equal(notice([{status:'FAILED'}],true).title,'Translations will be regenerated');
+});
+test('unexpected translation locale is readable instead of crashing the screen',()=>{
+ assert.equal(presentation.translationLocaleLabel('fr'),'FR');
+ assert.equal(presentation.translationLocaleLabel('es'),'Spanish');
+});
+function fixture(){
+ let index=0,states=[],calls=[],queries=[],drafts=[];
+ const action={org:{id:'org'},user:{id:'actor'},busy:false,uncertain:false,allowed:true,run:async fn=>fn(),api:{patch:async(...args)=>{calls.push(args);return {};}}};
+ const item={id:'tr',entity_id:'s',entity_type:'SERVICE',entity_label:'Massage',field:'name',source_locale:'en',target_locale:'es',source_text:'Massage',translated_text:'Masaje',status:'MACHINE'};
+ const deps={
+ 'react/jsx-runtime':{jsx,jsxs:jsx},
+ react:{useState:initial=>{const i=index++;if(!(i in states))states[i]=typeof initial==='function'?initial():initial;return[states[i],v=>states[i]=typeof v==='function'?v(states[i]):v];},useCallback:fn=>fn,useEffect:fn=>fn()},
+ 'react-native':{View:'View',useWindowDimensions:()=>({width:402})},
+ '../design/theme':{useTheme:()=>({colors:{}})},
+ '../lib/i18n':{useT:()=>s=>s},
+ '../lib/translationPresentation':presentation,
+ '../hooks/useWorkspaceAction':{useWorkspaceAction:()=>action},
+ '../hooks/useUnsavedChanges':{useUnsavedChanges:v=>drafts.push(v)},
+ '../lib/settings/contentTranslations':{saveContentTranslation:async(...args)=>{calls.push(args);return item;},retryContentTranslation:async(...args)=>{calls.push(args);return {queued:true};}},
+ '@tanstack/react-query':{useQuery:config=>{queries.push(config);return {data:{items:[item],source_locale:'en',pagination:{total:1,total_pages:1,page_size:50}},isPending:false,isError:false};}},
+ };
+ const module=load('src/components/OrganizationTranslations.tsx',deps);
+ return {module,item,action,calls,queries,drafts,render:(component,props)=>{index=0;return nodes(component(props));}};
+}
+test('inline translation cancel asks locally and keeps the draft until discard',()=>{
+ const f=fixture(),props={orgId:'org',item:f.item};let n=f.render(f.module.TranslationTarget,props);
+ n.find(x=>x.type==='Button'&&x.props.label==='Edit').props.onPress();n=f.render(f.module.TranslationTarget,props);
+ n.find(x=>x.type==='Field').props.onChangeText('Draft wording');n=f.render(f.module.TranslationTarget,props);
+ assert.equal(f.drafts.at(-1),'tr:Draft wording');
+ n.find(x=>x.type==='Button'&&x.props.label==='Cancel').props.onPress();n=f.render(f.module.TranslationTarget,props);
+ assert.ok(n.find(x=>x.type==='Button'&&x.props.label==='Discard changes'));
+ n.find(x=>x.type==='Button'&&x.props.label==='Keep editing').props.onPress();n=f.render(f.module.TranslationTarget,props);
+ assert.equal(n.find(x=>x.type==='Field').props.value,'Draft wording');
+ n.find(x=>x.type==='Button'&&x.props.label==='Cancel').props.onPress();n=f.render(f.module.TranslationTarget,props);n.find(x=>x.type==='Button'&&x.props.label==='Discard changes').props.onPress();n=f.render(f.module.TranslationTarget,props);
+ assert.equal(n.some(x=>x.type==='Field'),false);assert.equal(f.calls.length,0);
+});
+test('translation save targets the correct organization and translation, uncertain writes remain blocked',async()=>{
+ const f=fixture(),props={orgId:'org',item:f.item};let n=f.render(f.module.TranslationTarget,props);
+ n.find(x=>x.type==='Button'&&x.props.label==='Edit').props.onPress();n=f.render(f.module.TranslationTarget,props);n.find(x=>x.type==='Field').props.onChangeText('Updated');n=f.render(f.module.TranslationTarget,props);
+ f.action.uncertain=true;n=f.render(f.module.TranslationTarget,props);assert.equal(n.find(x=>x.type==='Button'&&x.props.label==='Save manual translation').props.disabled,true);
+ f.action.uncertain=false;n=f.render(f.module.TranslationTarget,props);n.find(x=>x.type==='Button'&&x.props.label==='Save manual translation').props.onPress();await Promise.resolve();await Promise.resolve();
+ assert.deepEqual(f.calls[0],['org','tr','Updated']);
+});
+test('translation filter changes confirm drafts and manual-only view disables regenerate all',()=>{
+ const f=fixture(),props={orgId:'org',entityType:'SERVICE',entityId:'s'};let n=f.render(f.module.OrganizationTranslations,props);
+ const card=n.find(x=>typeof x.type==='function'&&x.type.name==='TranslationCard');card.props.reportDraft('tr',{dirty:true,busy:false});n=f.render(f.module.OrganizationTranslations,props);
+ n.find(x=>x.type==='OptionPicker'&&x.props.label==='Status').props.onChange('MANUAL');n=f.render(f.module.OrganizationTranslations,props);
+ assert.equal(n.find(x=>x.type==='OptionPicker'&&x.props.label==='Status').props.value,'');
+ n.find(x=>x.type==='Button'&&x.props.label==='Discard changes').props.onPress();n=f.render(f.module.OrganizationTranslations,props);
+ assert.equal(n.find(x=>x.type==='OptionPicker'&&x.props.label==='Status').props.value,'MANUAL');
+ assert.equal(n.find(x=>x.type==='Button'&&x.props.label==='Regenerate all').props.disabled,true);
+ assert.equal(f.queries.at(-1).queryKey[3],'actor');
+});
+test('nested translation sheet tracks child drafts and confirms before closing',()=>{
+ const f=fixture();let closed=false;const props={orgId:'org',entityId:'addon',onClose:()=>closed=true};let n=f.render(f.module.TranslationSheet,props);
+ const panel=n.find(x=>x.type===f.module.OrganizationTranslations);assert.equal(panel.props.entityType,'SERVICE_ADDON');assert.equal(panel.props.entityId,'addon');panel.props.onDraftState({dirty:true,busy:false});n=f.render(f.module.TranslationSheet,props);
+ n.find(x=>x.type==='Sheet').props.beforeClose(()=>closed=true);n=f.render(f.module.TranslationSheet,props);assert.equal(closed,false);
+ n.find(x=>x.type==='Button'&&x.props.label==='Discard changes').props.onPress();assert.equal(closed,true);
+});
+test('translation query and controls are unavailable for the wrong workspace or revoked permission',()=>{
+ const f=fixture();f.action.allowed=false;assert.equal(f.render(f.module.OrganizationTranslations,{orgId:'org'}).length,0);assert.equal(f.queries.at(-1).enabled,false);
+ f.action.allowed=true;assert.equal(f.render(f.module.OrganizationTranslations,{orgId:'other'}).length,0);assert.equal(f.queries.at(-1).enabled,false);
+});
+
+test('source language selection requires explicit confirmation and Cancel does not write',async()=>{
+ const f=fixture(),props={orgId:'org'};let n=f.render(f.module.OrganizationTranslations,props);
+ n.find(x=>x.type==='OptionPicker'&&x.props.label==='Primary content language').props.onChange('es');n=f.render(f.module.OrganizationTranslations,props);assert.equal(f.calls.length,0);
+ n.find(x=>x.type==='Button'&&x.props.label==='Cancel').props.onPress();n=f.render(f.module.OrganizationTranslations,props);assert.equal(n.some(x=>x.type==='Button'&&x.props.label==='Change language and regenerate'),false);
+ n.find(x=>x.type==='OptionPicker'&&x.props.label==='Primary content language').props.onChange('ru');n=f.render(f.module.OrganizationTranslations,props);
+ n.find(x=>x.type==='Button'&&x.props.label==='Change language and regenerate').props.onPress();await Promise.resolve();await Promise.resolve();
+ assert.equal(f.calls[0][0],'/orgs/org/settings');assert.equal(f.calls[0][1].language,'ru');
+});

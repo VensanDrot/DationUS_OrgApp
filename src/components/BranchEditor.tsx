@@ -1,0 +1,831 @@
+import { AddressSearch, BranchTools } from "./BranchTools";
+import { BranchExceptions } from "./Schedules";
+import { RecordActivity } from "./RecordActivity";
+import { OrganizationTranslations } from "./OrganizationTranslations";
+import { PaymentPolicyFields } from "./PaymentPolicyFields";
+import { LocationMap } from "./LocationMap";
+import { PhotoGallery } from "./PhotoGallery";
+import { TabPanel } from "./TabPanel";
+import { OptionPicker } from "./WorkflowControls";
+import { ArrowLeft, Save, MapPin } from "lucide-react-native";
+import { fonts, useTheme } from "../design/theme";
+import { requestLeave } from "../lib/unsavedChanges";
+import { canManagePhotos } from "../lib/photos";
+import { showSuccess } from "../lib/toast";
+import { LoadingState } from "./LoadingState";
+import { OpeningHoursEditor } from "./OpeningHoursEditor";
+import { BackButton } from "./ListControls";
+import { useRef, useState } from "react";
+import { Linking, Pressable, View, useWindowDimensions } from "react-native";
+import { router } from "expo-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Screen, Card, Label, Muted, Button } from "./ui";
+import { Field } from "./Field";
+import { PageHeader, ErrorState, Tabs } from "./PageElements";
+
+import { api, errorText, useSession } from "../lib/session";
+import { useOrganization, permits } from "../lib/organizations";
+import { useT } from "../lib/i18n";
+import { useUnsavedChanges } from "../hooks/useUnsavedChanges";
+import {
+  branchDraft,
+  branchPayload,
+  type BranchDraft,
+} from "../lib/branchForm";
+import { customerWriteUncertain } from "../lib/customerForm";
+import type { Branch } from "../types/branch.types";
+import type { OrgSettings } from "../types/org.types";
+export function BranchEditor({ id }: { id?: string }) {
+  const org = useOrganization((s) => s.organization)!,
+    user = useSession((s) => s.user)!,
+    t = useT();
+  const q = useQuery({
+    queryKey: ["org", org.id, user.id, "branches", id],
+    enabled: !!id,
+    queryFn: async ({ signal }) =>
+      (
+        await api.get<Branch>(
+          `/orgs/${org.id}/branches/${encodeURIComponent(id!)}`,
+          { signal },
+        )
+      ).data,
+  });
+  const canReadSettings = !id && permits(org, ["MANAGE_ORG_SETTINGS"], true);
+  const settings = useQuery({
+    queryKey: ["org", org.id, user.id, "branch-policy-defaults"],
+    enabled: canReadSettings,
+    queryFn: async ({ signal }) =>
+      (await api.get<OrgSettings>(`/orgs/${org.id}/settings`, { signal })).data,
+  });
+  if ((id && !q.data) || (canReadSettings && !settings.data))
+    return (
+      <Screen>
+        <BackButton
+          label={t("Branches")}
+          onPress={() => router.replace("/branches")}
+        />
+        <PageHeader title={t(id ? "Edit branch" : "New branch")} />
+        {q.error || settings.error ? (
+          <ErrorState
+            message={errorText(
+              q.error ?? settings.error,
+              t("Unable to load. Try again."),
+            )}
+            onRetry={() => {
+              if (id) void q.refetch();
+              else void settings.refetch();
+            }}
+          />
+        ) : (
+          <LoadingState />
+        )}
+      </Screen>
+    );
+  const defaults =
+    q.data?.org_policy_defaults ??
+    (settings.data
+      ? {
+          cancellation_tiers: !!settings.data.cancellation_tiers?.length,
+          no_show_fee: settings.data.no_show_fee != null,
+        }
+      : undefined);
+  return (
+    <Form
+      key={`${org.id}:${user.id}:${id ?? "new"}`}
+      branch={q.data}
+      defaults={defaults}
+      reload={async () => {
+        await q.refetch({ throwOnError: true });
+      }}
+    />
+  );
+}
+function Form({
+  branch,
+  defaults,
+  reload,
+}: {
+  branch?: Branch;
+  reload: () => Promise<void>;
+  defaults?: { cancellation_tiers: boolean; no_show_fee: boolean };
+}) {
+  const org = useOrganization((s) => s.organization)!,
+    t = useT(),
+    cache = useQueryClient();
+  const { colors, dark } = useTheme();
+  const { width, fontScale } = useWindowDimensions();
+  const columns = width >= 1280 && fontScale <= 1.3;
+  const row = width >= 640 && fontScale <= 1.3;
+  const canEdit =
+    permits(org, [branch ? "UPDATE_BRANCH" : "CREATE_BRANCH"], !branch) &&
+    (!branch ||
+      org.branch_scope === null ||
+      org.branch_scope.includes(branch.id));
+  const flight = useRef(false);
+  const actor = useSession((s) => s.user)!;
+  const [tab, setTab] = useState("details");
+  const [dateRequest, setDateRequest] = useState<{
+    date: string;
+    key: number;
+  }>();
+  const [initial, setInitial] = useState(() => branchDraft(branch)),
+    [form, setForm] = useState(initial),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState(""),
+    [uncertain, setUncertain] = useState(false),
+    [saved, setSaved] = useState<string | null>(null);
+  const disabled = busy || uncertain || !canEdit,
+    dirty = JSON.stringify(form) !== JSON.stringify(initial);
+  useUnsavedChanges(
+    !saved && !uncertain && dirty ? JSON.stringify(form) : null,
+    busy,
+  );
+  const change = <K extends keyof BranchDraft>(
+    key: K,
+    value: BranchDraft[K],
+  ) => {
+    setForm((f) => ({ ...f, [key]: value }));
+    setError("");
+  };
+  async function save() {
+    if (disabled || saved || flight.current) return;
+    let body;
+    try {
+      body = branchPayload(form, defaults);
+    } catch (e) {
+      const message = (e as Error).message;
+      setTab(
+        message.startsWith("Opening hours")
+          ? "hours"
+          : /fee|tier|amount/.test(message)
+            ? "policies"
+            : "details",
+      );
+      setError(t(message));
+      return;
+    }
+    flight.current = true;
+    setBusy(true);
+    setError("");
+    let writing = false;
+    try {
+      if (branch) {
+        const current = (
+          await api.get<Branch>(`/orgs/${org.id}/branches/${branch.id}`)
+        ).data;
+        if (JSON.stringify(branchDraft(current)) !== JSON.stringify(initial)) {
+          setError(t("This branch changed. Reopen it before saving."));
+          return;
+        }
+      }
+      const state = useOrganization.getState();
+      if (
+        useSession.getState().user?.id !== actor.id ||
+        state.organization?.id !== org.id ||
+        state.mode !== "management" ||
+        !permits(
+          state.organization,
+          [branch ? "UPDATE_BRANCH" : "CREATE_BRANCH"],
+          !branch,
+        ) ||
+        (branch &&
+          state.organization.branch_scope !== null &&
+          !state.organization.branch_scope.includes(branch.id))
+      )
+        return;
+      writing = true;
+      const original = branch ? branchPayload(initial) : null;
+      const patch = original
+        ? Object.fromEntries(
+            Object.entries(body).filter(
+              ([key, value]) =>
+                JSON.stringify(value) !==
+                JSON.stringify(original[key as keyof typeof original]),
+            ),
+          )
+        : body;
+      const { data } = branch
+        ? await api.patch<Branch>(
+            `/orgs/${org.id}/branches/${branch.id}`,
+            patch,
+          )
+        : await api.post<Branch>(`/orgs/${org.id}/branches`, body);
+      if (
+        useSession.getState().user?.id !== actor.id ||
+        useOrganization.getState().organization?.id !== org.id
+      )
+        return;
+      if (branch) {
+        const persisted = branchDraft(data);
+        setInitial(persisted);
+        setForm(persisted);
+      } else setSaved(data.id);
+      showSuccess(branch ? "Changes saved" : "Branch created", org.id);
+      void cache.invalidateQueries({ queryKey: ["org", org.id] });
+    } catch (e) {
+      if (
+        writing &&
+        customerWriteUncertain(
+          (e as { response?: { status: number } }).response?.status,
+        )
+      ) {
+        setUncertain(true);
+        void cache.invalidateQueries({ queryKey: ["org", org.id] });
+      }
+      setError(errorText(e, t("Unable to save. Try again.")));
+    } finally {
+      flight.current = false;
+      setBusy(false);
+    }
+  }
+  if (saved)
+    return (
+      <Screen maxWidth={768}>
+        <PageHeader
+          title={t(branch ? "Branch updated" : "Branch created")}
+          description={form.name}
+        />
+        {!form.customHours ||
+        !Object.values(form.hours).some((r) => r.length) ? (
+          <Muted>
+            {t(
+              "Set opening hours to make regular appointment times available. Dated opening exceptions may still apply.",
+            )}
+          </Muted>
+        ) : null}
+        {canManagePhotos(org, "branches", saved) ? (
+          <Button
+            variant="outline"
+            label={t("Add photos")}
+            onPress={() =>
+              router.push({
+                pathname: "/photos/[kind]/[id]",
+                params: { kind: "branches", id: saved },
+              })
+            }
+          />
+        ) : null}
+        <Button
+          label={t("View details")}
+          onPress={() =>
+            router.replace({
+              pathname: "/record/[kind]/[id]",
+              params: { kind: "branches", id: saved },
+            })
+          }
+        />
+        <Button
+          variant="outline"
+          label={t("Branches")}
+          onPress={() => router.replace("/branches")}
+        />
+      </Screen>
+    );
+  const fields = (items: [keyof BranchDraft, string, number][]) =>
+    items.map(([key, label, max]) => (
+      <Field
+        key={key}
+        label={t(label)}
+        value={String(form[key])}
+        maxLength={max}
+        keyboardType={
+          key === "email"
+            ? "email-address"
+            : key === "phone"
+              ? "phone-pad"
+              : "default"
+        }
+        autoCapitalize={
+          key === "email" || key === "address_url"
+            ? "none"
+            : key === "state"
+              ? "characters"
+              : "sentences"
+        }
+        editable={!disabled}
+        onChangeText={(v) => change(key, v)}
+      />
+    ));
+  const back = () =>
+    requestLeave(() =>
+      router.canGoBack() ? router.back() : router.replace("/branches"),
+    );
+  const mapAddress = [form.address, form.city, form.state, form.zip_code]
+    .filter(Boolean)
+    .join(", ");
+  const authorizePhotos = async () => {
+    const state = useOrganization.getState();
+    if (
+      !branch ||
+      useSession.getState().user?.id !== actor.id ||
+      state.mode !== "management" ||
+      state.organization?.id !== org.id ||
+      !canManagePhotos(state.organization, "branches", branch.id)
+    )
+      throw new Error(t("Access denied"));
+  };
+  const actions = canEdit ? (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+      <Button
+        variant="secondary"
+        label={t(branch ? "Discard changes" : "Cancel")}
+        disabled={busy || uncertain || (!!branch && !dirty)}
+        onPress={() => {
+          if (branch) {
+            setForm(initial);
+            setError("");
+          } else back();
+        }}
+      />
+      <Button
+        label={t(branch ? "Save changes" : "Create branch")}
+        leading={<Save size={16} color="#fff" />}
+        loading={busy}
+        disabled={uncertain || !dirty || !form.name.trim()}
+        onPress={() => void save()}
+      />
+    </View>
+  ) : null;
+  return (
+    <Screen>
+      <View
+        style={{
+          gap: 16,
+          flexDirection: row ? "row" : "column",
+          justifyContent: "space-between",
+          alignItems: row ? "flex-start" : "stretch",
+        }}
+      >
+        <View
+          style={{ flexDirection: "row", gap: 12, flex: row ? 1 : undefined }}
+        >
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t("Branches")}
+            disabled={busy}
+            onPress={back}
+            style={{
+              width: 32,
+              height: 40,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <ArrowLeft size={20} color={colors["text-muted"]} />
+          </Pressable>
+          <View style={{ flex: 1 }}>
+            <PageHeader
+              title={
+                branch
+                  ? `${t(canEdit ? "Edit" : "Branch")} · ${branch.name}`
+                  : t("New branch")
+              }
+              description={t(
+                branch
+                  ? "Update this location's details and policies."
+                  : "Add a new business location.",
+              )}
+            />
+          </View>
+        </View>
+        {tab === "details" || tab === "policies" ? (
+          <View style={{ paddingLeft: row ? 0 : 44 }}>{actions}</View>
+        ) : null}
+      </View>
+      {uncertain ? (
+        <Card>
+          <Label accessibilityRole="alert">
+            {t(
+              "The save could not be confirmed. Check your branches before trying again.",
+            )}
+          </Label>
+          <Button
+            label={t("Branches")}
+            onPress={() => router.replace("/branches")}
+          />
+        </Card>
+      ) : null}
+      <Tabs
+        value={tab}
+        onChange={(next) => requestLeave(() => setTab(next))}
+        items={[
+          { value: "details", label: t("Details") },
+          { value: "policies", label: t("Policies & booking") },
+          ...(branch
+            ? [
+                { value: "hours", label: t("Hours") },
+                { value: "workers", label: t("Workers") },
+                { value: "services", label: t("Services") },
+                { value: "reviews", label: t("Reviews") },
+                ...(permits(org, ["MANAGE_ORG_SETTINGS"], true)
+                  ? [{ value: "translations", label: t("Translations") }]
+                  : []),
+              ]
+            : []),
+        ]}
+      />
+      {error && !uncertain ? (
+        <Label accessibilityRole="alert">{error}</Label>
+      ) : null}
+      <TabPanel value={tab} style={{ gap: 24 }}>
+        {tab === "details" ? (
+          <View
+            style={{
+              flexDirection: columns ? "row" : "column",
+              gap: 24,
+              alignItems: "stretch",
+            }}
+          >
+            <View
+              style={{ flex: columns ? 3 : undefined, gap: 20, minWidth: 0 }}
+            >
+              <Card title={t("Basic info")}>
+                <Field
+                  label={t("Branch name")}
+                  required
+                  value={form.name}
+                  maxLength={255}
+                  editable={!disabled}
+                  onChangeText={(v) => change("name", v)}
+                />
+                <View
+                  style={{ flexDirection: row ? "row" : "column", gap: 16 }}
+                >
+                  <View style={{ flex: row ? 1 : undefined }}>
+                    <OptionPicker
+                      label={t("Timezone")}
+                      value={form.timezone}
+                      disabled={disabled}
+                      onChange={(v) => change("timezone", v)}
+                      options={[
+                        ["America/New_York", "Eastern Time (ET)"],
+                        ["America/Chicago", "Central Time (CT)"],
+                        ["America/Denver", "Mountain Time (MT)"],
+                        ["America/Phoenix", "Mountain Time – AZ (MST)"],
+                        ["America/Los_Angeles", "Pacific Time (PT)"],
+                        ["America/Anchorage", "Alaska Time (AKT)"],
+                        ["Pacific/Honolulu", "Hawaii Time (HST)"],
+                        ...(![
+                          "America/New_York",
+                          "America/Chicago",
+                          "America/Denver",
+                          "America/Phoenix",
+                          "America/Los_Angeles",
+                          "America/Anchorage",
+                          "Pacific/Honolulu",
+                        ].includes(form.timezone)
+                          ? [[form.timezone, form.timezone]]
+                          : []),
+                      ].map(([value, label]) => ({ value, label: t(label) }))}
+                    />
+                  </View>
+                  <View style={{ flex: row ? 1 : undefined, gap: 6 }}>
+                    <Muted>{t("Status")}</Muted>
+                    <Pressable
+                      accessibilityRole="switch"
+                      accessibilityLabel={t("Active")}
+                      accessibilityState={{ checked: form.is_active, disabled }}
+                      disabled={disabled}
+                      onPress={() => change("is_active", !form.is_active)}
+                      style={{
+                        minHeight: 44,
+                        borderRadius: 12,
+                        borderWidth: 1,
+                        borderColor: form.is_active
+                          ? dark
+                            ? "#065f46"
+                            : "#a7f3d0"
+                          : colors.border,
+                        backgroundColor: form.is_active
+                          ? dark
+                            ? "#052e162f"
+                            : "#ecfdf5"
+                          : colors["surface-soft"],
+                        paddingHorizontal: 16,
+                        paddingVertical: 10,
+                        flexDirection: "row",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                      }}
+                    >
+                      <Label
+                        style={{
+                          color: form.is_active
+                            ? dark
+                              ? "#34d399"
+                              : "#047857"
+                            : colors["text-muted"],
+                          fontFamily: fonts.medium,
+                        }}
+                      >
+                        {t(form.is_active ? "Active" : "Inactive")}
+                      </Label>
+                      <View
+                        style={{
+                          width: 8,
+                          height: 8,
+                          borderRadius: 4,
+                          backgroundColor: form.is_active
+                            ? "#10b981"
+                            : colors["text-subtle"],
+                        }}
+                      />
+                    </Pressable>
+                  </View>
+                </View>
+                <Field
+                  label={t("Description")}
+                  value={form.description}
+                  maxLength={1500}
+                  multiline
+                  style={{ minHeight: 96, textAlignVertical: "top" }}
+                  editable={!disabled}
+                  onChangeText={(v) => change("description", v)}
+                />
+              </Card>
+              <Card title={t("Contact")}>
+                <View
+                  style={{ flexDirection: row ? "row" : "column", gap: 16 }}
+                >
+                  {fields([
+                    ["phone", "Phone", 20],
+                    ["email", "Email", 255],
+                  ]).map((field, index) => (
+                    <View key={index} style={{ flex: row ? 1 : undefined }}>
+                      {field}
+                    </View>
+                  ))}
+                </View>
+              </Card>
+              <Card title={t("Address")}>
+                <AddressSearch
+                  disabled={disabled}
+                  onSelect={(p) =>
+                    setForm((f) => ({
+                      ...f,
+                      address: p.address || f.address,
+                      city: p.city || f.city,
+                      state: p.state || f.state,
+                      zip_code: p.zip || f.zip_code,
+                      address_url: `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`,
+                    }))
+                  }
+                />
+                {fields([["address", "Street", 500]])}
+                <View
+                  style={{ flexDirection: row ? "row" : "column", gap: 16 }}
+                >
+                  <View style={{ flex: row ? 1 : undefined }}>
+                    <OptionPicker
+                      label={t("State")}
+                      value={form.state}
+                      disabled={disabled}
+                      options={[
+                        { value: "", label: t("Select state") },
+                        ..."AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC"
+                          .split(" ")
+                          .map((value) => ({ value, label: value })),
+                      ]}
+                      onChange={(value) => change("state", value)}
+                    />
+                  </View>
+                  <View style={{ flex: row ? 2 : undefined }}>
+                    {fields([["city", "City", 100]])}
+                  </View>
+                </View>
+                {fields([["zip_code", "ZIP code", 10]])}
+              </Card>
+            </View>
+            <View
+              style={{ flex: columns ? 2 : undefined, gap: 20, minWidth: 0 }}
+            >
+              {branch ? (
+                <PhotoGallery
+                  entity="BRANCH"
+                  readOnly={!canManagePhotos(org, "branches", branch.id)}
+                  id={branch.id}
+                  authorize={authorizePhotos}
+                  refreshEntity={reload}
+                />
+              ) : null}
+              <Card
+                title={t("Location preview")}
+                description={
+                  mapAddress ||
+                  t("Add the branch address to preview its location.")
+                }
+              >
+                {form.address && form.city && form.state ? (
+                  <LocationMap address={mapAddress} />
+                ) : (
+                  <View
+                    style={{
+                      minHeight: 176,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      gap: 12,
+                      backgroundColor: colors["surface-soft"],
+                      borderRadius: 12,
+                    }}
+                  >
+                    <MapPin size={32} color={colors["text-subtle"]} />
+                    <Muted>
+                      {mapAddress ||
+                        t("Map appears after the address is complete")}
+                    </Muted>
+                  </View>
+                )}
+                {form.address && form.city && form.state ? (
+                  <Button
+                    variant="outline"
+                    label={t("Open map")}
+                    onPress={() =>
+                      void Linking.openURL(
+                        `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapAddress)}`,
+                      ).catch((e) =>
+                        setError(errorText(e, t("Unable to open link."))),
+                      )
+                    }
+                  />
+                ) : null}
+              </Card>
+            </View>
+          </View>
+        ) : null}
+        {tab === "hours" ? (
+          <>
+            <Card
+              title={t("Opening hours")}
+              description={t(
+                "Recurring weekly hours the branch is open. Split hours supported — add more than one range for a day.",
+              )}
+            >
+              <Muted style={{ fontSize: 12, lineHeight: 16 }}>
+                {t(
+                  "Add one or more time ranges per day. Empty means the day is off.",
+                )}
+              </Muted>
+              <OpeningHoursEditor
+                value={form.hours}
+                initial={initial.hours}
+                timezone={form.timezone}
+                branchId={branch?.id}
+                onDatePress={
+                  branch
+                    ? (date) => setDateRequest({ date, key: Date.now() })
+                    : undefined
+                }
+                disabled={disabled}
+                onChange={(hours) =>
+                  setForm((previous) => ({
+                    ...previous,
+                    customHours: true,
+                    hours,
+                  }))
+                }
+              />
+              {actions}
+            </Card>
+            {branch ? (
+              <BranchExceptions
+                branchId={branch.id}
+                dateRequest={dateRequest}
+              />
+            ) : null}
+          </>
+        ) : null}
+        {tab === "policies" ? (
+          <>
+            {permits(org, ["MANAGE_ORG_SETTINGS"], true) ? (
+              <Button
+                variant="outline"
+                label={t("Organization settings")}
+                onPress={() => router.push("/organization-settings")}
+              />
+            ) : null}
+            <Card title={t("Customer payment policy")}>
+              <OptionPicker
+                label={t("Public booking")}
+                value={
+                  form.public_booking_enabled_override == null
+                    ? "inherit"
+                    : String(form.public_booking_enabled_override)
+                }
+                disabled={disabled}
+                options={[
+                  { value: "inherit", label: t("Inherit") },
+                  { value: "true", label: t("Enabled") },
+                  { value: "false", label: t("Disabled") },
+                ]}
+                onChange={(v) =>
+                  change(
+                    "public_booking_enabled_override",
+                    v === "inherit" ? null : v === "true",
+                  )
+                }
+              />
+              <PaymentPolicyFields
+                value={form.customer_payment_policy_override}
+                disabled={disabled}
+                onChange={(v) => change("customer_payment_policy_override", v)}
+              />
+            </Card>
+            <Card title={t("Cancellation policy")}>
+              <Muted>
+                {t(
+                  defaults?.cancellation_tiers === false
+                    ? "Add a cancellation tier; the organization has no default."
+                    : "Leave tiers empty to use the organization policy, if one is configured.",
+                )}
+              </Muted>
+              {form.tiers.map((tier, i) => (
+                <View key={i} style={{ gap: 8 }}>
+                  {(
+                    [
+                      ["label", "Label"],
+                      ["hours", "Notice (hours)"],
+                      ["refund", "Refund (%)"],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <Field
+                      key={key}
+                      label={t(label)}
+                      value={tier[key]}
+                      maxLength={key === "label" ? 100 : 10}
+                      editable={!disabled}
+                      keyboardType={key === "label" ? "default" : "decimal-pad"}
+                      onChangeText={(v) =>
+                        change(
+                          "tiers",
+                          form.tiers.map((r, n) =>
+                            n === i ? { ...r, [key]: v } : r,
+                          ),
+                        )
+                      }
+                    />
+                  ))}
+                  <Button
+                    variant="ghost"
+                    label={t("Remove tier")}
+                    disabled={disabled}
+                    onPress={() =>
+                      change(
+                        "tiers",
+                        form.tiers.filter((_, n) => n !== i),
+                      )
+                    }
+                  />
+                </View>
+              ))}
+              <Button
+                variant="outline"
+                label={t("Add tier")}
+                disabled={disabled}
+                onPress={() =>
+                  change("tiers", [
+                    ...form.tiers,
+                    { label: "", hours: "24", refund: "100" },
+                  ])
+                }
+              />
+            </Card>
+            <Card>
+              <Field
+                label={t("No-show fee (USD)")}
+                value={form.no_show_fee}
+                keyboardType="decimal-pad"
+                editable={!disabled}
+                onChangeText={(v) => change("no_show_fee", v)}
+              />
+              <Muted>
+                {t(
+                  defaults?.no_show_fee === false
+                    ? "Set a no-show fee; the organization has no default."
+                    : "Leave the fee blank to use the organization policy. Enter 0 to charge no fee.",
+                )}
+              </Muted>
+            </Card>
+          </>
+        ) : null}
+        {branch && tab === "workers" ? (
+          <BranchTools key="workers" branch={branch} section="workers" />
+        ) : null}
+        {branch && tab === "services" ? (
+          <BranchTools key="services" branch={branch} section="services" />
+        ) : null}
+        {branch && tab === "reviews" ? (
+          <RecordActivity kind="branches" id={branch.id} reviews />
+        ) : null}
+        {branch &&
+        tab === "translations" &&
+        permits(org, ["MANAGE_ORG_SETTINGS"], true) ? (
+          <OrganizationTranslations
+            orgId={org.id}
+            entityType="BRANCH"
+            entityId={branch.id}
+          />
+        ) : null}
+      </TabPanel>
+    </Screen>
+  );
+}

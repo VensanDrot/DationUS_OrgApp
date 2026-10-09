@@ -1,0 +1,257 @@
+import { LoadingState } from "./LoadingState";
+import { ChevronDown, Check } from "lucide-react-native";
+import { useOverlayMotion, motion } from "../design/motion";
+import { useState } from "react";
+import {
+  Modal,
+  FlatList,
+  View,
+  Animated,
+  Pressable,
+  useWindowDimensions,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { useQuery } from "@tanstack/react-query";
+import { Label, Button, Muted } from "./ui";
+import { Field } from "./Field";
+import { useTheme } from "../design/theme";
+import { useT } from "../lib/i18n";
+import { errorText } from "../lib/session";
+export type ChoiceItem = { id: string; label: string; detail?: string };
+type Props = {
+  label: string;
+  placeholder?: string;
+  value: ChoiceItem | null;
+  onChange: (value: ChoiceItem) => void;
+  load: (
+    search: string,
+    page: number,
+  ) => Promise<{ items: ChoiceItem[]; has_more: boolean }>;
+  queryKey: unknown[];
+  disabled?: boolean;
+  minSearchLength?: number;
+};
+export function Choice(props: Props) {
+  const [open, setOpen] = useState(false);
+  const overlay = useOverlayMotion("dialog");
+  const { colors } = useTheme();
+  const t = useT();
+  const { height } = useWindowDimensions();
+  const dismiss = (after?: () => void) =>
+    overlay.exit(() => {
+      setOpen(false);
+      after?.();
+    });
+  const close = () => dismiss();
+  return (
+    <View style={{ gap: 8 }}>
+      <Label style={{ color: colors["text-muted"] }}>{props.label}</Label>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={props.label}
+        accessibilityValue={{text: props.value?.label ?? props.placeholder ?? props.label}}
+        accessibilityState={{ expanded: open, disabled: props.disabled }}
+        disabled={props.disabled}
+        onPress={() => {
+          overlay.prepare();
+          setOpen(true);
+        }}
+        style={{
+          minHeight: 44,
+          borderWidth: 1,
+          borderColor: open ? colors.brand : colors.border,
+          borderRadius: 12,
+          paddingHorizontal: 14,
+          paddingVertical: 10,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 10,
+          backgroundColor: colors.surface,
+          opacity: props.disabled ? 0.5 : 1,
+        }}
+      >
+        <Label
+          numberOfLines={1}
+          style={{
+            flex: 1,
+            color: props.value ? colors.text : colors["text-subtle"],
+          }}
+        >
+          {props.value?.label ?? props.placeholder ?? props.label}
+        </Label>
+        <ChevronDown size={18} color={colors["text-subtle"]} />
+      </Pressable>
+      <Modal
+        visible={open}
+        transparent
+        animationType="none"
+        onShow={overlay.enter}
+        onRequestClose={close}
+      >
+        <View pointerEvents={overlay.isClosing ? "none" : "auto"} accessibilityElementsHidden={overlay.isClosing} style={{ flex: 1, justifyContent: "center", padding: 20 }}>
+          <Animated.View
+            style={{
+              position: "absolute",
+              inset: 0,
+              opacity: overlay.backdropProgress,
+            }}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("Close")}
+              onPress={close}
+              style={{
+                position: "absolute",
+                inset: 0,
+                backgroundColor: "rgba(0,0,0,0.4)",
+              }}
+            />
+          </Animated.View>
+          <Animated.View
+            accessibilityViewIsModal
+            style={{
+              height: Math.min(640, height * 0.8),
+              width: "100%",
+              maxWidth: 560,
+              alignSelf: "center",
+              backgroundColor: colors.surface,
+              borderWidth: 1,
+              borderColor: colors.border,
+              borderRadius: 16,
+              overflow: "hidden",
+              opacity: overlay.progress,
+              transform: [
+                {
+                  translateY: overlay.progress.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [
+                      overlay.isClosing ? 6 : motion.dialogOffset,
+                      0,
+                    ],
+                  }),
+                },
+                {
+                  scale: overlay.progress.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [overlay.isClosing ? 0.96 : 0.95, 1],
+                  }),
+                },
+              ],
+            }}
+          >
+            {open ? <Choices {...props} close={dismiss} /> : null}
+          </Animated.View>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+function Choices({
+  label,
+  value,
+  load,
+  queryKey,
+  onChange,
+  close,
+  minSearchLength = 0,
+}: Props & { close: (after?: () => void) => void }) {
+  const t = useT();
+  const { colors } = useTheme();
+  const [draft, setDraft] = useState("");
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const q = useQuery({
+    queryKey: [...queryKey, search, page],
+    queryFn: () => load(search, page),
+    enabled: search.trim().length >= minSearchLength,
+  });
+  return (
+    <SafeAreaView
+      style={{ flex: 1, backgroundColor: colors.surface, padding: 20, gap: 12 }}
+    >
+      <Label style={{ fontSize: 20, fontWeight: "700" }}>{label}</Label>
+      <Field label={t("Search")} value={draft} onChangeText={setDraft} />
+      <Button
+        label={t("Search")}
+        onPress={() => {
+          setSearch(draft.trim());
+          setPage(1);
+        }}
+      />
+      {q.isFetching ? <LoadingState /> : null}
+      {q.error ? (
+        <>
+          <Label accessibilityRole="alert">
+            {errorText(q.error, t("Unable to load. Try again."))}
+          </Label>
+          <Button
+            label={t("Retry")}
+            onPress={() => {
+              void q.refetch();
+            }}
+          />
+        </>
+      ) : null}
+      <FlatList
+        data={q.data?.items ?? []}
+        keyExtractor={(item) => item.id}
+        contentContainerStyle={{ gap: 10 }}
+        renderItem={({ item }) => (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ selected: item.id === value?.id }}
+            onPress={() => close(() => onChange(item))}
+            style={({ pressed }) => ({
+              minHeight: 44,
+              padding: 12,
+              borderRadius: 8,
+              flexDirection: "row",
+              gap: 8,
+              alignItems: "center",
+              backgroundColor:
+                item.id === value?.id
+                  ? colors["brand-subtle"]
+                  : pressed
+                    ? colors["surface-hover"]
+                    : "transparent",
+            })}
+          >
+            <View style={{ flex: 1 }}>
+              <Label>{item.label}</Label>
+              {item.detail ? <Muted>{item.detail}</Muted> : null}
+            </View>
+            {item.id === value?.id ? (
+              <Check size={18} color={colors.brand} />
+            ) : null}
+          </Pressable>
+        )}
+        ListEmptyComponent={
+          !q.isFetching && !q.error ? (
+            <Muted>
+              {t(
+                search.trim().length < minSearchLength
+                  ? "Enter at least two characters to search."
+                  : "No results found.",
+              )}
+            </Muted>
+          ) : null
+        }
+      />
+      <View style={{ gap: 10 }}>
+        <Button
+          secondary
+          label={t("Previous")}
+          disabled={page === 1 || q.isFetching}
+          onPress={() => setPage((p) => p - 1)}
+        />
+        <Button
+          secondary
+          label={t("Next")}
+          disabled={!q.data?.has_more || q.isFetching}
+          onPress={() => setPage((p) => p + 1)}
+        />
+        <Button secondary label={t("Close")} onPress={() => close()} />
+      </View>
+    </SafeAreaView>
+  );
+}
