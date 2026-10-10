@@ -401,36 +401,41 @@ function ScheduleExceptions({
           : t("Vacations, sick days, holidays, or one-off custom hours. Yearly repeats let you set holidays once.")
       }
     >
-      {entries.map((e,i) => {
-        const Icon=e.type==="CUSTOM_HOURS"?Clock:CalendarX;
-        return <View key={e.id} style={{flexDirection:"row",alignItems:"flex-start",gap:12,paddingTop:i?16:0,borderTopWidth:i?1:0,borderColor:colors.border}}>
-          <View style={{padding:8,borderRadius:12,backgroundColor:colors["surface-soft"]}}><Icon size={16} color={colors["text-muted"]}/></View>
-          <View style={{flex:1,gap:4}}><Label style={{fontWeight:"600"}}>{t(e.type==="CUSTOM_HOURS"?"Custom hours":workerId?"Time off":"Closed")}</Label>
-            <Muted style={{fontSize:12}}>{dateLabel(e.start_date)}{e.end_date.slice(0,10)!==e.start_date.slice(0,10)?` – ${dateLabel(e.end_date)}`:""}</Muted>
-            {e.start&&e.end?<Muted>{e.start}–{e.end}</Muted>:null}
-            {e.reason?<Muted>{e.reason}</Muted>:null}
-            {e.recurrence==="YEARLY"?<View style={{flexDirection:"row",gap:4,alignItems:"center"}}><Repeat size={12} color={colors["text-subtle"]}/><Muted style={{fontSize:12}}>{t("Repeats yearly")}</Muted></View>:null}
-            {workerId&&!e.branch_id?<Muted style={{fontSize:12}}>{t("All branches")}</Muted>:null}
-            {canEdit&&(!workerId||!!e.branch_id||org.branch_scope===null)?<Button variant="ghost" size="sm" label={t("Remove")} onPress={()=>setOpen(e)}/>:null}
-          </View>
-        </View>;
-      })}
-      {!entries.length ? <Muted>{t("No upcoming exceptions")}</Muted> : null}
-      {canEdit ? (
-        <Button
-          variant="outline"
-          label={t("Add exception")}
-          onPress={() => setOpen("add")}
-        />
+      {canEdit && !open ? (
+        <Button variant="secondary" label={t("Add exception")} onPress={() => setOpen("add")} />
       ) : null}
       <SheetPresence>
         {open ? (
           <FormSheet
+            inline={open === "add"}
             title={open === "add" ? "Add exception" : "Remove exception"}
             permissions={[permission]}
             fields={
               open === "add"
                 ? [
+                    {
+                      key: "type",
+                      label: "Type",
+                      type: "select",
+                      initial: workerId ? "OFF" : "CLOSED",
+                      options: [
+                        {
+                          value: workerId ? "OFF" : "CLOSED",
+                          label: workerId ? "Time off" : "Closed",
+                        },
+                        { value: "CUSTOM_HOURS", label: "Custom hours" },
+                      ],
+                    },
+                    {
+                      key: "recurrence",
+                      label: "Repeat",
+                      type: "select",
+                      initial: "NONE",
+                      options: [
+                        { value: "NONE", label: "Does not repeat" },
+                        { value: "YEARLY", label: "Yearly" },
+                      ],
+                    },
                     {
                       key: "start_date",
                       label: "From",
@@ -448,19 +453,6 @@ function ScheduleExceptions({
                       required: true,
                     },
                     {
-                      key: "type",
-                      label: "Type",
-                      type: "select",
-                      initial: workerId ? "OFF" : "CLOSED",
-                      options: [
-                        {
-                          value: workerId ? "OFF" : "CLOSED",
-                          label: workerId ? "Time off" : "Closed",
-                        },
-                        { value: "CUSTOM_HOURS", label: "Custom hours" },
-                      ],
-                    },
-                    {
                       key: "start_time",
                       visibleWhen: { key: "type", value: "CUSTOM_HOURS" },
                       label: "Start (custom hours)",
@@ -473,16 +465,6 @@ function ScheduleExceptions({
                       label: "End (custom hours)",
                       type: "time",
                       initial: "17:00",
-                    },
-                    {
-                      key: "recurrence",
-                      label: "Repeat",
-                      type: "select",
-                      initial: "NONE",
-                      options: [
-                        { value: "NONE", label: "Does not repeat" },
-                        { value: "YEARLY", label: "Yearly" },
-                      ],
                     },
                     { key: "reason", label: "Reason", maxLength: 255 },
                     ...(workerId && org.branch_scope === null
@@ -505,6 +487,11 @@ function ScheduleExceptions({
             }
             onClose={() => setOpen(null)}
             write={async (v) => {
+              const current = useOrganization.getState().organization;
+              if (!current || current.id !== org.id || !permits(current, [permission]) ||
+                  (current.branch_scope !== null && (!current.branch_scope.includes(branchId) ||
+                    (workerId && (v.all || (open !== "add" && !open.branch_id))))))
+                throw new LocalValidationError(t("Your account changed. Reload the page before continuing."));
               if (open !== "add") {
                 await api.delete(`${url}/${open.id}`);
               } else {
@@ -533,6 +520,21 @@ function ScheduleExceptions({
           />
         ) : null}
       </SheetPresence>
+      {entries.map((e) => {
+        const Icon=e.type==="CUSTOM_HOURS"?Clock:CalendarX;
+        return <View key={e.id} style={{flexDirection:"row",alignItems:"flex-start",gap:12,padding:12,borderWidth:1,borderRadius:12,borderColor:colors.border}}>
+          <View style={{padding:8,borderRadius:12,backgroundColor:colors["surface-soft"]}}><Icon size={16} color={colors["text-muted"]}/></View>
+          <View style={{flex:1,gap:4}}><Label style={{fontWeight:"600"}}>{t(e.type==="CUSTOM_HOURS"?"Custom hours":workerId?"Time off":"Closed")}</Label>
+            <Muted style={{fontSize:12}}>{dateLabel(e.start_date)}{e.end_date.slice(0,10)!==e.start_date.slice(0,10)?` – ${dateLabel(e.end_date)}`:""}</Muted>
+            {e.start&&e.end?<Muted>{e.start}–{e.end}</Muted>:null}
+            {e.reason?<Muted>{e.reason}</Muted>:null}
+            {e.recurrence==="YEARLY"?<View style={{flexDirection:"row",gap:4,alignItems:"center"}}><Repeat size={12} color={colors["text-subtle"]}/><Muted style={{fontSize:12}}>{t("Repeats yearly")}</Muted></View>:null}
+            {workerId&&!e.branch_id?<Muted style={{fontSize:12}}>{t("All branches")}</Muted>:null}
+            {canEdit&&(!workerId||!!e.branch_id||org.branch_scope===null)?<Button variant="ghost" size="sm" label={t("Remove")} disabled={!!open} onPress={()=>setOpen(e)}/>:null}
+          </View>
+        </View>;
+      })}
+      {!entries.length ? <Muted>{t("No upcoming exceptions")}</Muted> : null}
     </Card>
   );
 }

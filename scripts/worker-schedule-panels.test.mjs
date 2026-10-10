@@ -6,7 +6,7 @@ import {readFileSync} from 'node:fs';
 const jsx=(type,props)=>({type,props});
 const nodes=x=>Array.isArray(x)?x.flatMap(nodes):x?.props?[x,...nodes(x.props.children)]:[];
 function load(file,deps){const exports={};vm.runInNewContext(ts.transpileModule(readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}}).outputText,{exports,Date,Intl,require:k=>deps[k]??new Proxy({},{get:(_,key)=>key})});return exports;}
-function runtime(){let i=0;const states=[];return {reset:()=>{i=0;},react:{useState:v=>{const n=i++;if(!(n in states))states[n]=typeof v==='function'?v():v;return[states[n],value=>states[n]=typeof value==='function'?value(states[n]):value];}}};}
+function runtime(){let i=0;const states=[];return {clear:()=>{i=0;states.length=0;},reset:()=>{i=0;},react:{useState:v=>{const n=i++;if(!(n in states))states[n]=typeof v==='function'?v():v;return[states[n],value=>states[n]=typeof value==='function'?value(states[n]):value];}}};}
 function scheduleFixture(){
  const r=runtime(),org={id:'org',branch_scope:null},worker={id:'worker',branches:[{branch_id:'a',branch_name:'First',is_active:true},{branch_id:'b',branch_name:'Second',is_active:true}]};
  const data={blocks:[],exceptions:[{id:'off',branch_id:null,type:'OFF'},{id:'a-only',branch_id:'a',type:'OFF'},{id:'b-only',branch_id:'b',type:'CUSTOM_HOURS'}]};
@@ -30,4 +30,37 @@ test('calendar preview applies provided time off and custom hours instead of rec
  const module=load('src/components/OpeningHoursEditor.tsx',deps),off={id:'off',type:'OFF',start_date:'2026-10-09',end_date:'2026-10-09',recurrence:'NONE'},custom={id:'special',type:'CUSTOM_HOURS',start_date:'2026-10-10',end_date:'2026-10-10',recurrence:'NONE',start:'11:00',end:'13:00'};
  const props={value:{5:[{start:'09:00',end:'17:00'}]},initial:{},timezone:'UTC',disabled:false,onChange(){},calendarExceptions:[off,custom]};
  let n=nodes(module.OpeningHoursEditor(props));n.find(n=>n.type==='SegmentedControl').props.onChange('calendar');r.reset();n=nodes(module.OpeningHoursEditor(props));assert.ok(n.find(n=>n.props.accessibilityLabel==='2026-10-09: Closed'));assert.ok(n.find(n=>n.props.accessibilityLabel==='2026-10-10: 11:00–13:00'));assert.equal(queries.at(-1).enabled,false);
+});
+
+function exceptionFixture({scope=null,workerId='worker',entries=[]}={}) {
+ const r=runtime(),calls=[],org={id:'org',branch_scope:scope};let current=org;
+ const useOrganization=Object.assign(f=>f({organization:org}),{getState:()=>({organization:current})});
+ const deps={react:r.react,'react/jsx-runtime':{jsx,jsxs:jsx},'react-native':{View:'View'},
+ '../lib/i18n':{useT:()=>s=>s},'../lib/preferences':{usePreferences:f=>f({locale:'en'})},
+ '../design/theme':{useTheme:()=>({colors:{}})},'../lib/organizations':{useOrganization,permits:()=>true},
+ '../lib/validationError':{LocalValidationError:Error},'date-fns':{format:()=> '2026-10-09'},
+ '../lib/session':{api:{post:async(...args)=>calls.push(args),delete:async(...args)=>calls.push(args)}},
+ '@tanstack/react-query':{useQuery:()=>({data:{blocks:[],exceptions:entries},refetch:async()=>{}})}};
+ const module=load('src/components/Schedules.tsx',deps);
+ const tree=nodes(module.WorkerSchedules({worker:{id:'worker',branches:[{branch_id:'a',is_active:true}]}}));
+ const Component=tree.find(n=>typeof n.type==='function'&&n.type.name==='ScheduleExceptions').type;
+ r.clear();
+ const props={workerId,branchId:'a',entries,reload:async()=>{}};
+ return {calls,setScope:value=>{current={...org,branch_scope:value};},render:()=>{r.reset();return nodes(Component(props));}};
+}
+test('exception creation is inline above existing rows; removal retains its confirmation sheet',()=>{
+ const entry={id:'off',type:'OFF',branch_id:'a',start_date:'2026-10-12',end_date:'2026-10-12',recurrence:'NONE'};
+ const f=exceptionFixture({entries:[entry]});let n=f.render();n.find(n=>n.type==='Button'&&n.props.label==='Add exception').props.onPress();n=f.render();
+ const form=n.find(n=>n.type==='FormSheet');assert.equal(form.props.inline,true);assert.ok(n.indexOf(form)<n.findIndex(n=>n.type==='Button'&&n.props.label==='Remove'));
+ assert.equal(n.find(n=>n.type==='Button'&&n.props.label==='Remove').props.disabled,true);
+ assert.deepEqual(Array.from(form.props.fields.slice(0,4),f=>f.key),['type','recurrence','start_date','end_date']);
+ form.props.onClose();n=f.render();n.find(n=>n.type==='Button'&&n.props.label==='Remove').props.onPress();n=f.render();assert.equal(n.find(n=>n.type==='FormSheet').props.inline,false);
+});
+test('exception save rejects changed branch scope and reversed dates before sending',async()=>{
+ const f=exceptionFixture();let n=f.render();n.find(n=>n.type==='Button'&&n.props.label==='Add exception').props.onPress();n=f.render();const form=n.find(n=>n.type==='FormSheet');
+ const values={type:'OFF',start_date:'2026-10-12',end_date:'2026-10-12',recurrence:'NONE',reason:'Vacation'};
+ f.setScope(['b']);await assert.rejects(form.props.write(values),/account changed/);assert.equal(f.calls.length,0);
+ f.setScope(['a']);await assert.rejects(form.props.write({...values,all:true}),/account changed/);assert.equal(f.calls.length,0);
+ await assert.rejects(form.props.write({...values,end_date:'2026-10-11'}),/dates and times/);assert.equal(f.calls.length,0);
+ await form.props.write(values);assert.equal(f.calls.length,1);assert.equal(f.calls[0][1].branch_id,'a');
 });

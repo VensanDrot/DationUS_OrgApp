@@ -1,5 +1,13 @@
 # Native Org parity — implementation and acceptance
 
+## Inline schedule exceptions follow-up — 2026-10-09
+
+Worker time-off and branch special-hours creation now expands within its page above the exception list, following the website's inline flow. Type/repeat controls precede dates and custom hours. Existing exceptions use compact bordered rows. Removal keeps its confirmation sheet, and cannot replace an open creation draft. The shared inline form retains fade-out, reduced-motion handling, single-flight writes, uncertain-result protection and guarded Cancel/navigation. Added a fresh branch-scope check before submission, including global worker exceptions after branch-limited access arrives.
+
+Verification: **435 app tests**, TypeScript, lint and all three JavaScript exports pass. Regressions cover inline placement, removal confirmation, changed branch scope, global-scope denial, invalid dates and the valid scoped request. On the simulator, opened the demo worker's form, entered an unsaved reason, verified Cancel → Keep editing preserved it, then Discard closed the form and reopening showed a clean reason. No exception or schedule was saved. Screenshot: `/tmp/dation-inline-exceptions.png`.
+
+Remaining: exact field sizing/grouping and calendar-to-form re-selection behavior still need alignment; populated branch/worker exception states, tablet/Android and same-theme visual comparisons are not accepted yet. This closes the separate-sheet difference, not full scheduling or app-wide visual parity. Physical iPhone installation remains blocked: Xcode Apple Accounts still shows Sign In. The three dependency advisories and payment/push provider prerequisites from the preceding entry remain open.
+
 ## Native rebuild, release readiness and customer card-save follow-up — 2026-10-09
 
 - Cleared the UUID advisory with a narrowly scoped, tested Xcode-toolchain override. **Three underlying app advisories remain (22 package entries)**; see DEPENDENCIES.md. This is not a clean audit or release approval.
