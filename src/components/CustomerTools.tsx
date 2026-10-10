@@ -1,23 +1,26 @@
 import { CustomerSection, CustomerAccountProfile } from "./CustomerPresentation";
-import { CreditCard, QrCode, Trash2 } from "lucide-react-native";
+import { CreditCard, QrCode, Trash2, ExternalLink, Mail } from "lucide-react-native";
 import { fonts, useTheme } from "../design/theme";
 import { usePreferences } from "../lib/preferences";
 import { SheetPresence } from "./SheetPresence";
 import { LocalValidationError } from "../lib/validationError";
 import { useNow } from "../hooks/useNow";
 import { useState } from "react";
-import { Share, View, useWindowDimensions } from "react-native";
+import { Linking, Share, View, useWindowDimensions } from "react-native";
 import QRCode from "react-native-qrcode-svg";
 import { useQuery } from "@tanstack/react-query";
-import { api, errorText } from "../lib/session";
+import { api, errorText, useSession } from "../lib/session";
 import { permits, useOrganization } from "../lib/organizations";
 import { useT } from "../lib/i18n";
-import { Card, Label, Muted, Button } from "./ui";
+import { Label, Muted, Button } from "./ui";
 import { Sheet } from "./Sheet";
 import { FormSheet } from "./FormSheet";
 import { ErrorState } from "./PageElements";
 import { LoadingState } from "./LoadingState";
 import { StatusBadge } from "./StatusBadge";
+import { useWorkspaceAction } from "../hooks/useWorkspaceAction";
+import { ActionFeedback } from "./ActionFeedback";
+import { ToggleField } from "./ToggleField";
 import type {
   CustomerDetail,
   CustomerCard,
@@ -140,7 +143,6 @@ function CustomerCards({ customerId }: { customerId: string }) {
     base = `/orgs/${org.id}/customers/${customerId}`,
     [mode, setMode] = useState<
       | { kind: "default" | "remove" | "cancel"; id: string; label: string }
-      | { kind: "create" }
       | null
     >(null),
     [share, setShare] = useState<CardSaveRequest | null>(null),
@@ -159,7 +161,26 @@ function CustomerCards({ customerId }: { customerId: string }) {
     refetchInterval: (q) =>
       q.state.data?.some((r) => r.status === "PROCESSING") ? 3000 : false,
   });
+  const create = useWorkspaceAction(["MANAGE_BILLING"]);
+  const [sendEmail, setSendEmail] = useState(false);
   const canEdit = permits(org, ["MANAGE_BILLING"]);
+  async function requestCard() {
+    const result = await create.run(async () => {
+      // Refresh before creating so an already-open link is reused after another device acts.
+      const { data: current } = await api.get<CardSaveRequest[]>(`${base}/card-requests`);
+      const state = useOrganization.getState();
+      if (useSession.getState().user?.id !== create.user.id || state.mode !== "management" ||
+          state.organization?.id !== org.id || !permits(state.organization, ["MANAGE_BILLING"]))
+        throw new LocalValidationError("Your account changed. Reload the page before continuing.");
+      const active = current.find(r => r.status === "PROCESSING" || (r.status === "OPEN" && Date.parse(r.expires_at) > Date.now()));
+      if (active) return active;
+      return (await api.post<CardSaveRequest>(`${base}/card-requests`, { send_email: sendEmail })).data;
+    });
+    if (result) {
+      setShare(result);
+      setShareError(sendEmail && result.email_sent === false ? t("Email was not sent. Share the link with the customer.") : "");
+    }
+  }
   const activeRequest = requests.data?.find(r => r.status === "PROCESSING" || (r.status === "OPEN" && Date.parse(r.expires_at) > now));
   const currentShare = share ? requests.data?.find(r => r.id === share.id) ?? share : null;
   const canShare = currentShare?.status === "OPEN" && Date.parse(currentShare.expires_at) > now;
@@ -194,19 +215,16 @@ function CustomerCards({ customerId }: { customerId: string }) {
           <Muted>{t("No cards saved yet. A card is saved when a customer opts in at checkout.")}</Muted>
         ) : null}
         {canEdit && !activeRequest ? (
-          <Button
-            variant="secondary"
-            leading={<QrCode size={16} color={colors.text} />}
-            disabled={requests.isPending || !!requests.error}
-            label={t("Request a saved card")}
-            onPress={() => setMode({ kind: "create" })}
-          />
+          <View style={{ gap: 8, borderTopWidth: 1, borderColor: colors.border, paddingTop: 16 }}>
+            <Button variant="secondary" leading={<QrCode size={16} color={colors.text} />}
+              disabled={requests.isPending || !!requests.error || create.uncertain}
+              loading={create.busy} label={t("Request card save")} onPress={() => requestCard()} />
+            <ToggleField label={t("Also email the link to the customer")} value={sendEmail}
+              disabled={create.busy || create.uncertain} onChange={setSendEmail}
+              leading={<Mail size={14} color={colors["text-muted"]} />} />
+          </View>
         ) : null}
-        <Muted>
-          {t(
-            "The customer enters their card in secure Checkout. Creating this link does not charge them.",
-          )}
-        </Muted>
+        <ActionFeedback action={create} />
       {requests.isPending || requests.error || !!requests.data?.length ? <View style={{ gap: 12, borderTopWidth: 1, borderColor: colors.border, paddingTop: 16 }}>
         {requests.data?.length ? <Muted style={{ fontSize: 10, fontFamily: fonts.semibold, textTransform: "uppercase" }}>{t("Card-save links")}</Muted> : null}
         {requests.isPending ? <LoadingState /> : null}
@@ -217,7 +235,7 @@ function CustomerCards({ customerId }: { customerId: string }) {
           />
         ) : null}
         {requests.data?.map((r) => (
-          <Card key={r.id}>
+          <View key={r.id} style={{ gap: 8, padding: 12, borderRadius: 8, backgroundColor: colors["surface-soft"] }}>
             <StatusBadge status={r.status === "OPEN" && Date.parse(r.expires_at) <= now ? "EXPIRED" : r.status} />
             <Muted>
               {t("Expires")}: {new Date(r.expires_at).toLocaleString(locale)}
@@ -247,16 +265,14 @@ function CustomerCards({ customerId }: { customerId: string }) {
                 ) : null}
               </>
             ) : null}
-          </Card>
+          </View>
         ))}
       </View> : null}
       </CustomerSection>
       <SheetPresence>{mode ? (
         <FormSheet
           title={
-            mode.kind === "create"
-              ? "Request a saved card"
-              : mode.kind === "default"
+            mode.kind === "default"
                 ? "Set as default"
                 : mode.kind === "remove"
                   ? "Remove card"
@@ -265,55 +281,12 @@ function CustomerCards({ customerId }: { customerId: string }) {
           description={
             mode.kind === "remove"
               ? "Removing this card can invalidate booking guarantees. Payments already made are unchanged."
-              : mode.kind === "create"
-                ? "The customer must give consent in secure Checkout."
-                : mode.label
+              : mode.label
           }
           permissions={["MANAGE_BILLING"]}
-          fields={
-            mode.kind === "create"
-              ? [
-                  {
-                    key: "send_email",
-                    label: "Email link to customer",
-                    type: "check",
-                    initial: false,
-                  },
-                  {
-                    key: "expires",
-                    label: "Expires in hours",
-                    type: "number",
-                    initial: "24",
-                    required: true,
-                  },
-                ]
-              : []
-          }
+          fields={[]}
           onClose={() => setMode(null)}
-          write={async (v) => {
-            if (mode.kind === "create") {
-              const hours = Number(v.expires);
-              if (
-                !Number.isFinite(hours) ||
-                hours < 0.5 ||
-                hours > 168 ||
-                !Number.isInteger(hours * 60)
-              )
-                throw new LocalValidationError(
-                  t("Choose an expiry between 30 minutes and 7 days."),
-                );
-              const { data } = await api.post<CardSaveRequest>(
-                `${base}/card-requests`,
-                { send_email: !!v.send_email, expires_in_minutes: hours * 60 },
-              );
-              setShare(data);
-              setShareError(
-                v.send_email && !data.email_sent
-                  ? t("Email was not sent. Share the link with the customer.")
-                  : "",
-              );
-              return;
-            }
+          write={async () => {
             if (mode.kind === "remove")
               await api.delete(`${base}/cards/${mode.id}`);
             else
@@ -326,13 +299,13 @@ function CustomerCards({ customerId }: { customerId: string }) {
         />
       ) : null}</SheetPresence>
       <SheetPresence>{share && !mode ? (
-        <Sheet title={t("Save card securely")} onClose={() => setShare(null)}>
+        <Sheet title={t("Scan to save a card")} onClose={() => setShare(null)}>
           <Muted>
             {t(
               "Anyone with this link can open this customer's card-save request. Share it only with the intended customer.",
             )}
           </Muted>
-          {canShare && isSafeLink(share.card_save_url) ? (
+          {canShare && isSafeLink(currentShare!.card_save_url) ? (
             <>
               <View
                 style={{
@@ -342,9 +315,10 @@ function CustomerCards({ customerId }: { customerId: string }) {
                   borderRadius: 12,
                 }}
               >
-                <QRCode value={share.card_save_url} size={200} />
+                <QRCode value={currentShare!.card_save_url} size={216} />
               </View>
-              <Label selectable>{share.card_save_url}</Label>
+              <Muted>{t("Expires")}: {new Date(currentShare!.expires_at).toLocaleString(locale)}</Muted>
+              <Label selectable>{currentShare!.card_save_url}</Label>
               <Button
                 label={t("Share link")}
                 onPress={() => {
@@ -357,6 +331,12 @@ function CustomerCards({ customerId }: { customerId: string }) {
                   );
                 }}
               />
+              <Button variant="secondary" label={t("Open")} leading={<ExternalLink size={16} color={colors.text} />}
+                onPress={() => {
+                  if (!currentShare || currentShare.status !== "OPEN" || Date.parse(currentShare.expires_at) <= Date.now() || !isSafeLink(currentShare.card_save_url)) return;
+                  void Linking.openURL(currentShare.card_save_url).catch(e => setShareError(errorText(e, t("Unable to open link."))));
+                }} />
+              {canEdit ? <Button variant="ghost" label={t("Cancel this request")} onPress={() => setMode({ kind: "cancel", id: currentShare!.id, label: t("Cancel this card-save link?") })} /> : null}
             </>
           ) : (
             <Muted>{t(canShare ? "Invalid link. Refresh and try again." : "This card-save link is no longer active.")}</Muted>

@@ -3251,5 +3251,6 @@
   "Worker invitation pending": "Приглашение сотруднику ожидает ответа",
   "{{name}} declined. You can invite them again.": "{{name}} отклонил(а) приглашение. Можно пригласить снова.",
   "No bookings yet": "Записей пока нет",
-  "This customer's appointments will appear here.": "Здесь появятся записи этого клиента."
+  "This customer's appointments will appear here.": "Здесь появятся записи этого клиента.",
+  "Your account changed. Reload the page before continuing.": "Ваш аккаунт изменился. Перезагрузите страницу, прежде чем продолжить."
 }

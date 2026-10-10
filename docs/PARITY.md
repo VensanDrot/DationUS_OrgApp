@@ -1,5 +1,15 @@
 # Native Org parity — implementation and acceptance
 
+## Native rebuild, release readiness and customer card-save follow-up — 2026-10-09
+
+- Cleared the UUID advisory with a narrowly scoped, tested Xcode-toolchain override. **Three underlying app advisories remain (22 package entries)**; see DEPENDENCIES.md. This is not a clean audit or release approval.
+- Rebuilt the iOS simulator binary after refreshing generated CocoaPods dependencies, installed it, and verified authenticated startup, customer navigation and Account & payments. The physical iPhone is connected/trusted with Developer Mode enabled; installation still needs a signed-in Xcode Apple account and development signing identity. Android native compilation is still unverified; this Mac has no Android SDK/Java runtime configured.
+- Aligned customer card-save creation with the website's inline Request card save button and email toggle (off by default), removing the extra expiry form. QR details now show expiry, Open and Cancel this request; native Share remains the mobile equivalent. Request history uses compact rows. Creation rechecks current requests, actor/workspace/permission and reuses an active link rather than creating a duplicate. Existing uncertain-result and single-flight protections remain.
+- Compared the actual website and rebuilt simulator customer Account & payments panels in dark mode; restored the simulator's original light appearance afterward. No customer/card/booking records, links or emails were created. Native screenshot: `/tmp/dation-card-save-native.png`. Populated request/card states have regression coverage, but still need real-provider acceptance.
+- Read-only Stripe readiness: local credentials are test-mode, eight connected test accounts exist (three charge-enabled), but no enabled Connect webhook is configured. No payment/refund/reconciliation operation ran. Push remains disabled with no project/access-token configuration, so no live push delivery can be claimed. Follow PUSH_NOTIFICATIONS_SETUP.md for provider setup.
+
+Validation: **433 app tests**, TypeScript, lint, Expo dependency compatibility and iOS/Android/web JavaScript exports pass. New regressions cover inline card-save defaults, active-link reuse, account changes during preflight and actual Xcode UUID generation/collision handling. Successful iOS simulator compilation does not prove physical Face ID, camera uploads, push delivery, Android behavior or live Stripe workflows. Full app-wide visual parity remains open; the route inventory is not visual acceptance.
+
 ## Cross-repository commit review — 2026-10-09
 
 Reviewed the pending app/backend/Org/customer/Superadmin work, concentrating on session replacement, biometric credential storage, worker booking authorization/recovery, payment replay handling, image upload boundaries, notification destinations and CI coverage. Fixed the customer site's missing route-test CI step. Updated the app to the current compatible Expo 57 patch matrix after the online compatibility check failed; see DEPENDENCIES.md.

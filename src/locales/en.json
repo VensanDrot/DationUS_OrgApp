@@ -3251,5 +3251,6 @@
   "Worker invitation pending": "Worker invitation pending",
   "{{name}} declined. You can invite them again.": "{{name}} declined. You can invite them again.",
   "No bookings yet": "No bookings yet",
-  "This customer's appointments will appear here.": "This customer's appointments will appear here."
+  "This customer's appointments will appear here.": "This customer's appointments will appear here.",
+  "Your account changed. Reload the page before continuing.": "Your account changed. Reload the page before continuing."
 }

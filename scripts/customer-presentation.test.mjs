@@ -30,13 +30,20 @@ test('shared customer identity and contacts render only when sharing is enabled'
  assert.ok(presentation.CustomerAccountProfile({customer:shared}));
 });
 function cardsFixture(requests=[],cards=[]){
+ const posts=[],opened=[];let preflight=requests, actor='user';
+ const organization={id:'org'};const useOrganization=Object.assign(f=>f({organization}),{getState:()=>({organization,mode:'management'})});
+ const api={get:async()=>({data:preflight}),post:async(url,body)=>{posts.push({url,body});return {data:{...request,expires_at:'2099-01-01',email_sent:body.send_email}}}};
+ const action={user:{id:'user'},busy:false,uncertain:false,error:'',run:async write=>{try{return await write();}catch(e){action.error=e.message;}},refresh:async()=>{}};
  let index=0,now=Date.parse('2026-10-09T12:00:00Z');const states=[];
  const deps={...basic,
+ 'react-native':{...basic['react-native'],Linking:{openURL:async url=>opened.push(url)}},
+ '../hooks/useWorkspaceAction':{useWorkspaceAction:()=>action},
+ './ActionFeedback':{ActionFeedback:'ActionFeedback'},'./ToggleField':{ToggleField:'ToggleField'},
  react:{useState:init=>{let i=index++;if(!(i in states))states[i]=init;return [states[i],v=>states[i]=v];}},
  '../hooks/useNow':{useNow:()=>now},
  '../lib/validationError':{LocalValidationError:Error},
- '../lib/session':{api:{},errorText:()=>''},
- '../lib/organizations':{permits:()=>true,useOrganization:f=>f({organization:{id:'org'}})},
+ '../lib/session':{api,errorText:()=>'',useSession:{getState:()=>({user:{id:actor}})}},
+ '../lib/organizations':{permits:()=>true,useOrganization},
  '@tanstack/react-query':{useQuery:o=>({data:o.queryKey.includes('customer-cards')?cards:requests,isPending:false})},
  './SheetPresence':{SheetPresence:'Presence'},'./Sheet':{Sheet:'Sheet'},'./FormSheet':{FormSheet:'FormSheet'},
  './PageElements':{ErrorState:'ErrorState'},'./LoadingState':{LoadingState:'LoadingState'},'./StatusBadge':{StatusBadge:'StatusBadge'},
@@ -45,18 +52,18 @@ function cardsFixture(requests=[],cards=[]){
  };
  const {Test}=load('src/components/CustomerTools.tsx',deps,'\nexports.Test=CustomerCards;');
  const render=()=>{index=0;return nodes(Test({customerId:'customer'}));};
- return {render,advance:()=>now+=120000,button:label=>render().find(n=>n.type==='Button'&&n.props.label===label)};
+ return {render,posts,opened,action,setPreflight:value=>preflight=value,setActor:value=>actor=value,advance:()=>now+=120000,button:label=>render().find(n=>n.type==='Button'&&n.props.label===label)};
 }
 const request={id:'r',status:'OPEN',expires_at:'2026-10-09T12:01:00Z',card_save_url:'https://example.test/save-card/token'};
 test('active card request prevents duplicate creation and expired requests stop sharing even in an open dialog',()=>{
  const f=cardsFixture([request]);
- assert.equal(f.button('Request a saved card'),undefined);
+ assert.equal(f.button('Request card save'),undefined);
  f.button('Share link or QR code').props.onPress();
  assert.ok(f.button('Share link'));
  f.advance();
  assert.equal(f.button('Share link'),undefined);
  assert.equal(f.button('Share link or QR code'),undefined);
- assert.ok(f.button('Request a saved card'));
+ assert.ok(f.button('Request card save'));
  assert.ok(f.render().some(n=>n.type==='StatusBadge'&&n.props.status==='EXPIRED'));
 });
 test('server-updated card request stops exposing the share action and QR',()=>{
@@ -67,6 +74,20 @@ test('server-updated card request stops exposing the share action and QR',()=>{
 test('booking-only cards cannot be made default; card-save email remains opt-in',()=>{
  const f=cardsFixture([],[{id:'card',card_brand:'visa',card_last4:'4242',saved_at:'2026-10-01',authorized_booking_ids:['booking']}]);
  assert.equal(f.button('Make default'),undefined);assert.ok(f.button('Remove card'));
- f.button('Request a saved card').props.onPress();
- assert.equal(f.render().find(n=>n.type==='FormSheet').props.fields.find(f=>f.key==='send_email').initial,false);
+ assert.equal(f.render().find(n=>n.type==='ToggleField').props.value,false);
+});
+
+test('inline card-save creation keeps email opt-in and opens the returned QR',async()=>{
+ const f=cardsFixture();await f.button('Request card save').props.onPress();
+ assert.equal(f.posts.length,1);assert.equal(f.posts[0].body.send_email,false);
+ assert.ok(f.button('Open'));assert.ok(f.button('Cancel this request'));
+ await f.button('Open').props.onPress();assert.deepEqual(f.opened,[request.card_save_url]);
+});
+test('inline card-save creation reuses an active request discovered during preflight',async()=>{
+ const f=cardsFixture();f.setPreflight([{...request,expires_at:'2099-01-01'}]);
+ await f.button('Request card save').props.onPress();assert.equal(f.posts.length,0);assert.ok(f.button('Share link'));
+});
+test('account changes during preflight cannot create a card-save request',async()=>{
+ const f=cardsFixture();f.setActor('another-user');await f.button('Request card save').props.onPress();
+ assert.equal(f.posts.length,0);assert.match(f.action.error,/account changed/);
 });

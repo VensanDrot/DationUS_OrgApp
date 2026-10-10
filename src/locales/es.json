@@ -3251,5 +3251,6 @@
   "Worker invitation pending": "Invitación de trabajador pendiente",
   "{{name}} declined. You can invite them again.": "{{name}} rechazó la invitación. Puedes invitarle de nuevo.",
   "No bookings yet": "Aún no hay reservas",
-  "This customer's appointments will appear here.": "Las citas de este cliente aparecerán aquí."
+  "This customer's appointments will appear here.": "Las citas de este cliente aparecerán aquí.",
+  "Your account changed. Reload the page before continuing.": "Tu cuenta cambió. Vuelve a cargar la página antes de continuar."
 }
