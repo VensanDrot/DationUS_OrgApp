@@ -1,0 +1,498 @@
+import { SheetPresence } from "./SheetPresence";
+import { View, useWindowDimensions } from "react-native";
+import { Trash2, ArrowLeft, FileCheck2 } from "lucide-react-native";
+import { useTheme } from "../design/theme";
+import { ScreenFooter } from "./ScreenFooter";
+import { requestLeave } from "../lib/unsavedChanges";
+import { LoadingState } from "./LoadingState";
+import { useUnsavedChanges } from "../hooks/useUnsavedChanges";
+import { useState } from "react";
+import { router } from "expo-router";
+import { randomUUID } from "expo-crypto";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { OrganizationGate } from "./OrganizationGate";
+import { PageHeader, ErrorState, EmptyState } from "./PageElements";
+import { Screen, Card, Label, Muted, Button } from "./ui";
+import { CheckField, OptionPicker } from "./WorkflowControls";
+import { Field } from "./Field";
+import { Pagination } from "./ListControls";
+import { Sheet } from "./Sheet";
+import { api, errorText } from "../lib/session";
+import { useOrganization } from "../lib/organizations";
+import { useT } from "../lib/i18n";
+import { usePreferences } from "../lib/preferences";
+type Question = {
+  id: string;
+  label: string;
+  type: "TEXT" | "CHOICE" | "CONSENT";
+  required: boolean;
+  options: string[];
+};
+type Version = {
+  id: string;
+  revision: number;
+  title: string;
+  description: string;
+  active: boolean;
+  fields: Question[];
+  created_at: string;
+};
+type Detail = {
+  service: { id: string; name: string };
+  form: null | {
+    revision: number;
+    active: boolean;
+    current: Version;
+    versions: Version[];
+  };
+};
+export function IntakeForms({ serviceId }: { serviceId?: string }) {
+  const org = useOrganization((s) => s.organization);
+  return (
+    <OrganizationGate permissions={["MANAGE_INTAKE"]} organizationWide>
+      <Content key={`${org?.id}:${serviceId}`} serviceId={serviceId} />
+    </OrganizationGate>
+  );
+}
+function Content({ serviceId }: { serviceId?: string }) {
+  const { colors } = useTheme();
+  const org = useOrganization((s) => s.organization)!,
+    t = useT(),
+    [page, setPage] = useState(1);
+  const list = useQuery({
+    queryKey: ["org", org.id, "intake-services", page],
+    enabled: !serviceId,
+    queryFn: async ({ signal }) =>
+      (
+        await api.get<{
+          items: {
+            id: string;
+            name: string;
+            intake_form: null | { revision: number; active: boolean };
+          }[];
+          total: number;
+        }>(`/orgs/${org.id}/intake/services`, { params: { page }, signal })
+      ).data,
+  });
+  const detail = useQuery<Detail>({
+    queryKey: ["org", org.id, "intake-form", serviceId, page],
+    enabled: !!serviceId,
+    placeholderData: (previous) => previous,
+    queryFn: async ({ signal }) =>
+      (
+        await api.get<Detail>(`/orgs/${org.id}/intake/services/${serviceId}`, {
+          params: { page },
+          signal,
+        })
+      ).data,
+  });
+  const error = serviceId ? detail.error : list.error;
+  return (
+    <Screen>
+      <PageHeader
+        title={t("Pre-visit questions")}
+        description={t(
+          "Publish questions for customers to complete before their visit.",
+        )}
+        actions={
+          <Button
+            variant="outline"
+            label={t(serviceId ? "Service settings" : "Services")}
+            leading={<ArrowLeft size={16} color={colors.text} />}
+            onPress={() =>
+              requestLeave(() =>
+                router.push(
+                  serviceId
+                    ? {
+                        pathname: "/record/[kind]/[id]",
+                        params: { kind: "services", id: serviceId },
+                      }
+                    : "/services",
+                ),
+              )
+            }
+          />
+        }
+      />
+      {error ? (
+        <ErrorState
+          message={errorText(error, t("Unable to load. Try again."))}
+          onRetry={() => {
+            void (serviceId ? detail.refetch() : list.refetch());
+          }}
+        />
+      ) : serviceId ? (
+        detail.data ? (
+          <Editor
+            key={`${serviceId}:${detail.data.form?.revision ?? 0}`}
+            data={detail.data}
+            page={page}
+            setPage={setPage}
+          />
+        ) : (
+          <LoadingState />
+        )
+      ) : list.isPending ? (
+        <LoadingState />
+      ) : (
+        <>
+          {list.data?.items.length ? (
+            <Card style={{ padding: 0, gap: 0, overflow: "hidden" }}>
+            {list.data.items.map((s, index) => (
+              <View key={s.id} style={{ padding: 16, gap: 12, flexDirection: "row", alignItems: "center", borderTopWidth: index ? 1 : 0, borderColor: colors.border }}>
+                <FileCheck2 size={20} color={colors.brand} />
+                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                <Label style={{ fontSize: 14, fontWeight: "600" }}>{s.name}</Label>
+                <Muted>
+                  {t(
+                    s.intake_form?.active
+                      ? "Published"
+                      : "Not assigned to new bookings",
+                  )}
+                  {s.intake_form
+                    ? ` · ${t("Version")} ${s.intake_form.revision}`
+                    : ""}
+                </Muted>
+                </View>
+                <Button
+                  variant="outline"
+                  label={t(s.intake_form ? "Edit form" : "Create form")}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/intake-forms/[id]",
+                      params: { id: s.id },
+                    })
+                  }
+                />
+              </View>
+            ))}
+            </Card>
+          ) : (
+            <EmptyState
+              title={t("Create a service before adding an intake form.")}
+            />
+          )}
+          <Pagination
+            total={list.data?.total ?? 0}
+            pageSize={25}
+            page={page}
+            hasMore={page * 25 < (list.data?.total ?? 0)}
+            busy={list.isFetching}
+            onChange={setPage}
+            onRefresh={() => {
+              void list.refetch();
+            }}
+          />
+        </>
+      )}
+    </Screen>
+  );
+}
+function Editor({
+  data,
+  page,
+  setPage,
+}: {
+  data: Detail;
+  page: number;
+  setPage: (v: number) => void;
+}) {
+  const org = useOrganization((s) => s.organization)!,
+    t = useT(),
+    locale = usePreferences((s) => s.locale),
+    cache = useQueryClient(),
+    current = data.form?.current;
+  const { width } = useWindowDimensions();
+  const { colors } = useTheme();
+  const [title, setTitle] = useState(current?.title ?? data.service.name),
+    [description, setDescription] = useState(current?.description ?? ""),
+    [active, setActive] = useState(current?.active ?? true),
+    [assign, setAssign] = useState(false),
+    [fields, setFields] = useState<Question[]>(current?.fields ?? []),
+    [history, setHistory] = useState<Version | null>(null),
+    [confirm, setConfirm] = useState(false);
+  const save = useMutation({
+    mutationFn: () =>
+      api.post(`/orgs/${org.id}/intake/services/${data.service.id}`, {
+        expected_revision: data.form?.revision ?? 0,
+        title,
+        description,
+        active,
+        assign_upcoming: active && assign,
+        fields,
+      }),
+    onSuccess: async () => {
+      setConfirm(false);
+      await cache.invalidateQueries({
+        queryKey: ["org", org.id, "intake-form", data.service.id],
+      });
+      await cache.invalidateQueries({
+        queryKey: ["org", org.id, "intake-services"],
+      });
+    },
+  });
+  const draftFingerprint = JSON.stringify({
+    title,
+    description,
+    active,
+    assign,
+    fields,
+  });
+  const savedFingerprint = JSON.stringify({
+    title: current?.title ?? data.service.name,
+    description: current?.description ?? "",
+    active: current?.active ?? true,
+    assign: false,
+    fields: current?.fields ?? [],
+  });
+  useUnsavedChanges(
+    draftFingerprint === savedFingerprint ? null : draftFingerprint,
+    save.isPending,
+  );
+  const change = (id: string, patch: Partial<Question>) =>
+      setFields((old) =>
+        old.map((f) => (f.id === id ? { ...f, ...patch } : f)),
+      ),
+    valid =
+      !!title.trim() &&
+      fields.length > 0 &&
+      fields.every(
+        (f) =>
+          f.label.trim() &&
+          (f.type !== "CHOICE" ||
+            (f.options.length >= 2 &&
+              f.options.length <= 20 &&
+              f.options.every((v) => v.trim()) &&
+              new Set(f.options.map((v) => v.trim())).size ===
+                f.options.length)),
+      );
+  return (
+    <>
+      <View
+        style={{
+          flexDirection: width >= 1280 ? "row" : "column",
+          gap: 24,
+          alignItems: "stretch",
+        }}
+      >
+        <View style={{ flex: 1, minWidth: 0, gap: 16 }}>
+          <Card>
+            <Label style={{ fontWeight: "700", fontSize: 18 }}>
+              {data.service.name}
+            </Label>
+            <Field
+              label={t("Form title")}
+              value={title}
+              maxLength={150}
+              onChangeText={setTitle}
+              editable={!save.isPending}
+            />
+            <Field
+              label={t("Introduction")}
+              value={description}
+              multiline
+              maxLength={2000}
+              onChangeText={setDescription}
+              editable={!save.isPending}
+            />
+            <CheckField
+              label={t("Assign to new bookings")}
+              value={active}
+              onChange={(v) => {
+                setActive(v);
+                if (!v) setAssign(false);
+              }}
+              disabled={save.isPending}
+            />
+            <CheckField
+              label={t("Also assign to upcoming bookings without a form")}
+              value={assign}
+              onChange={setAssign}
+              disabled={!active || save.isPending}
+            />
+            <Muted>
+              {t(
+                "Only future pending and confirmed bookings without a form are included. Existing forms and answers stay unchanged.",
+              )}
+            </Muted>
+          </Card>
+          {fields.map((f, index) => (
+            <Card key={f.id}>
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 12,
+                }}
+              >
+                <Label style={{ fontWeight: "700" }}>
+                  {t("Question")} {index + 1}
+                </Label>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  label=""
+                  accessibilityLabel={`${t("Remove question")} ${index + 1}`}
+                  leading={<Trash2 size={16} color={colors["text-muted"]} />}
+                  disabled={save.isPending}
+                  onPress={() => setFields(fields.filter((x) => x.id !== f.id))}
+                />
+              </View>
+              <Field
+                label={t("Question or consent text")}
+                value={f.label}
+                editable={!save.isPending}
+                multiline
+                maxLength={500}
+                onChangeText={(label) => change(f.id, { label })}
+              />
+              <OptionPicker
+                label={t("Question type")}
+                value={f.type}
+                disabled={save.isPending}
+                onChange={(v) =>
+                  change(f.id, { type: v as Question["type"], options: [] })
+                }
+                options={[
+                  { value: "TEXT", label: t("Text answer") },
+                  { value: "CHOICE", label: t("Single choice") },
+                  { value: "CONSENT", label: t("Consent checkbox") },
+                ]}
+              />
+              {f.type === "CHOICE" ? (
+                <Field
+                  label={t("Options, one per line")}
+                  value={f.options.join("\n")}
+                  editable={!save.isPending}
+                  multiline
+                  maxLength={3000}
+                  onChangeText={(v) => change(f.id, { options: v.split("\n") })}
+                />
+              ) : null}
+              <CheckField
+                label={t("Required answer")}
+                value={f.required}
+                disabled={save.isPending}
+                onChange={(required) => change(f.id, { required })}
+              />
+            </Card>
+          ))}
+          <ScreenFooter>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+              <Button
+                variant="outline"
+                label={t("Add question")}
+                disabled={fields.length >= 30 || save.isPending}
+                onPress={() =>
+                  setFields([
+                    ...fields,
+                    {
+                      id: randomUUID(),
+                      label: "",
+                      type: "TEXT",
+                      required: true,
+                      options: [],
+                    },
+                  ])
+                }
+              />
+              <Button
+                label={t("Publish version")}
+                disabled={!valid}
+                loading={save.isPending}
+                onPress={() => setConfirm(true)}
+              />
+            </View>
+          </ScreenFooter>
+        </View>
+        <View style={{ width: width >= 1280 ? 320 : "100%", gap: 16 }}>
+          <Card>
+            <Label style={{ fontWeight: "700" }}>
+              {t("Versioned consent")}
+            </Label>
+            <Muted>
+              {t(
+                "Existing bookings keep their original form. You can optionally assign this version to upcoming bookings that have no form yet.",
+              )}
+            </Muted>
+            <Muted>
+              {t(
+                "Answers are private. Grant intake-view and intake-review permissions only to the staff who need them.",
+              )}
+            </Muted>
+          </Card>
+          <Card>
+            <Label style={{ fontWeight: "700" }}>{t("Version history")}</Label>
+            {data.form?.versions.map((v) => (
+              <Button
+                key={v.id}
+                variant="outline"
+                label={`${t("Version")} ${v.revision} · ${new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(v.created_at))}`}
+                onPress={() => setHistory(v)}
+              />
+            ))}
+            <Pagination
+              page={page}
+              hasMore={page * 10 < (data.form?.revision ?? 0)}
+              busy={false}
+              onChange={setPage}
+              onRefresh={() => {
+                void cache.invalidateQueries({
+                  queryKey: ["org", org.id, "intake-form", data.service.id],
+                });
+              }}
+            />
+          </Card>
+        </View>
+      </View>
+      <SheetPresence>{history ? (
+        <Sheet
+          title={`${t("Version")} ${history.revision} · ${history.title}`}
+          onClose={() => setHistory(null)}
+        >
+          <Muted>{history.description}</Muted>
+          {history.fields.map((f) => (
+            <Label key={f.id}>
+              {f.label}
+              {f.required ? " *" : ""}
+              {f.type === "CHOICE" ? ` (${f.options.join(" / ")})` : ""}
+            </Label>
+          ))}
+        </Sheet>
+      ) : null}</SheetPresence>
+      <SheetPresence>{confirm ? (
+        <Sheet
+          title={t("Publish version")}
+          busy={save.isPending}
+          onClose={() => setConfirm(false)}
+        >
+          <Label>{title}</Label>
+          <Muted>
+            {t(
+              active
+                ? "Assign to new bookings"
+                : "Not assigned to new bookings",
+            )}
+          </Muted>
+          {assign && active ? (
+            <Muted>
+              {t("Also assign to upcoming bookings without a form")}
+            </Muted>
+          ) : null}
+          {save.error ? (
+            <Label accessibilityRole="alert">
+              {errorText(save.error, t("Unable to save. Try again."))}
+            </Label>
+          ) : null}
+          <Button
+            label={t("Publish version")}
+            loading={save.isPending}
+            disabled={!valid}
+            onPress={() => save.mutate()}
+          />
+        </Sheet>
+      ) : null}</SheetPresence>
+    </>
+  );
+}

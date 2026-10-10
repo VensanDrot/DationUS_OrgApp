@@ -1,0 +1,484 @@
+import { SheetPresence } from "./SheetPresence";
+import { packRefundCents } from "../lib/enrollmentMoney";
+import { useState } from "react";
+import { View } from "react-native";
+import { usePreferences } from "../lib/preferences";
+import { useTheme } from "../design/theme";
+import { Card, Button, Label, Muted } from "./ui";
+import { Sheet } from "./Sheet";
+import { Field } from "./Field";
+import { DateField } from "./DateField";
+import { TimeField } from "./TimeField";
+import { OptionPicker, CheckField } from "./WorkflowControls";
+import { ActionFeedback } from "./ActionFeedback";
+import { useWorkspaceAction } from "../hooks/useWorkspaceAction";
+import { useDurablePayment } from "../hooks/useDurablePayment";
+import { parseUsd } from "../lib/money";
+import { useT } from "../lib/i18n";
+import type { ClassEnrollment } from "../types/class-enrollment.types";
+export function EnrollmentActions({
+  enrollment: e,
+  compact = false,
+}: {
+  enrollment: ClassEnrollment;
+  compact?: boolean;
+}) {
+  const locale = usePreferences(s => s.locale), {colors} = useTheme();
+  const Container = compact ? View : Card;
+  const t = useT(),
+    action = useWorkspaceAction(["MANAGE_BILLING"]),
+    op = useDurablePayment(`enrollment.${e.id}`, "operation_key");
+  const [mode, setMode] = useState<string | null>(null),
+    [amount, setAmount] = useState(""),
+    [method, setMethod] = useState("CASH"),
+    [refundMethod, setRefundMethod] = useState("CASH"),
+    [reason, setReason] = useState(""),
+    [payment, setPayment] = useState(""),
+    [session, setSession] = useState(""),
+    [visits, setVisits] = useState("1"),
+    [confirmed, setConfirmed] = useState(false),
+    [cycleEnd, setCycleEnd] = useState(true),
+    [override, setOverride] = useState(false),
+    [date, setDate] = useState(""),
+    [time, setTime] = useState("12:00"),
+    [notice, setNotice] = useState("");
+  const online =
+      !!e.online_collection_active ||
+      !!e.stripe_subscription_id?.startsWith("sub_"),
+    busy = action.busy || op.busy,
+    base = `/orgs/${action.org.id}/class-enrollments/${e.id}`;
+  const rows = e.transactions.filter(
+      (p) =>
+        p.type === "PAYMENT" &&
+        p.settlement_status === "SUCCEEDED" &&
+        p.refundable_cents > 0,
+    ),
+    row = rows.find((p) => p.id === payment);
+  const cents = parseUsd(amount),
+    n = Number(visits),
+    pack = e.billing_mode === "VISIT_PACK",
+    due = e.course_refunds_due.find((s) => s.session_id === session);
+  // Backend allocates rounded pack prices cumulatively; never invent a different refund split.
+  const packCents = pack
+    ? packRefundCents(
+        e.price_cents,
+        e.credits_granted ?? 0,
+        e.refunded_visits,
+        n,
+      )
+    : null;
+  const refundCents = pack ? packCents : cents;
+  const sessionRequired =
+    e.billing_mode === "COURSE" && e.course_refunds_due.length > 0;
+  const stripeRefund =
+    row?.channel === "ONLINE_CHECKOUT" && row?.provider === "STRIPE";
+  const deadline = new Date(`${date}T${time}`),
+    validDeadline =
+      Number.isFinite(deadline.getTime()) &&
+      !!e.payment_due_at &&
+      deadline > new Date(e.payment_due_at) &&
+      deadline <= new Date(e.starts_at);
+  const valid =
+    mode === "payment"
+      ? cents !== null && cents > 0 && cents <= e.balance_cents
+      : mode === "refund"
+        ? !!row &&
+          refundCents !== null &&
+          refundCents > 0 &&
+          refundCents <= row.refundable_cents &&
+          (!sessionRequired || (!!due && refundCents <= due.amount_cents)) &&
+          (!session || !!due) &&
+          reason.trim().length >= 3 &&
+          (!pack ||
+            (/^\d+$/.test(visits) &&
+              n > 0 &&
+              n <=
+                (e.credits_granted ?? 0) - e.credits_used - e.refunded_visits))
+        : mode === "deadline"
+          ? validDeadline && reason.trim().length >= 3
+          : reason.trim().length >= 3;
+  const begin = (m: string) => {
+    setMode(m);
+    setReason("");
+    setConfirmed(false);
+    setPayment("");
+    setSession("");
+    setVisits("1");
+    setRefundMethod("CASH");
+    setAmount((e.balance_cents / 100).toFixed(2));
+    setCycleEnd(true);
+    setOverride(false);
+  };
+  async function submit() {
+    if (!confirmed || !valid) return;
+    if (mode === "payment" || mode === "refund") {
+      const result = await op.submit(
+        base + (mode === "payment" ? "/payments" : "/refunds"),
+        mode === "payment"
+          ? { amount_cents: cents, method, note: reason.trim() }
+          : {
+              payment_id: payment,
+              amount_cents: refundCents,
+              method: stripeRefund ? "CARD" : refundMethod,
+              reason: reason.trim(),
+              ...(pack ? { refund_visits: n } : {}),
+              ...(session ? { refund_session_id: session } : {}),
+            },
+      );
+      setConfirmed(false);
+      if (result) {
+        setNotice(
+          `${t("Payment updated")}${result.settlement_status ? ` · ${t(String(result.settlement_status))}` : ""}`,
+        );
+        setMode(null);
+      }
+      return;
+    }
+    const result = await action.run<unknown>(() =>
+      mode === "deadline"
+        ? action.api.patch(base + "/payment-deadline", {
+            expected_due_at: e.payment_due_at,
+            payment_due_at: deadline.toISOString(),
+            reason: reason.trim(),
+          })
+        : action.api.patch(base + "/status", {
+            action: mode,
+            reason: reason.trim(),
+            at_cycle_end: cycleEnd,
+            override_commitment: override,
+            ...(mode === "RENEW" ? { expected_cycle: e.cycles_billed } : {}),
+          }),
+    );
+    if (result) {
+      setNotice(t("Changes saved."));
+      setMode(null);
+    }
+  }
+  if (!action.allowed) return null;
+  return (
+    <Container style={compact ? {gap: 12} : undefined}>
+      {!compact ? <Label>{t("Enrollment actions")}</Label> : null}
+      {notice ? <Label>{notice}</Label> : null}
+      <ActionFeedback action={action} />
+      {op.error ? <Label accessibilityRole="alert">{op.error}</Label> : null}
+      {!op.ready ? (
+        <Button label={t("Retry")} onPress={op.restore} disabled={op.busy} />
+      ) : null}
+      {op.pending ? (
+        <>
+          <Muted>
+            {t(
+              "An earlier payment attempt needs confirmation. Retry the same operation.",
+            )}
+          </Muted>
+          <Button
+            label={t("Retry the same payment")}
+            loading={busy}
+            onPress={() =>
+              void op.retry().then((result) => {
+                if (result) {
+                  setNotice(t("Payment updated"));
+                  setMode(null);
+                }
+              })
+            }
+          />
+        </>
+      ) : (
+        <View style={compact ? {flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8} : {gap: 16}}>
+          {!online &&
+          !e.course_refund_review_required &&
+          e.balance_cents > 0 ? (
+            <Button
+              variant="outline"
+              label={t("Record payment")}
+              disabled={busy || !op.ready}
+              onPress={() => begin("payment")}
+            />
+          ) : null}
+          {!compact && rows.length ? (
+            <Button
+              variant="outline"
+              label={t("Manage refunds")}
+              disabled={busy || !op.ready}
+              onPress={() => begin("refund")}
+            />
+          ) : null}
+          {!online &&
+          e.billing_mode === "MEMBERSHIP" &&
+          e.cycle_ends_at &&
+          new Date(e.cycle_ends_at) <= new Date() &&
+          !e.cancel_at_cycle_end ? (
+            <Button
+              variant="outline"
+              label={t("Renew cycle")}
+              onPress={() => begin("RENEW")}
+            />
+          ) : null}
+          {!e.subscription_change &&
+          !["CANCELLED", "COMPLETED"].includes(e.status) ? (
+            <>
+              {e.cancel_at_cycle_end ? (
+                <Button
+                  variant="outline"
+                  label={t("Keep enrollment")}
+                  onPress={() => begin("UNDO_CANCEL")}
+                />
+              ) : (
+                <Button
+                  variant="outline"
+                  label={t(compact ? "Cancel" : "Cancel enrollment")}
+                  onPress={() => begin("CANCEL")}
+                />
+              )}
+              {!online && ((e.status === "ACTIVE" && !e.cancel_at_cycle_end) || e.status === "PAUSED") ? (
+                <Button
+                  variant="outline"
+                  label={t(e.status === "PAUSED" ? "Resume" : "Pause")}
+                  onPress={() =>
+                    begin(e.status === "PAUSED" ? "RESUME" : "PAUSE")
+                  }
+                />
+              ) : null}
+            </>
+          ) : null}
+          {e.billing_mode === "COURSE" &&
+          e.status === "PENDING" &&
+          e.payment_due_at &&
+          new Date(e.payment_due_at) > new Date() &&
+          !online ? (
+            <Button
+              variant="outline"
+              label={t("Extend payment deadline")}
+              onPress={() => begin("deadline")}
+            />
+          ) : null}
+        </View>
+      )}
+      {compact && e.transactions.length ? <View style={{flexDirection: "row", flexWrap: "wrap", gap: 8}}>
+        {e.transactions.map(transaction => <View key={transaction.id} style={{flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: colors["surface-soft"]}}>
+          <Muted style={{fontSize: 12, lineHeight: 16}}>{transaction.type === "REFUND" ? t("Refund") : transaction.channel === "ONLINE_CHECKOUT" ? "Stripe" : t(transaction.method)} · {new Intl.NumberFormat(locale, {style:"currency",currency:transaction.currency}).format(transaction.amount_cents / 100)}{transaction.settlement_status !== "SUCCEEDED" ? ` · ${t(transaction.settlement_status)}` : ""}</Muted>
+          {rows.some(row => row.id === transaction.id) && (!pack || (e.credits_granted ?? 0) > e.credits_used + e.refunded_visits) ? <Button variant="ghost" label={t("Refund")} disabled={busy || !op.ready || !!op.pending} onPress={() => {
+            begin("refund"); setPayment(transaction.id); setRefundMethod(transaction.method); setAmount((transaction.refundable_cents / 100).toFixed(2));
+          }} /> : null}
+        </View>)}
+      </View> : null}
+      <SheetPresence>{mode && !op.pending ? (
+        <Sheet
+          title={t(
+            mode === "payment"
+              ? "Record payment"
+              : mode === "refund"
+                ? "Manage refunds"
+                : mode === "deadline"
+                  ? "Extend payment deadline"
+                  : mode.replaceAll("_", " "),
+          )}
+          busy={busy}
+          onClose={() => setMode(null)}
+        >
+          {mode === "payment" ? (
+            <>
+              <Muted>
+                {t(
+                  "Record money already received. This does not charge a card.",
+                )}
+              </Muted>
+              <Field
+                label={`${t("Amount")} (${e.currency})`}
+                value={amount}
+                onChangeText={(v) => {
+                  setAmount(v);
+                  setConfirmed(false);
+                }}
+                keyboardType="decimal-pad"
+              />
+              <OptionPicker
+                label={t("Method")}
+                value={method}
+                onChange={(v) => {
+                  setMethod(v);
+                  setConfirmed(false);
+                }}
+                options={["CASH", "CARD", "OTHER"].map((value) => ({
+                  value,
+                  label: t(value),
+                }))}
+              />
+            </>
+          ) : null}
+          {mode === "refund" ? (
+            <>
+              <OptionPicker
+                label={t("Payment")}
+                value={payment}
+                onChange={(id) => {
+                  setPayment(id);
+                  setRefundMethod(
+                    rows.find((r) => r.id === id)?.method ?? "CASH",
+                  );
+                  setAmount(
+                    (
+                      Math.min(
+                        rows.find((r) => r.id === id)?.refundable_cents ?? 0,
+                        due?.amount_cents ?? Infinity,
+                      ) / 100
+                    ).toFixed(2),
+                  );
+                  setConfirmed(false);
+                }}
+                options={[
+                  { value: "", label: t("Select a completed payment") },
+                  ...rows.map((r) => ({
+                    value: r.id,
+                    label: `${(r.amount_cents / 100).toFixed(2)} ${e.currency} · ${t(r.method)}`,
+                  })),
+                ]}
+              />
+              <Muted>
+                {t(
+                  stripeRefund
+                    ? "Stripe will return this money to the original payment method."
+                    : "Record money already returned outside Dation. This does not move any money.",
+                )}
+              </Muted>
+              {pack ? (
+                <Field
+                  label={t("Visits to refund")}
+                  value={visits}
+                  onChangeText={(v) => {
+                    setVisits(v);
+                    setConfirmed(false);
+                  }}
+                  keyboardType="number-pad"
+                />
+              ) : e.course_refunds_due.length ? (
+                <OptionPicker
+                  label={t("Cancelled session")}
+                  value={session}
+                  onChange={(id) => {
+                    setSession(id);
+                    const dueAmount = e.course_refunds_due.find(
+                      (s) => s.session_id === id,
+                    )?.amount_cents;
+                    setAmount(
+                      (
+                        Math.min(
+                          row?.refundable_cents ?? 0,
+                          dueAmount ?? Infinity,
+                        ) / 100
+                      ).toFixed(2),
+                    );
+                    setConfirmed(false);
+                  }}
+                  options={[
+                    { value: "", label: t("Select a cancelled session") },
+                    ...e.course_refunds_due.map((s) => ({
+                      value: s.session_id,
+                      label: `${e.series?.sessions?.find((x) => x.id === s.session_id)?.starts_at ?? s.session_id} · ${(s.amount_cents / 100).toFixed(2)} ${e.currency}`,
+                    })),
+                  ]}
+                />
+              ) : null}
+              {!pack ? (
+                <Field
+                  label={`${t("Refund amount")} (${e.currency})`}
+                  value={amount}
+                  onChangeText={(v) => {
+                    setAmount(v);
+                    setConfirmed(false);
+                  }}
+                  keyboardType="decimal-pad"
+                />
+              ) : (
+                <Label>
+                  {t("Refund amount")}: {((refundCents ?? 0) / 100).toFixed(2)}{" "}
+                  {e.currency}
+                </Label>
+              )}
+            </>
+          ) : null}
+          {mode === "refund" && row && !stripeRefund ? (
+            <OptionPicker
+              label={t("Refund method")}
+              value={refundMethod}
+              onChange={(v) => {
+                setRefundMethod(v);
+                setConfirmed(false);
+              }}
+              options={["CASH", "CARD", "OTHER"].map((value) => ({
+                value,
+                label: t(value),
+              }))}
+            />
+          ) : null}
+          {mode === "deadline" ? (
+            <>
+              <Muted>{Intl.DateTimeFormat().resolvedOptions().timeZone}</Muted>
+              <DateField
+                label={t("Date")}
+                value={date}
+                onChange={(v) => {
+                  setDate(v);
+                  setConfirmed(false);
+                }}
+              />
+              <TimeField
+                label={t("Time")}
+                value={time}
+                onChange={(v) => {
+                  setTime(v);
+                  setConfirmed(false);
+                }}
+              />
+            </>
+          ) : null}
+          {mode === "CANCEL" && e.billing_mode === "MEMBERSHIP" ? (
+            <>
+              <CheckField
+                label={t("Cancel at cycle end")}
+                value={cycleEnd}
+                onChange={(v) => {
+                  setCycleEnd(v);
+                  setConfirmed(false);
+                }}
+              />
+              <CheckField
+                label={t("Override minimum commitment")}
+                value={override}
+                onChange={(v) => {
+                  setOverride(v);
+                  setConfirmed(false);
+                }}
+              />
+            </>
+          ) : null}
+          <Field
+            label={t(mode === "payment" ? "Payment note" : "Reason")}
+            value={reason}
+            onChangeText={(v) => {
+              setReason(v);
+              setConfirmed(false);
+            }}
+            maxLength={500}
+          />
+          <CheckField
+            label={t("I confirm the details above.")}
+            value={confirmed}
+            onChange={setConfirmed}
+          />
+          <ActionFeedback action={action} />
+          {op.error ? (
+            <Label accessibilityRole="alert">{op.error}</Label>
+          ) : null}
+          <Button
+            label={t("Confirm")}
+            loading={busy}
+            disabled={!valid || !confirmed || action.uncertain}
+            onPress={() => void submit()}
+          />
+        </Sheet>
+      ) : null}</SheetPresence>
+    </Container>
+  );
+}

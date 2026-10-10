@@ -43,3 +43,7 @@ yarn-error.*
 .env
 .env.*
 !.env.example
+
+# Keep cloud credential exports and local Firebase configuration out of Git.
+google-services.json
+*-firebase-adminsdk-*.json

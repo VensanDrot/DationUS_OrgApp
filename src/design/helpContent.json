@@ -1,0 +1,1220 @@
+[
+  {
+    "id": "worker-earnings",
+    "title": "Worker earnings",
+    "summary": "Review each worker’s visits, collections and tips to prepare payroll.",
+    "keywords": "worker revenue tips payroll report earnings",
+    "paragraphs": [
+      {
+        "heading": false,
+        "text": "Visits use the visit date. Collections, refunds and tips use the payment record date, in each branch’s time zone.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Collections include tax, exclude tips and customer fees, and count only successful payments. Net collected deducts refunds. Net tips deducts refunded tips. Policy fees are separate.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Amounts belong to the worker currently assigned to the booking, including inactive workers. Assistant instructors are not allocated revenue. This is a preparation report, not wages owed or payroll paid; commission, processor fees and payouts are not calculated.",
+        "kind": "paragraph",
+        "href": ""
+      }
+    ],
+    "icon": "Landmark"
+  },
+  {
+    "id": "navigation",
+    "title": "Find your way around",
+    "summary": "Where to find daily work, business setup and reports.",
+    "keywords": "navigation sidebar search scheduling reports closure worker",
+    "paragraphs": [
+      {
+        "heading": false,
+        "text": "Use Find a page in the sidebar to search the pages you can access. Overview contains Dashboard and Needs attention. Scheduling contains bookings, classes, waitlists, day closures and cancellation recovery.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Business contains branches, services, categories and pre-visit questions. People contains customers, follow-up, team and permissions. Transactions and recovery results are under Payments & reports.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Use Day closures when a worker calls out or a branch must close. Use Cancellation recovery to find replacement workers or times. Needs attention collects unfinished work and also appears in the notification bell.",
+        "kind": "paragraph",
+        "href": ""
+      }
+    ],
+    "icon": "BookOpen"
+  },
+  {
+    "id": "visit-pack-planner",
+    "title": "Visit-pack planning",
+    "summary": "Plan remaining visits and opt into expiry reminders.",
+    "keywords": "pack visits expiry reminders inbox refunds deadlines",
+    "paragraphs": [
+      {
+        "heading": false,
+        "text": "Customers open Enrollments and choose Plan remaining visits. Suitable class sessions appear within pack dates and the next 90 days. Book one visit at a time; checkout rechecks payment eligibility and capacity. Suggestions do not reserve seats.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Expiry reminders are optional per pack and off by default. A reminder is sent during the final seven days only if eligible unused visits remain. Customers can disable it in the planner or unsubscribe from the email.",
+        "kind": "paragraph",
+        "href": ""
+      }
+    ],
+    "icon": "ListChecks"
+  },
+  {
+    "id": "action-inbox",
+    "title": "Needs attention",
+    "summary": "Review outstanding operational work in one place.",
+    "keywords": "pack visits expiry reminders inbox refunds deadlines",
+    "paragraphs": [
+      {
+        "heading": false,
+        "text": "Open Needs attention from Overview to review refunds, approaching enrollment deadlines, unresolved closures, live waitlist offers, failed messages and due customer follow-up. Items respect organization, branch and feature permissions.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Review action opens the source workflow. Viewing does not charge, refund or contact anyone. Items clear when the source no longer qualifies; failed messages remain until their delivery state changes. There is no separate dismiss or retry action here.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "The notification bell and Notifications page also show Needs attention. The count refreshes every minute and when the bell opens. Items remain until resolved, even after marking ordinary notifications read.",
+        "kind": "paragraph",
+        "href": ""
+      }
+    ],
+    "icon": "ListChecks"
+  },
+  {
+    "id": "intake-forms",
+    "title": "Intake & consent forms",
+    "summary": "Collect answers and fresh consent before a visit.",
+    "keywords": "intake consent questionnaire privacy answers review version",
+    "paragraphs": [
+      {
+        "heading": false,
+        "text": "Open a service and choose Pre-visit questions to publish an optional form. Text answers, single-choice questions, and consent checkboxes can be required. Publishing creates a new version; new bookings receive it.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Publishing creates a new version. Optionally assign it to upcoming bookings without a form; existing assigned versions stay unchanged.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Customers can request withdrawal of a submission from booking details. Staff with intake review permission acknowledge requests there. Answers remain on record; withdrawal does not cancel the booking.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Customers complete the assigned form from their booking details before the visit starts. They can choose to reuse answers from the same form version submitted within 90 days, but must confirm consent again. Updating answers creates another submission and requires staff review again.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Booking details show Missing, Needs review, or Completed. Separate permissions control form management, answer access, and review. Answer views and reviews are audited. Missing intake does not block booking, payment, or attendance; staff must check it before providing the service.",
+        "kind": "paragraph",
+        "href": ""
+      }
+    ],
+    "icon": "ListChecks"
+  },
+  {
+    "id": "waitlist-offers",
+    "title": "Waitlist & automatic offers",
+    "summary": "Help customers book when a place becomes available.",
+    "keywords": "waitlist offer queue hold expiry decline",
+    "paragraphs": [
+      {
+        "heading": false,
+        "text": "Customers can join the waitlist from their account. Joining does not reserve a place or collect payment. Automatic email offers require consent and a linked, verified account.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "An offer holds a place for up to 15 minutes; booking cutoffs can shorten this. Accepting still requires normal booking and payment checks. An expired offer preserves queue position until the request expires, with a 30-minute cooldown. Declining closes the request.",
+        "kind": "paragraph",
+        "href": ""
+      }
+    ],
+    "icon": "Users"
+  },
+  {
+    "id": "day-closures",
+    "title": "Day closures & recovery",
+    "summary": "Handle a worker absence or a branch closure.",
+    "keywords": "worker sick absence close day cancellation recovery",
+    "paragraphs": [
+      {
+        "heading": false,
+        "text": "Open Day closures, choose a branch, an optional worker, and the local date, then preview the affected visits. Confirming a closure blocks new bookings but does not automatically cancel existing visits. Schedule-management and booking-cancellation permissions are both required.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Use the checklist to move visits or cancel the remainder. Failed cancellations stay visible for retry; refunds follow existing policies. A replacement offer keeps the original booking until accepted and preserves its terms. Replacement offers have priority over waitlist requests.",
+        "kind": "paragraph",
+        "href": ""
+      }
+    ],
+    "icon": "CalendarDays"
+  },
+  {
+    "id": "customer-follow-up",
+    "title": "Customer follow-up",
+    "summary": "Find customers due for another appointment.",
+    "keywords": "retention follow-up rebooking reminders consent interval",
+    "paragraphs": [
+      {
+        "heading": false,
+        "text": "Open Customer follow-up → Reminder settings. Set a service interval from 1 to 365 days, or leave it empty to turn reminders off. Only appointment services participate. Changing intervals requires organization-wide service-update permission and is recorded in service history.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Follow-ups use the latest completed visit for each customer and service within the past year. Needs another booking excludes customers who already have an upcoming booking with the business; Already booked shows them separately. Viewing this page requires customer-view and booking-view permissions.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Email is off by default. Customers opt in under Account settings → Rebooking reminders; staff cannot opt in for them. Each completed visit can generate at most one reminder. Booking another visit or withdrawing consent suppresses queued reminders. Customers can opt out without stopping booking updates.",
+        "kind": "paragraph",
+        "href": ""
+      }
+    ],
+    "icon": "Repeat"
+  },
+  {
+    "id": "recovery-report",
+    "title": "Recovery report",
+    "summary": "Understand offer outcomes and retained booking value.",
+    "keywords": "report revenue recovery offers metrics money",
+    "paragraphs": [
+      {
+        "heading": false,
+        "text": "Choose 7, 30, or 90 days and optionally a branch. The report includes offers created during that period, with their current outcomes. The daily chart uses UTC. Viewing it requires billing-view and booking-view permissions.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Booking value excludes enrollment coverage and cancelled or no-show visits. Net collected subtracts settled refunds, includes tax, and excludes tips and separate customer fees. Each accepted booking is counted once and currencies stay separate. These figures are not profit or additional revenue caused by an offer; manual recovery is excluded.",
+        "kind": "paragraph",
+        "href": ""
+      }
+    ],
+    "icon": "Landmark"
+  },
+  {
+    "id": "getting-started",
+    "title": "Getting started",
+    "summary": "Organizations, branches, and how the pieces fit together.",
+    "keywords": "org organization dashboard overview branches setup",
+    "paragraphs": [
+      {
+        "heading": false,
+        "text": "Everything in this app belongs to an organization — your business. An organization has one or more branches (physical locations, each with its own hours), services you offer, team members who work there, and customers who book with you.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "The sidebar switcher at the top left lets you move between organizations if you manage more than one. Everything else on screen — bookings, services, team, settings — always applies to whichever organization is currently selected.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "New here? A sensible setup order is: create your branch(es) → add services → invite your team → assign workers to services and branches → start taking bookings.",
+        "kind": "note",
+        "href": ""
+      }
+    ],
+    "icon": "BookOpen"
+  },
+  {
+    "id": "defaults-overrides",
+    "title": "Defaults & overrides",
+    "summary": "Set a normal rule once, then change only the exceptions.",
+    "keywords": "default override inherit effective policy organization branch service worker priority hierarchy snapshot",
+    "paragraphs": [
+      {
+        "heading": false,
+        "text": "Start with an organization default. Add an override only when a branch or service genuinely works differently. Leaving an override off means \"inherit the next broader rule\"; it does not mean zero or disabled.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": true,
+        "text": "Customer payment order",
+        "kind": "heading",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "The app checks the most specific setting first: service at a branch -> service -> branch -> organization. The first configured rule wins.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Example: the organization allows customers to choose when to pay, Downtown requires a 25% deposit, and Hair Color at Downtown requires a fixed $30 deposit. That booking uses $30 because it is the most specific rule.",
+        "kind": "note",
+        "href": ""
+      },
+      {
+        "heading": true,
+        "text": "What happens after booking",
+        "kind": "heading",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "The effective price, payment rule, cancellation terms, no-show fee, tip eligibility, source, and policy version are copied onto the booking. Changing a default tomorrow never rewrites what an existing customer saw.",
+        "kind": "paragraph",
+        "href": ""
+      }
+    ],
+    "icon": "SlidersHorizontal"
+  },
+  {
+    "id": "common-workflows",
+    "title": "Step-by-step guides",
+    "summary": "Common setup, booking, and payment tasks.",
+    "keywords": "how to steps setup configure booking payment request refund no show rebook override",
+    "paragraphs": [
+      {
+        "heading": true,
+        "text": "Set the organization booking default",
+        "kind": "heading",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Select the organization from the sidebar.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Open Settings, then the Booking tab.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Choose whether the future public website may accept bookings.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "If Stripe is connected, choose whether online payment is offered during booking.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Select how customers normally pay, configure any deposit terms, and save the booking defaults.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": true,
+        "text": "Create a branch or service exception",
+        "kind": "heading",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Open the branch or service that should behave differently.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Find Online booking overrides (advanced).",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Turn on only the override you need. Leaving it off continues to inherit the broader default.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "For one service at one branch, edit that service from the branch Services tab. This is the highest-priority payment rule.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Save, then check the effective source shown on a newly created booking or policy preview.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": true,
+        "text": "Send an online payment request",
+        "kind": "heading",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Open the booking and find its Payment section.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Select Request online payment.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Confirm the amount and whether the customer may choose a tip.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Create the request. The QR code and checkout link use the same payment request.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Email delivery is selected by default when the customer has an email address. The payment ledger updates after Stripe confirms payment.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": true,
+        "text": "Mark a no-show",
+        "kind": "heading",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Open the booking and choose the No-show status action.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Review the snapshotted fee and where it came from.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Choose Apply fee or Waive fee. A waiver requires a reason.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Confirm the action. Applying a fee records the amount owed; charging a saved card still requires an eligible card and the server-generated charge preview.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": true,
+        "text": "Refund or rebook",
+        "kind": "heading",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "For a refund, open the booking payment activity and choose the eligible payment to refund.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Enter the permitted amount and reason. Partial refunds preserve the remaining paid balance; full refunds block another online checkout for that allocation.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "For rebooking, use the booking's Rebook action, choose the new worker and time, then confirm.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "The new booking remains linked to the original so the history is traceable in both directions.",
+        "kind": "bullet",
+        "href": ""
+      }
+    ],
+    "icon": "ListChecks"
+  },
+  {
+    "id": "branches",
+    "title": "Branches",
+    "summary": "Locations, operating hours, and exceptions.",
+    "keywords": "branch location hours schedule closed exception timezone",
+    "paragraphs": [
+      {
+        "heading": false,
+        "text": "A branch is a physical location with its own time zone, weekly operating hours, and a list of services offered there. Availability shown to customers is always computed per-branch — a service isn't bookable at a branch until it's explicitly attached (see Services below).",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": true,
+        "text": "Exceptions",
+        "kind": "heading",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Use exceptions for one-off changes to a branch's normal schedule — a holiday closure or a day with different hours. An exception is either CLOSED for the whole day, or CUSTOM_HOURS for a modified window. Worker exceptions (a specific staff member's day off or altered hours) follow the exact same shape and stack on top of branch exceptions.",
+        "kind": "paragraph",
+        "href": ""
+      }
+    ],
+    "icon": "MapPin"
+  },
+  {
+    "id": "services",
+    "title": "Services",
+    "summary": "What you sell, pricing, and where/who can perform it.",
+    "keywords": "service price duration category worker branch attach lifecycle activate deactivate restore start fresh",
+    "paragraphs": [
+      {
+        "heading": false,
+        "text": "A service defines a name, duration, price, and buffer times. On its own, a service isn't bookable anywhere — it needs to be attached to a branch and, at that branch, to at least one worker who can perform it. Attaching lets you override duration, buffers, daily limits, or the no-show fee for that specific branch or worker, without changing the service's defaults everywhere else.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": true,
+        "text": "Turning a service off and back on",
+        "kind": "heading",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Deactivating a service (or a specific branch attachment) requires a short reason, and it keeps every branch, worker, price, and override exactly as it was — nothing is deleted. Reactivating asks you to choose:",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Restore previous setup — bring back the branches, workers, and prices exactly as they were before.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Start fresh — clear out the old branch/worker attachments and scoped prices so you can reconfigure from scratch. Past bookings and the audit history for this service are never affected either way.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "You can't flip a service's active status through the regular edit form — it's a separate, deliberate action so there's always a reason and an audit trail attached to it.",
+        "kind": "note",
+        "href": ""
+      }
+    ],
+    "icon": "Scissors"
+  },
+  {
+    "id": "service-addons",
+    "title": "Service add-ons",
+    "summary": "Optional extras, branch and worker availability, copying, and retirement.",
+    "keywords": "addon add-on extra upgrade duration price branch worker availability setting copy retire snapshot",
+    "paragraphs": [
+      {
+        "heading": false,
+        "text": "An add-on is an optional extra attached to one service. Its additional time and price are added to the service when it is selected for a booking. Name, description, duration, price, and currency are captured on that booking, so later edits never rewrite what the customer selected.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": true,
+        "text": "Create and configure add-ons",
+        "kind": "heading",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Open Services, choose a service, then open its Add-ons tab.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Use Add-ons to create the service defaults: name, description, additional time, and additional price.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Open Exceptions and choose a branch or worker assignment.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Turn Offered off when that location or worker cannot provide the add-on. Choose Edit to set a different time or price.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Use Restore inherited defaults to clear a specific setting.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Settings resolve from service default -> branch setting -> worker setting. Turning an add-on off at a branch makes it unavailable to every worker there. A worker setting affects only that worker's assignment at that branch.",
+        "kind": "note",
+        "href": ""
+      },
+      {
+        "heading": true,
+        "text": "Audit history",
+        "kind": "heading",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Creating, editing, copying, retiring, or changing branch and worker availability requires a reason and explicit confirmation. Each mutation and its history row are saved together, including before-and-after values where applicable. Open the service's Audit history tab to review the actor, time, reason, affected scope, and change.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": true,
+        "text": "Copy from another service",
+        "kind": "heading",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Copy creates independent add-ons with the same name, description, additional time, and price. Branch and worker settings are not copied, so availability can be configured for the destination service without changing the source.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Add-ons use the same tax category as their service by default. Choose Different tax category for an override. Categories are saved with each booking, and copies retain explicit overrides.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": true,
+        "text": "Booking and payment behavior",
+        "kind": "heading",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Before a booking is created, Dation checks that every selected add-on is offered for the chosen branch and worker. Additional time extends the appointment before availability conflicts are checked, and additional prices are included in the booking total used by payment and tax calculations.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "The booking stores an immutable add-on snapshot. Updating or retiring an add-on later does not change an existing booking's duration, price, balance, payment request, receipt, or history.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": true,
+        "text": "Retire an add-on",
+        "kind": "heading",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "The add-on disappears from new bookings, while existing booking snapshots remain intact. The retired terms remain available in service audit history.",
+        "kind": "paragraph",
+        "href": ""
+      }
+    ],
+    "icon": "Puzzle"
+  },
+  {
+    "id": "team",
+    "title": "Team & permissions",
+    "summary": "Staff roles, individual exceptions, invitations, and worker schedules.",
+    "keywords": "team staff invite custom role permission override allow deny effective access worker schedule",
+    "paragraphs": [
+      {
+        "heading": false,
+        "text": "Staff access has three layers: the assigned role supplies the normal permissions, individual exceptions can allow or deny specific access, and branch assignments limit where scoped work may happen. Workers are separate booking-facing profiles: a person may be staff, a worker, or both.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": true,
+        "text": "Create a custom role",
+        "kind": "heading",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Open Team, then choose Roles & permissions.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Select Custom role, enter a clear name and description, and choose its access.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Enter the required reason and save. The reason and every permission added or removed are retained in audit history.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Create, update, delete, manage, and assign permissions depend on their related view permission. The editor selects that prerequisite automatically, and the backend enforces it again. A person can never effectively create or delete something they cannot view.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": true,
+        "text": "Assign a role and branch scope",
+        "kind": "heading",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Open a staff member from Team and choose their role.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Use branch assignments to limit applicable branch-scoped work. An empty branch selection means all branches unless the selected fixed role requires a branch.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Save the staff member. Role and branch changes are audited, and the affected person receives an in-app notification.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": true,
+        "text": "Add an individual exception",
+        "kind": "heading",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "On the same staff edit page, each permission may inherit from the role, be explicitly allowed, or be explicitly denied. A deny wins over the role. Denying a prerequisite such as View services also removes dependent create, update, and delete access from the effective result. Exceptions require a reason and are individually tracked in history.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Administrators cannot grant permissions they do not have, change their own role or exceptions, or override the organization owner. Fixed roles are view-only. Custom roles can be retired only after staff and pending invitations have been moved elsewhere; retirement keeps the audit history.",
+        "kind": "note",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Card and payment details on a booking are billing information. A team member needs effective View billing access to see them, even if they can otherwise view bookings.",
+        "kind": "note",
+        "href": ""
+      }
+    ],
+    "icon": "Users"
+  },
+  {
+    "id": "bookings",
+    "title": "Bookings",
+    "summary": "Creating, statuses, cancellation, and no-shows.",
+    "keywords": "booking status confirmed completed cancelled no show cancellation policy fee availability",
+    "paragraphs": [
+      {
+        "heading": false,
+        "text": "A booking ties a customer to a service, selected add-ons, a worker, a branch, and a time slot. Add-on time extends the appointment and add-on prices increase its total. When you create one, the app checks real-time availability (working hours, existing bookings, buffers, daily limits) and won't let you double-book a worker or, unless you explicitly override it, book a customer into two overlapping appointments.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": true,
+        "text": "Adding extras after booking",
+        "kind": "heading",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Open a pending or confirmed appointment from the calendar or booking details and choose Add extras. The app only shows add-ons currently offered for that service, team member, and location. It rechecks the longer appointment against working hours, closing time, and other bookings before saving.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Adding extras requires a reason and customer confirmation. Existing payments stay recorded and any price increase becomes a remaining balance; a saved card is never charged automatically. Cancel an active payment request before changing the total. Existing extras cannot be removed with this action.",
+        "kind": "note",
+        "href": ""
+      },
+      {
+        "heading": true,
+        "text": "Statuses",
+        "kind": "heading",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "CONFIRMED — upcoming, nothing has happened yet.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "COMPLETED — the appointment happened; any remaining balance can now be collected.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "CANCELLED — called off before the appointment; a cancellation fee may apply depending on how much notice was given.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "NO_SHOW — the customer didn't show up; a no-show fee may apply.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": true,
+        "text": "Cancellation and no-show policy",
+        "kind": "heading",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Cancellation tiers use the booking branch's rule, then the organization default. No-show fees allow more specific exceptions and resolve in this order: worker at this branch, worker, service at this branch, service, branch, then organization. The winning rule and all candidates are captured when the booking is created, so a later settings change never alters what that customer agreed to.",
+        "kind": "paragraph",
+        "href": ""
+      }
+    ],
+    "icon": "CalendarDays"
+  },
+  {
+    "id": "rebooking",
+    "title": "Rebooking",
+    "summary": "Moving a customer straight into a new time slot.",
+    "keywords": "rebook reschedule idempotent duplicate retry",
+    "paragraphs": [
+      {
+        "heading": false,
+        "text": "Rebooking creates a brand-new booking that's explicitly linked back to the original one — useful when a cancelled or no-show appointment needs to become a fresh appointment for the same customer. The link is two-way: opening either booking shows the other, so there's a clear trail of \"this became that.\"",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Rebooking doesn't require the original booking to be cancelled first — it just links the two. If you want the original marked as no longer active, cancel or complete it separately.",
+        "kind": "note",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Under the hood, every rebooking (and every regular booking creation) carries a retry-safe identifier, so a flaky connection or an accidental double-click can never create two identical bookings by mistake.",
+        "kind": "paragraph",
+        "href": ""
+      }
+    ],
+    "icon": "Repeat"
+  },
+  {
+    "id": "payments",
+    "title": "Online booking & payments",
+    "summary": "Choose what customers must pay, what they may pay, and when.",
+    "keywords": "payment choice pay now pay later card charge refund tip deposit prepaid booking online override stripe receipt",
+    "paragraphs": [
+      {
+        "heading": false,
+        "text": "The customer-facing booking website is not live yet. These settings define the resolver, preview, terms, and immutable booking snapshots it will use. Staff bookings and current payment requests continue normally.",
+        "kind": "note",
+        "href": ""
+      },
+      {
+        "heading": true,
+        "text": "Two organization switches",
+        "kind": "heading",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Accept bookings on your public website controls whether customers can create bookings online. Staff booking is unaffected.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Offer online payment during booking controls payment at public checkout. When off, customers can still book without paying and your saved payment rule is preserved.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": true,
+        "text": "How customers pay when booking online",
+        "kind": "heading",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Book without online payment - confirm immediately and collect later outside the public checkout.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Customer chooses - offer Pay now for the full total or Book and pay later. Neither choice is forced.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Payment due later - confirm first, with payment becoming due after booking, before the appointment, or after completion.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Deposit required - require a fixed amount or percentage before confirmation.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Full payment required - require the full service price before confirmation.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Payment rules inherit in this order: service at branch -> service -> branch -> organization. Use overrides for exceptions, not as a second set of defaults.",
+        "kind": "note",
+        "href": ""
+      },
+      {
+        "heading": true,
+        "text": "Deposits, cancellations, and no-shows",
+        "kind": "heading",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "A deposit can be refundable, non-refundable, or follow the cancellation policy shown to the customer. If a deposit is retained, it is credited toward any cancellation or no-show fee so the same dollars are not charged twice. A business-cancelled or staff-waived booking does not retain a deposit.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": true,
+        "text": "Tips",
+        "kind": "heading",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "The organization payment rule may offer a tip, but the selected service and worker must also accept tips. The customer always chooses the amount. Saved-card, cancellation, and no-show charges never add a discretionary tip.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": true,
+        "text": "Saved cards and refunds",
+        "kind": "heading",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Customers can optionally save cards in their private Dation wallet and explicitly authorize a copy for your business. Only that authorized copy appears in Saved Cards. Removing it does not delete their private wallet card. Existing payment and refund rules still apply.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Saving a card requires separate customer consent. Server previews determine every saved-card charge from the booking snapshot. Online payment is blocked after a full refund; staff may record a new in-person payment only with a required reason. Full and partial refunds remain linked to the original payment and receipt.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Customer-facing terms and the exact effective policy are versioned and frozen on each booking. Successful charges and refunds queue an email receipt when the customer has an email address.",
+        "kind": "note",
+        "href": ""
+      }
+    ],
+    "icon": "CreditCard"
+  },
+  {
+    "id": "stripe-tax",
+    "title": "Stripe Tax setup",
+    "summary": "Head office, registrations, calculations, and safely ending collection.",
+    "keywords": "stripe tax head office registration jurisdiction sales tax collect end expire deregister sandbox",
+    "paragraphs": [
+      {
+        "heading": false,
+        "text": "This page configures Stripe Tax calculations. It does not register or deregister the business with a federal, state, or local tax authority. Confirm obligations with the relevant authority or a qualified tax professional.",
+        "kind": "note",
+        "href": ""
+      },
+      {
+        "heading": true,
+        "text": "What each setting does",
+        "kind": "heading",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Tax head office identifies the business location Stripe uses for tax settings. It can differ from service branches.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Branch address identifies where an in-person appointment is fulfilled and is supplied to each tax calculation.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Tax registration tells Stripe the jurisdiction where the business is registered and authorized to collect tax. Stripe uses applicable active registrations when calculating tax.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "State coverage must match the appointment branch. For example, a New York branch without an active New York registration will not collect New York tax through Stripe Tax. Do not add a registration until the business is registered or required to collect there.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Service tax category tells Stripe what is being sold. The category, branch location, and active registrations work together to calculate tax.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": true,
+        "text": "Add a registration",
+        "kind": "heading",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Complete the business registration with the appropriate tax authority outside Dation.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Open Organization settings, Payments, and save the tax head office.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Select the registered state, read the confirmation, and add the registration.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Verify each branch has a complete address and every paid service has the correct Stripe Tax category.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": true,
+        "text": "End a registration",
+        "kind": "heading",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Use End registration only after the business has handled any required deregistration or confirmed that collection should stop. A reason and explicit confirmation are required and retained with the actor and time in organization settings history.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Stripe registrations cannot be deleted. Ending one sets its expiry time. Calculations created afterward stop using it; historical payments, committed tax transactions, refunds, reports, and booking snapshots remain unchanged.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Sandbox registrations affect Stripe test calculations only and have no effect with a tax authority.",
+        "kind": "note",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Read Stripe's registration documentation",
+        "kind": "link",
+        "href": "https://docs.stripe.com/tax/registrations-api"
+      }
+    ],
+    "icon": "Landmark"
+  },
+  {
+    "id": "readiness",
+    "title": "What is live today",
+    "summary": "A clear boundary between working features and future customer booking work.",
+    "keywords": "live ready planned future customer website checkout hold automation",
+    "paragraphs": [
+      {
+        "heading": true,
+        "text": "Working now",
+        "kind": "heading",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Organization, branch, service, and branch-service policy storage and resolution.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Versioned terms, effective-policy previews, and immutable booking snapshots.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Staff-created bookings, QR and link payment requests, saved-card consent, charge previews, refunds, receipts, cancellation fees, and no-show fees.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Tip eligibility based on both the service and worker, with no discretionary tips on unattended charges.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Checkout slot holds that block availability, expire automatically, and can be consumed or released without creating a partial booking.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": true,
+        "text": "Foundation built, customer flow still planned",
+        "kind": "heading",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "The public customer booking website and its final Pay now or Book and pay later screen.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Automatic collection or reminders for every pay-later due trigger.",
+        "kind": "bullet",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Checkout holds are enforced by the backend today. A future customer website must acquire a hold when Pay now checkout starts, pass its token when creating the booking, and release it when the customer chooses Pay later or leaves checkout. Holds last 5 to 20 minutes, never extend when reopened, block staff and customer availability, and expire without creating a booking.",
+        "kind": "note",
+        "href": ""
+      }
+    ],
+    "icon": "BadgeCheck"
+  },
+  {
+    "id": "customers",
+    "title": "Customers",
+    "summary": "Profiles, cards on file, and search.",
+    "keywords": "customer profile card notes search",
+    "paragraphs": [
+      {
+        "heading": false,
+        "text": "A customer profile holds their contact details, notes, booking history, and any cards on file (visible only to team members with billing permission). Use the search box on the customer list to find someone by name, phone, or email — it's a plain free-text search, not a strict exact match.",
+        "kind": "paragraph",
+        "href": ""
+      }
+    ],
+    "icon": "UserRound"
+  },
+  {
+    "id": "notifications",
+    "title": "Notifications",
+    "summary": "What gets sent automatically, and to whom.",
+    "keywords": "notification email reminder confirmation receipt outbox",
+    "paragraphs": [
+      {
+        "heading": false,
+        "text": "Booking confirmations go out when a booking is created. Two reminders are scheduled automatically: 24 hours and 1 hour before the appointment. A reminder is skipped when its window has already passed; rescheduling replaces pending reminders, and cancellation removes them. Payment and refund receipts are also queued automatically. You do not need to send these manually.",
+        "kind": "paragraph",
+        "href": ""
+      },
+      {
+        "heading": false,
+        "text": "Email delivery runs in the background and may be delayed. Reminder and offer status do not guarantee inbox delivery. Booking reminders and optional rebooking emails are separate: customers can decline rebooking emails while keeping booking updates.",
+        "kind": "note",
+        "href": ""
+      }
+    ],
+    "icon": "Bell"
+  },
+  {
+    "id": "trust",
+    "title": "Trust & safety basics",
+    "summary": "Why the payment system is built the way it is.",
+    "keywords": "security compliance consent audit trail legal",
+    "paragraphs": [
+      {
+        "heading": false,
+        "text": "A few things are true everywhere in this app, on purpose: charge amounts are always computed by the server from the booking's actual price and policy, never sent up from a form field; every charge and refund is idempotent, so retries can't double-charge or double-refund; and every consequential action — a charge, a refund, a service deactivation, a cancelled booking — leaves an audit trail with who did it and when.",
+        "kind": "paragraph",
+        "href": ""
+      }
+    ],
+    "icon": "ShieldCheck"
+  }
+]
