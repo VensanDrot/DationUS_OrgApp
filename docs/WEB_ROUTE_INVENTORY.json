@@ -143,7 +143,7 @@
       "path": "/worker-earnings",
       "native_status": "connected — branch/worker/date filters, all activity/collection metrics, report warnings and CSV sharing; end-to-end/device acceptance pending",
       "native_route": "/worker-earnings",
-      "visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; final after-change, tablet, dark-mode and secondary-state sweep incomplete (Mac locked)"
+      "visual_status": "2026-10-09 — populated website/simulator earnings tabs, totals and help compared; stale error rows fixed, visit order and guidance aligned. Sticky worker column and constrained date selection remain different; full visual acceptance open."
     },
     {
       "path": "/waitlist",
@@ -191,7 +191,7 @@
       "path": "/transactions",
       "native_status": "connected — branch/date/type/channel/settlement filters, booking/enrollment links and Stripe reconciliation scan/events/refunds/disputes; end-to-end/device acceptance pending",
       "native_route": "/transactions",
-      "visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; final after-change, tablet, dark-mode and secondary-state sweep incomplete (Mac locked)"
+      "visual_status": "2026-10-09 — live website and iPhone simulator comparison; enrollment transactions expand associated visits inline, matching three demo visits and collapse; appointment navigation retained and regression-tested; same-theme/width, all secondary states and tablet/Android acceptance incomplete"
     },
     {
       "path": "/orgs/create",
@@ -239,7 +239,7 @@
       "path": "/branches/:branchId/edit",
       "native_status": "connected — address/contact/timezone, autocomplete/manual fallback, weekly hours and policies; photos and dated exceptions through branch detail; end-to-end/device acceptance pending",
       "native_route": "/branch/edit/[id]",
-      "visual_status": "2026-10-09 — branches: source-aligned layout changes implemented; representative iPhone simulator states inspected; all-device and nested-state visual acceptance not complete; 2026-10-09 shared reviews now include website rating summary/distribution and feedback; populated branch review runtime acceptance pending",
+      "visual_status": "2026-10-09 — branches: source-aligned layout changes implemented; representative iPhone simulator states inspected; all-device and nested-state visual acceptance not complete; 2026-10-09 shared reviews now include website rating summary/distribution and feedback; populated branch review runtime acceptance pending; live Details/Hours/calendar exception form and embedded map checked; calendar date reselection preserves reason and cancelled draft discarded; same-theme/width and populated exception/review acceptance still pending",
       "gallery_review": "Touch drag reorder, grip handles, native scroll lock, cover update and immediate save verified in iOS simulator; original demo order restored. Native photo picker remains; desktop file-drop and multi-file selection differ."
     },
     {
@@ -270,7 +270,7 @@
       "path": "/services/:serviceId",
       "native_status": "connected — core editing, photos/gallery, assignments, add-ons and overrides, base/branch/worker prices, readable audit history, translations and payment policies; end-to-end/device acceptance pending",
       "native_route": "/record/services/[id]",
-      "visual_status": "2026-10-09 — catalog/availability, specialized add-on editor, named tax search and Offered confirmation aligned in source; empty catalog, copy and editor discard/tax-search inspected on iPhone; populated edit/translation/inheritance/reset covered by regressions; full visual acceptance remains open; shared translation cards/inline edits and add-on status notices aligned, populated organization translation drafts verified on iPhone",
+      "visual_status": "2026-10-09 — catalog/availability, specialized add-on editor, named tax search and Offered confirmation aligned in source; empty catalog, copy and editor discard/tax-search inspected on iPhone; populated edit/translation/inheritance/reset covered by regressions; full visual acceptance remains open; shared translation cards/inline edits and add-on status notices aligned, populated organization translation drafts verified on iPhone; 2026-10-09 populated Branches replaced generic assignments with website lifecycle rows; simulator Assign/Deactivate/Remove cancellation verified; Audit history aligned and legacy reasons restored, same 42 live events verified; full same-theme/tablet/Android and populated addon/translation acceptance pending",
       "gallery_review": "Touch drag reorder, grip handles, native scroll lock, cover update and immediate save verified in iOS simulator; original demo order restored. Native photo picker remains; desktop file-drop and multi-file selection differ."
     },
     {
@@ -313,7 +313,7 @@
       "path": "/team/workers/:workerId/edit",
       "native_status": "connected — profile/photos, branches, permissions/status, weekly split-shift schedules, dated exceptions/time off, reviews and translations; end-to-end/device acceptance pending",
       "native_route": "/team/worker/[id]",
-      "visual_status": "2026-10-09 — header actions, invitation banner, grouped worker access, branch tabs and exception rows aligned with website source; calendar exception wiring fixed; iPhone header/access/discard/tab/branch/calendar checked; live invitation/populated exception/review states, detailed schedule layout, same-theme side-by-side and tablet/Android acceptance remain open"
+      "visual_status": "2026-10-09 — header actions, invitation banner, grouped worker access, branch tabs and exception rows aligned with website source; calendar exception wiring fixed; iPhone header/access/discard/tab/branch/calendar checked; live invitation/populated exception/review states, detailed schedule layout, same-theme side-by-side and tablet/Android acceptance remain open; shared inline exception form now uses website labels/grouping/Cancel-Add and no extra create confirmation; calendar draft reselection/locking regression-tested, live worker populated states remain pending"
     },
     {
       "path": "/workers",

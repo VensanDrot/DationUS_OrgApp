@@ -76,6 +76,14 @@ function Report() {
       ).data,
     enabled: valid,
   });
+  const rows = (q.data?.workers ?? []).filter(
+    (row) => !worker || row.worker_id === worker.id,
+  );
+  const reportReady = valid && !!q.data && !q.error;
+  const shownColumns = columns.filter(([key]) => {
+    const collection = ["collected_cents", "refunded_cents", "net_cents", "tips_cents", "fees_cents"].includes(key);
+    return tab === "money" ? collection : !collection;
+  });
   const money = (c: number, currency: string) =>
     new Intl.NumberFormat(locale, { style: "currency", currency }).format(
       c / 100,
@@ -110,7 +118,7 @@ function Report() {
             />
             <CsvExport primary
               name="worker-earnings"
-              disabled={!valid || q.isFetching || !!q.error || !q.data}
+              disabled={!reportReady || q.isFetching || !rows.length}
               load={async () => {
                 const result = await q.refetch({ throwOnError: true });
                 if (!result.data)
@@ -217,12 +225,10 @@ function Report() {
           {errorText(q.error, t("Unable to load. Try again."))}
         </Label>
       ) : null}
-      {valid && q.data && !q.error
+      {reportReady
         ? [
             ...new Set(
-              q.data.workers
-                .filter((r) => !worker || r.worker_id === worker.id)
-                .map((r) => r.currency),
+              rows.map((r) => r.currency),
             ),
           ].map((currency) => (
             <ResponsiveFields key={currency} columns={3}>
@@ -260,7 +266,7 @@ function Report() {
             </ResponsiveFields>
           ))
         : null}
-      <Card>
+      {reportReady ? <Card>
         <Label style={{ fontFamily: fonts.semibold, fontSize: 16 }}>
           {t("By worker")}
         </Label>
@@ -279,9 +285,7 @@ function Report() {
             { value: "visits", label: t("Visit activity") },
           ]}
         />
-        {valid &&
-        q.data?.workers.filter((r) => !worker || r.worker_id === worker.id)
-          .length ? (
+        {rows.length ? (
           <ScrollView horizontal showsHorizontalScrollIndicator>
             <View>
               <View
@@ -295,27 +299,9 @@ function Report() {
                 <Label style={{ width: 160, fontFamily: fonts.semibold }}>
                   {t("Worker")}
                 </Label>
-                {(tab === "money"
-                  ? [
-                      "Collected",
-                      "Refunded",
-                      "Net collected",
-                      "Net tips",
-                      "Net policy fees",
-                    ]
-                  : [
-                      "Service visits",
-                      "Class sessions",
-                      "Class attendances",
-                      "Completed visits",
-                      "Assisted class sessions",
-                      "Cancelled / no-show",
-                      "Booking value",
-                      "Prepaid coverage",
-                    ]
-                ).map((label) => (
+                {shownColumns.map(([key, label]) => (
                   <Label
-                    key={label}
+                    key={key}
                     style={{
                       width: 120,
                       paddingHorizontal: 8,
@@ -327,9 +313,7 @@ function Report() {
                   </Label>
                 ))}
               </View>
-              {q.data.workers
-                .filter((r) => !worker || r.worker_id === worker.id)
-                .map((r) => (
+              {rows.map((r) => (
                   <View
                     key={r.worker_id + r.currency}
                     style={{
@@ -346,27 +330,9 @@ function Report() {
                       </Label>
                       <Muted>{r.currency}</Muted>
                     </View>
-                    {(tab === "money"
-                      ? [
-                          r.collected_cents,
-                          r.refunded_cents,
-                          r.net_cents,
-                          r.tips_cents,
-                          r.fees_cents,
-                        ].map((c) => money(c, r.currency))
-                      : [
-                          r.service_visits,
-                          r.class_sessions,
-                          r.class_attendances,
-                          r.completed_visits,
-                          r.assisted_sessions,
-                          r.cancelled_visits,
-                          money(r.booked_cents, r.currency),
-                          money(r.coverage_cents, r.currency),
-                        ].map(String)
-                    ).map((value, i) => (
+                    {shownColumns.map(([key]) => (
                       <Label
-                        key={i}
+                        key={key}
                         style={{
                           width: 120,
                           paddingHorizontal: 8,
@@ -374,20 +340,20 @@ function Report() {
                           fontVariant: ["tabular-nums"],
                         }}
                       >
-                        {value}
+                        {key.endsWith("_cents") ? money(r[key], r.currency) : String(r[key])}
                       </Label>
                     ))}
                   </View>
                 ))}
             </View>
           </ScrollView>
-        ) : valid && q.data ? (
+        ) : (
           <EmptyState
             title={t("No worker activity in this period")}
             description={t("Try a different date range, branch or worker.")}
           />
-        ) : null}
-      </Card>
+        )}
+      </Card> : null}
       <Card>
         <Pressable
           accessibilityRole="button"
@@ -407,6 +373,8 @@ function Report() {
                 "Collections include tax, exclude tips and customer fees, and count only successful payments. Net collected deducts refunds. Net tips deducts refunded tips. Policy fees are separate.",
               )}
             </Muted>
+            <Muted>{t("Assisted class sessions count each booked session once per assistant, with no revenue or tips allocated to assistants.")}</Muted>
+            <Muted>{t("Booking value excludes cancelled visits, no-shows and prepaid coverage. Coverage is a face value, not new income; enrollment sales are not allocated to workers. Class attendances count participants; class sessions count distinct sessions per worker.")}</Muted>
             <Muted>
               {t(
                 "Amounts belong to the worker currently assigned to the booking, including inactive workers. Assistant instructors are not allocated revenue. This is a preparation report, not wages owed or payroll paid; commission, processor fees and payouts are not calculated.",

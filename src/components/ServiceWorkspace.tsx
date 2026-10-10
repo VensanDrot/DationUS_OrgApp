@@ -20,8 +20,8 @@ import { Tabs, ErrorState } from "./PageElements";
 import { TabPanel } from "./TabPanel";
 import { LoadingState } from "./LoadingState";
 import { ServiceCreate } from "./ServiceCreate";
-import { ServiceAssignments } from "./ServiceAssignments";
-import { ServiceAddons, ServicePriceOverrides } from "./ServiceTools";
+import { ServiceBranches } from "./ServiceBranches";
+import { ServiceAddons } from "./ServiceTools";
 import { PhotoGallery } from "./PhotoGallery";
 import { RecordActivity } from "./RecordActivity";
 import { OrganizationTranslations } from "./OrganizationTranslations";
@@ -290,10 +290,7 @@ function Content({
         ) : null}
         {tab === "addons" ? <ServiceAddons service={s} /> : null}
         {tab === "branches" ? (
-          <>
-            <ServiceAssignments service={s} reload={reload} />
-            <ServicePriceOverrides service={s} />
-          </>
+          <ServiceBranches service={s} />
         ) : null}
         {tab === "translations" ? (
           <OrganizationTranslations

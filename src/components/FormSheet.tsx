@@ -1,6 +1,7 @@
 import { useUnsavedChanges } from "../hooks/useUnsavedChanges";
 import { requestLeave } from "../lib/unsavedChanges";
-import { Animated } from "react-native";
+import { useTheme } from "../design/theme";
+import { Animated, View } from "react-native";
 import { useContext, useLayoutEffect, useState } from "react";
 import { SheetPresenceContext } from "./SheetPresence";
 import { useOverlayMotion } from "../design/motion";
@@ -22,11 +23,18 @@ export type FormField = {
   required?: boolean;
   initial?: string | boolean;
   maxLength?: number;
+  placeholder?: string;
+  row?: string;
   visibleWhen?: { key: string; value: string | boolean };
 };
 export function FormSheet({
   title,
   inline = false,
+  submitLabel,
+  submitVariant,
+  cancelLabel,
+  requireConfirmation = true,
+  fieldUpdates,
   description,
   fields,
   permissions,
@@ -36,6 +44,11 @@ export function FormSheet({
 }: {
   title: string;
   inline?: boolean;
+  submitLabel?: string;
+  submitVariant?: "primary" | "danger";
+  cancelLabel?: string;
+  requireConfirmation?: boolean;
+  fieldUpdates?: { key: number; values: FormValues };
   description?: string;
   fields: FormField[];
   permissions: string[];
@@ -70,6 +83,27 @@ export function FormSheet({
           ? values[f.key] === true
           : String(values[f.key]).trim().length > 0),
     );
+  const [observedUpdate, setObservedUpdate] = useState(fieldUpdates?.key);
+  // Calendar selections update only the supplied fields. Preserve other drafts,
+  // and never change a request's values while a save/recovery is outstanding.
+  if (fieldUpdates && fieldUpdates.key !== observedUpdate && !locked) {
+    setObservedUpdate(fieldUpdates.key);
+    setValues((current) => ({ ...current, ...fieldUpdates.values }));
+    setConfirmed(false);
+  }
+  const cancel = () => {
+    if (action.busy) return;
+    if (!dirty) onClose();
+    else if (inline) requestLeave(onClose, [draftId]);
+    else setCloseRequest(() => onClose);
+  };
+  const visibleFields = fields.filter(f => !f.visibleWhen || values[f.visibleWhen.key] === f.visibleWhen.value);
+  const rows: FormField[][] = [];
+  for (const field of visibleFields) {
+    const previous = rows[rows.length - 1];
+    if (field.row && previous?.[0].row === field.row) previous.push(field);
+    else rows.push([field]);
+  }
   const set = (key: string, value: string | boolean) => {
     setValues((v) => ({ ...v, [key]: value }));
     setConfirmed(false);
@@ -93,13 +127,9 @@ export function FormSheet({
         <Button variant="danger" label={t("Discard changes")} disabled={action.busy} onPress={closeRequest} />
       </Card> : null}
       {description ? <Muted>{t(description)}</Muted> : null}
-      {fields
-        .filter(
-          (f) =>
-            !f.visibleWhen || values[f.visibleWhen.key] === f.visibleWhen.value,
-        )
-        .map((f) =>
-          f.type === "check" ? (
+      {rows.map((row) => <View key={row[0].key} style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+        {row.map((f) => <View key={f.key} style={{ flexGrow: 1, flexBasis: row.length > 1 ? 240 : "100%", minWidth: 0 }}>
+          {f.type === "check" ? (
             <CheckField
               key={f.key}
               label={t(f.label)}
@@ -112,6 +142,7 @@ export function FormSheet({
               key={f.key}
               label={t(f.label)}
               value={String(values[f.key])}
+              placeholder={f.placeholder ? t(f.placeholder) : undefined}
               onChange={(v) => set(f.key, v)}
               disabled={locked}
             />
@@ -142,22 +173,28 @@ export function FormSheet({
               value={String(values[f.key])}
               onChangeText={(v) => set(f.key, v)}
               keyboardType={f.type === "number" ? "decimal-pad" : "default"}
+              placeholder={f.placeholder ? t(f.placeholder) : undefined}
+              required={f.required}
               maxLength={f.maxLength ?? 500}
               editable={!locked}
             />
-          ),
-        )}
-      <CheckField
+          )}
+        </View>)}
+      </View>)}
+      {requireConfirmation ? <CheckField
         label={t("I confirm the details above.")}
         value={confirmed}
         onChange={setConfirmed}
         disabled={locked}
-      />
+      /> : null}
       <ActionFeedback action={action} />
+      <View style={inline || cancelLabel ? { flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" } : undefined}>
+      {inline || cancelLabel ? <Button variant="secondary" label={t(cancelLabel ?? "Cancel")} disabled={action.busy} onPress={cancel} /> : null}
       <Button
-        label={t(inline ? "Save changes" : "Confirm")}
+        label={t(submitLabel ?? (inline ? "Save changes" : "Confirm"))}
+        variant={submitVariant}
         loading={action.busy}
-        disabled={!valid || !confirmed || locked}
+        disabled={!valid || (requireConfirmation && !confirmed) || locked}
         onPress={() =>
           void action
             .run(async () => {
@@ -172,15 +209,13 @@ export function FormSheet({
             })
         }
       />
+      </View>
     </Container>
   );
 }
 
 function InlineForm({
   children,
-  busy,
-  onClose,
-  beforeClose,
 }: {
   children: React.ReactNode;
   title: string;
@@ -188,7 +223,7 @@ function InlineForm({
   onClose: () => void;
   beforeClose?: (dismiss: () => void) => void;
 }) {
-  const t = useT();
+  const { colors } = useTheme();
   const presence = useContext(SheetPresenceContext);
   const { progress, enter, exit, isClosing } = useOverlayMotion("dialog");
   useLayoutEffect(() => {
@@ -198,15 +233,9 @@ function InlineForm({
   return (
     <Animated.View
       pointerEvents={presence?.exiting || isClosing ? "none" : "auto"}
-      style={{ gap: 16, opacity: progress }}
+      style={{ gap: 12, padding: 16, borderWidth: 1, borderRadius: 16, borderColor: colors.border, backgroundColor: colors["surface-soft"], opacity: progress }}
     >
       {children}
-      <Button
-        variant="ghost"
-        label={t("Cancel")}
-        disabled={busy}
-        onPress={() => (beforeClose ? beforeClose(onClose) : onClose())}
-      />
     </Animated.View>
   );
 }

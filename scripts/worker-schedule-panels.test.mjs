@@ -64,3 +64,54 @@ test('exception save rejects changed branch scope and reversed dates before send
  await assert.rejects(form.props.write({...values,end_date:'2026-10-11'}),/dates and times/);assert.equal(f.calls.length,0);
  await form.props.write(values);assert.equal(f.calls.length,1);assert.equal(f.calls[0][1].branch_id,'a');
 });
+
+function formFixture() {
+ const r=runtime(),writes=[],leaves=[],action={busy:false,uncertain:false,run:async fn=>fn()};let closed=0;
+ const deps={react:r.react,'react/jsx-runtime':{jsx,jsxs:jsx},'react-native':{View:'View'},
+ '../lib/i18n':{useT:()=>s=>s},'../hooks/useWorkspaceAction':{useWorkspaceAction:()=>action},
+ '../hooks/useUnsavedChanges':{useUnsavedChanges:()=> 'draft'},'../lib/unsavedChanges':{requestLeave:(fn,ids)=>leaves.push({fn,ids})}};
+ const {FormSheet}=load('src/components/FormSheet.tsx',deps);
+ const props={title:'Add exception',inline:true,submitLabel:'Add',requireConfirmation:false,permissions:['UPDATE_BRANCH'],
+ fields:[{key:'start_date',label:'Start date',type:'date',initial:'',required:true,row:'dates'},
+ {key:'end_date',label:'End date',type:'date',initial:'',required:true,row:'dates'},
+ {key:'reason',label:'Reason (optional)',initial:''}],onClose:()=>closed++,write:async v=>writes.push(v)};
+ const render=(extra={})=>{Object.assign(props,extra);r.reset();FormSheet(props);r.reset();return nodes(FormSheet(props));};
+ return {render,action,writes,leaves,get closed(){return closed;}};
+}
+test('calendar reselection updates both dates while retaining the exception reason',()=>{
+ const f=formFixture();let n=f.render();assert.equal(n.find(x=>x.type==='Button'&&x.props.label==='Add').props.disabled,true);
+ n.find(x=>x.type==='Field').props.onChangeText('Family event');
+ n=f.render({fieldUpdates:{key:1,values:{start_date:'2026-10-12',end_date:'2026-10-12'}}});
+ assert.deepEqual(n.filter(x=>x.type==='DateField').map(x=>x.props.value),['2026-10-12','2026-10-12']);
+ n=f.render({fieldUpdates:{key:2,values:{start_date:'2026-10-14',end_date:'2026-10-14'}}});
+ assert.deepEqual(n.filter(x=>x.type==='DateField').map(x=>x.props.value),['2026-10-14','2026-10-14']);
+ assert.equal(n.find(x=>x.type==='Field').props.value,'Family event');
+ assert.equal(n.some(x=>x.type==='CheckField'),false);
+ assert.equal(n.find(x=>x.type==='Button'&&x.props.label==='Add').props.disabled,false);
+ n.find(x=>x.type==='Button'&&x.props.label==='Cancel').props.onPress();assert.equal(f.closed,0);assert.equal(f.leaves.length,1);
+ f.leaves[0].fn();assert.equal(f.closed,1);
+});
+test('calendar changes cannot alter a busy or uncertain exception submission',async()=>{
+ const f=formFixture();let n=f.render({fieldUpdates:{key:1,values:{start_date:'2026-10-12',end_date:'2026-10-12'}}});
+ n.filter(x=>x.type==='DateField').forEach(x=>x.props.onChange('2026-10-12'));
+ f.action.busy=true;
+ n=f.render({fieldUpdates:{key:2,values:{start_date:'2026-10-14',end_date:'2026-10-14'}}});
+ assert.deepEqual(n.filter(x=>x.type==='DateField').map(x=>x.props.value),['2026-10-12','2026-10-12']);
+ assert.equal(n.find(x=>x.type==='Button'&&x.props.label==='Add').props.disabled,true);
+ f.action.busy=false;f.action.uncertain=true;n=f.render();assert.equal(n.find(x=>x.type==='DateField').props.value,'2026-10-12');
+ f.action.uncertain=false;n=f.render();assert.equal(n.find(x=>x.type==='DateField').props.value,'2026-10-14');
+ n.find(x=>x.type==='Button'&&x.props.label==='Add').props.onPress();await new Promise(setImmediate);
+ assert.equal(f.writes[0].start_date,'2026-10-14');assert.equal(f.closed,1);
+});
+
+test('modal footer cancel keeps discard confirmation inside the active sheet',()=>{
+ const f=formFixture();let n=f.render({inline:false,cancelLabel:'Keep active'});
+ n.find(x=>x.type==='Field').props.onChangeText('Temporary reason');
+ n=f.render();n.find(x=>x.type==='Button'&&x.props.label==='Keep active').props.onPress();
+ n=f.render();assert.equal(f.closed,0);assert.equal(f.leaves.length,0);
+ n.find(x=>x.type==='Button'&&x.props.label==='Keep editing').props.onPress();
+ n=f.render();assert.equal(n.find(x=>x.type==='Field').props.value,'Temporary reason');
+ n.find(x=>x.type==='Button'&&x.props.label==='Keep active').props.onPress();
+ n=f.render();n.find(x=>x.type==='Button'&&x.props.label==='Discard changes').props.onPress();
+ assert.equal(f.closed,1);
+});

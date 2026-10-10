@@ -153,7 +153,7 @@ test("schedule shading respects effective dates, custom hours, and yearly cross-
   );
 });
 
-const { serviceEventPresentation } = load("serviceHistory.ts");
+const { serviceEventPresentation, serviceEventReason } = load("serviceHistory.ts");
 test("service audit resolves branch and worker names and formats override money", () => {
   const row = {
     action: "UPDATED",
@@ -186,4 +186,10 @@ test("removed add-on override clearly restores inherited terms without raw JSON"
     "USD",
   );
   assert.equal(result.lines[0].value, "Restored inherited defaults");
+});
+
+test("service history displays legacy nested reasons without coercing malformed data", () => {
+ assert.equal(serviceEventReason({reason:null,changes:{reason:"Legacy removal reason"}}),"Legacy removal reason");
+ assert.equal(serviceEventReason({reason:"New reason",changes:{reason:"Old"}}),"New reason");
+ for(const changes of [null,[],{reason:{text:"invalid"}},{reason:5}]) assert.equal(serviceEventReason({reason:null,changes}),"");
 });

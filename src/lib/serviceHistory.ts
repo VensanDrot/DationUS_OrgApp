@@ -351,3 +351,8 @@ export function serviceEventPresentation(
 
   return { ...meta, scope, lines };
 }
+
+/** Older audit entries kept their reason in the changes object. */
+export function serviceEventReason(row: Pick<ServiceHistoryRow, "reason" | "changes">): string {
+  return row.reason || asText(asObject(row.changes).reason);
+}

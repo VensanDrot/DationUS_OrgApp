@@ -9,7 +9,6 @@ import { requestLeave } from "../lib/unsavedChanges";
 import { LocalValidationError } from "../lib/validationError";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { format } from "date-fns";
 import { api, errorText, useSession } from "../lib/session";
 import { useOrganization, permits } from "../lib/organizations";
 import { useWorkspaceAction } from "../hooks/useWorkspaceAction";
@@ -407,7 +406,11 @@ function ScheduleExceptions({
       <SheetPresence>
         {open ? (
           <FormSheet
+            key={open === "add" ? "add" : open.id}
             inline={open === "add"}
+            submitLabel={open === "add" ? "Add" : undefined}
+            requireConfirmation={open !== "add"}
+            fieldUpdates={open === "add" && dateRequest ? { key: dateRequest.key, values: { start_date: dateRequest.date, end_date: dateRequest.date } } : undefined}
             title={open === "add" ? "Add exception" : "Remove exception"}
             permissions={[permission]}
             fields={
@@ -415,58 +418,66 @@ function ScheduleExceptions({
                 ? [
                     {
                       key: "type",
+                      row: "kind",
                       label: "Type",
                       type: "select",
                       initial: workerId ? "OFF" : "CLOSED",
                       options: [
                         {
                           value: workerId ? "OFF" : "CLOSED",
-                          label: workerId ? "Time off" : "Closed",
+                          label: workerId ? "Day off / vacation" : "Closed (holiday, unexpected)",
                         },
-                        { value: "CUSTOM_HOURS", label: "Custom hours" },
+                        { value: "CUSTOM_HOURS", label: workerId ? "Custom hours" : "Custom hours (short day)" },
                       ],
                     },
                     {
                       key: "recurrence",
-                      label: "Repeat",
+                      row: "kind",
+                      label: "Repeats",
                       type: "select",
                       initial: "NONE",
                       options: [
-                        { value: "NONE", label: "Does not repeat" },
-                        { value: "YEARLY", label: "Yearly" },
+                        { value: "NONE", label: "Doesn't repeat" },
+                        { value: "YEARLY", label: "Yearly on this date" },
                       ],
                     },
                     {
                       key: "start_date",
-                      label: "From",
+                      row: "dates",
+                      label: "Start date",
+                      placeholder: "Pick start",
                       type: "date",
                       initial:
-                        dateRequest?.date ?? format(new Date(), "yyyy-MM-dd"),
+                        dateRequest?.date ?? "",
                       required: true,
                     },
                     {
                       key: "end_date",
-                      label: "Until",
+                      row: "dates",
+                      label: "End date",
+                      placeholder: "Pick end",
                       type: "date",
                       initial:
-                        dateRequest?.date ?? format(new Date(), "yyyy-MM-dd"),
+                        dateRequest?.date ?? "",
                       required: true,
                     },
                     {
                       key: "start_time",
+                      row: "times",
                       visibleWhen: { key: "type", value: "CUSTOM_HOURS" },
-                      label: "Start (custom hours)",
+                      label: "Start time",
                       type: "time",
                       initial: "09:00",
                     },
                     {
                       key: "end_time",
+                      row: "times",
                       visibleWhen: { key: "type", value: "CUSTOM_HOURS" },
-                      label: "End (custom hours)",
+                      label: "End time",
                       type: "time",
                       initial: "17:00",
                     },
-                    { key: "reason", label: "Reason", maxLength: 255 },
+                    { key: "reason", label: "Reason (optional)", placeholder: workerId ? "Vacation, Sick, Family emergency…" : "Thanksgiving, Renovations, Half-day…", maxLength: 255 },
                     ...(workerId && org.branch_scope === null
                       ? [
                           {

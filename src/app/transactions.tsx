@@ -1,6 +1,7 @@
+import { RelatedBookings } from "../components/RelatedBookings";
 import { useState } from "react";
 import { View, Pressable } from "react-native";
-import { ArrowDownCircle, ArrowUpCircle } from "lucide-react-native";
+import { ArrowDownCircle, ArrowUpCircle, Plus, Minus } from "lucide-react-native";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { ApiChoice, type EntityChoice } from "../components/ApiChoice";
@@ -195,17 +196,18 @@ function Transaction({ row: r }: { row: OrgTransactionRow }) {
         style: "currency",
         currency: r.currency,
       }).format(n / 100);
+  const [expanded, setExpanded] = useState(false);
+  const ExpandIcon = expanded ? Minus : Plus;
   const allowed = !!r.enrollment_id || permits(org, ["VIEW_BOOKINGS"]);
   return (
+    <View style={{gap:8}}>
     <Pressable
+      accessibilityState={r.enrollment_id ? { expanded } : undefined}
       accessibilityRole={allowed ? "button" : undefined}
       disabled={!allowed}
       onPress={() =>
         r.enrollment_id
-          ? router.push({
-              pathname: "/enrollment/[id]",
-              params: { id: r.enrollment_id },
-            })
+          ? setExpanded(value => !value)
           : router.push({
               pathname: "/booking/[id]",
               params: { id: r.booking.id },
@@ -291,6 +293,9 @@ function Transaction({ row: r }: { row: OrgTransactionRow }) {
         ) : null}
         {r.reason ? <Label style={{ fontSize: 13 }}>{r.reason}</Label> : null}
       </View>
+      {r.enrollment_id ? <ExpandIcon size={18} color={colors["text-muted"]}/> : null}
     </Pressable>
+    {r.enrollment_id && expanded ? <RelatedBookings key={r.enrollment_id} enrollmentId={r.enrollment_id} variant="associated"/> : null}
+    </View>
   );
 }

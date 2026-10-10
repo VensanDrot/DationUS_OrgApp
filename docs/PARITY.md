@@ -1,5 +1,62 @@
 # Native Org parity — implementation and acceptance
 
+## Confirmation refresh review — 2026-10-09
+
+Reviewed the recent earnings fixes, service-branch lifecycle confirmation and associated-booking rendering. Confirmed and fixed a stale-confirmation bug: a background service refetch could replace the attachment used as the comparison baseline while an action dialog remained open. A pending Remove/Deactivate could then act on a newly replaced assignment without requiring a fresh review. The dialog now snapshots attachment identity and active state when opened and compares that snapshot with the fresh server read before any write. Add/Activate receive the same protection; reopening the dialog captures the current assignment. Existing actor/workspace/permission and uncertain-result guards remain in place. This is a client preflight guard, not an atomic server-side version check.
+
+Validation: a regression reproduced the failure before the fix and now passes for all four actions, including successful submission after reopening against the updated assignment. **447 app tests**, TypeScript and lint pass. No live assignments or business data were changed. This review did not repeat physical-device, backend integration, dependency audit or full visual acceptance. The earnings sticky-column/date-picker gaps and broader acceptance items below remain open.
+
+
+## Earnings review — 2026-10-09
+
+Reviewed the pending service/form/transaction changes and compared Worker earnings against the website, including populated collections and visit activity, totals and expanded guidance.
+
+- Fixed stale worker rows remaining visible after a failed refresh while totals disappeared. The whole report now follows the website's successful-response guard, with the error and retry still available. Loading/invalid/error states cannot masquerade as an empty successful report. CSV is disabled for empty filtered results, matching the website.
+- Aligned visit-column order and derived headings and cells from one definition. Restored the two omitted explanations for assistant sessions and booking/prepaid coverage; existing English/Spanish/Russian translations are reused.
+- Regression tests exercise cached-data refresh failure, recovery, empty/loading states, export gating, column/value ordering and help expansion.
+
+Validation: **446 app tests**, TypeScript and lint pass. Runtime comparison on the iPhone simulator and website showed the same six worker rows and totals ($867.90 net collected, $30.00 tips, $2,199.00 booking value), both tabs and the restored guidance. Screenshot: `/tmp/dation-earnings-help-review.png`. No business data was changed, no CSV shared and no payment executed. Website restored to customer Contacts; phone development services left running. No fresh backend, dependency audit or native-build acceptance is claimed for this app-only review.
+
+Remaining on this page: the website pins worker names during horizontal table scrolling; the native table still scrolls the entire row. Native date controls also permit selecting an invalid range before showing validation, whereas the website constrains date selection. Same-theme/width, tablet and Android visual acceptance remain open. This bounded review is not full visual parity or a security audit of every repository.
+
+
+## Service secondary-panel comparison — 2026-10-09
+
+Compared the live Haircut service in the Org website and iPhone 18 Pro simulator: Overview controls, the empty Add-ons catalog and availability state, populated Branches and populated Audit history. This exposed differences that route coverage had not captured.
+
+- Replaced the service page's generic assignment/worker/price panels with the website's all-branch availability list: logo, status, branch duration, unassigned rows, Add, Activate/Deactivate and Remove. Detailed worker/price settings remain in the branch workflow, as on the website. Branch reads use actor/workspace scope and pagination. Each lifecycle write rechecks the actor, organization, mode, permission, branch scope and fresh attachment state. Existing shared single-flight and uncertain-result guards apply. Confirmation identifies the service/branch and explains preservation versus removal or start-fresh effects.
+- Fixed a real history omission: legacy reasons stored in `changes.reason` now display, with top-level reasons taking precedence. Service history now uses the website's compact separated timeline rows, timestamps, action icons, changed-value inset, Reason block, Changed by line and event count. It loads 100 events, matching the website's initial page, and retains pagination for older entries; reads are actor-scoped.
+- Added explicit confirmation footer labels and destructive button styling to the shared form without changing defaults for other callers. Modal footer cancellation uses its own visible discard prompt rather than opening a second native modal. Inline forms retain the existing navigation guard.
+
+Runtime: both surfaces showed the same nine branch rows and 42 audit events for the inspected service. On the simulator, opened Assign, Deactivate and Remove confirmations without submitting; typed a temporary reason, verified Keep editing retained it, then discarded it. Confirmed the historical branch-removal and price-change reasons now appear. Screenshots: `/tmp/dation-service-branches-comparison.png` and `/tmp/dation-service-audit-comparison.png`. No branches, services, prices or other business data were changed. Save/Cancel's mobile footer is intentional on the website and was left in place after checking its responsive CSS.
+
+Validation: **444 app tests**, TypeScript, lint, the 55-route inventory and all three JavaScript exports pass. New tests cover branch lifecycle payloads, paginated/scoped reads, changed access or attachment state during preflight, modal cancellation and legacy/malformed history reasons. Activation's RESTORE/START_FRESH paths are regression-tested; no inactive assignment was modified for runtime testing.
+
+Remaining: full same-theme/same-width comparison, tablet/Android acceptance, populated add-on/translation states and the broader page/state checklist. Activation uses a native option picker rather than the website's radio cards; confirmation text fields retain native form styling. This is a verified service-panel improvement, not exact app-wide visual acceptance or live mutation acceptance.
+
+## Live website/app comparison — 2026-10-09
+
+Compared the responsive Org website with the authenticated iPhone 18 Pro simulator in the same Luxe workspace. Reviewed primary navigation, dashboard, branches, transactions, recovery report, services, categories, pre-visit questions, customers, team, roles, bookings, classes, waitlist, closures, cancellation recovery, follow-up, attention, organization settings, documentation and account Profile/Phones/Security controls. Worker earnings was opened, but its website capture was still loading; that is not completed runtime acceptance. These are page/control and selected visual checks, not every nested state or a same-theme pixel comparison (website dark, native light).
+
+Two differences corrected:
+
+- Schedule exception creation now has the website's inset form, context-specific Type/Repeats labels, blank initial dates, date placeholders, grouped fields and Cancel/Add footer without an extra confirmation checkbox. Removal and other shared modal forms retain confirmation. Selecting another calendar date while the form is open updates dates and preserves the reason; busy/uncertain requests cannot be altered. Verified on the simulator by selecting October 12, typing a temporary reason, selecting October 14, then cancelling/discarding. No exception was saved. Screenshot: `/tmp/dation-exception-comparison.png`.
+- Enrollment transactions now expand/collapse associated bookings inline, matching the website, instead of navigating to the enrollment page. Appointment transactions still open booking details. The panel shows service, local date/time and timezone, worker/branch, status and a booking link, with permission-gated reads and pagination. Verified the same three demo visits in website and simulator and confirmed collapse. Screenshot: `/tmp/dation-transaction-associated-bookings.png`.
+
+The branch's embedded Google map was verified visually in the simulator; it was absent from accessibility text, not absent from the app. An initial blank Transactions body during development refresh did not reproduce after restarting the simulator app; the fresh launch and populated expansion succeeded. Do not infer production performance from this development session.
+
+Validation: **439 app tests**, TypeScript, lint, route inventory (55 accounted-for routes, including three browser handoffs), and iOS/Android/web JavaScript exports pass. Four new regressions cover calendar draft preservation/locking and transaction expansion/permission/query scope. No business data, schedules or payments were saved; the temporary form draft was discarded. Website tab restored to the original customer Contacts page. Metro and the API remain running for the user's physical iPhone.
+
+Remaining: same-theme and same-width visual acceptance, all populated/error/secondary states, large-text/tablet/Android runtime, and the device/provider acceptance items below. This entry does not certify exact app-wide visual parity. Physical sign-in is confirmed in the installation entry; older installation blockers below are historical.
+
+## Physical iPhone installation — 2026-10-09
+
+With the user's explicit authorization, Xcode created Apple Development signing credentials and provisioned the connected iPhone under their Personal Team. The physical arm64 Debug build succeeded and `devicectl` confirms Dation Business 0.1.0 (com.dationus.orgapp) is installed. Local signature verification passes, and the provisioning profile includes this phone and expires October 16, 2026 at 9:21 PM America/New_York.
+
+Personal Team provisioning rejected the Push Notifications capability. This installation therefore uses a temporary empty entitlement file passed only to the device build; the repository's normal push configuration is unchanged. Remote push cannot be tested with this build. The initial separate Metro server on port 8082 was replaced by the single-server setup described below; do not reuse the old 8082 connection. The API health check and bundle preparation pass. Both devices must remain on the same local network and the Mac's services must stay running.
+
+First launch initially required the user to trust their developer profile. A subsequent device launch succeeds. The phone then reported a sign-in failure: its actual loaded JavaScript still used localhost despite a separate server process override. Consolidated to one Metro server on port 8081, changed the ignored .env.local API URL to this Mac's LAN address, and cleared the bundler cache. A temporary unauthenticated health check executed on the iPhone now returns HTTP 200 from the LAN API; removed that diagnostic immediately. The user then confirmed successful sign-in on the physical iPhone. Physical Face ID/photo/payment acceptance remains pending. Do not treat installation alone as device acceptance. No tracked application source or production signing/push configuration changed.
+
 ## Inline schedule exceptions follow-up — 2026-10-09
 
 Worker time-off and branch special-hours creation now expands within its page above the exception list, following the website's inline flow. Type/repeat controls precede dates and custom hours. Existing exceptions use compact bordered rows. Removal keeps its confirmation sheet, and cannot replace an open creation draft. The shared inline form retains fade-out, reduced-motion handling, single-flight writes, uncertain-result protection and guarded Cancel/navigation. Added a fresh branch-scope check before submission, including global worker exceptions after branch-limited access arrives.

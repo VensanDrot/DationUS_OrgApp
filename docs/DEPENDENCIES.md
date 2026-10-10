@@ -1,5 +1,7 @@
 # Dependency readiness
 
+Physical-device update (2026-10-09): Apple Personal Team development signing and the iPhone Debug build/install now succeed. This local build omits push entitlements because Personal Team provisioning does not support them. Device launch now succeeds after developer-profile trust. The iPhone also passes an unauthenticated API health check after correcting its local development URL; the user has confirmed successful sign-in on the physical iPhone. Other physical feature acceptance remains pending. See PARITY.md; physical feature acceptance and the three underlying dependency advisories remain open. Earlier signing-blocker notes below are historical.
+
 ## Native rebuild and targeted security follow-up — 2026-10-09
 
 Added a narrowly scoped `xcode -> uuid: 11.1.1` override. The installed Xcode project library uses only the CommonJS `v4()` API, which this patched UUID version preserves. Verified actual project parse/write/parse, 10,000 generated identifiers, and added a CI regression for identifier format, uniqueness and collision retry. The override does not replace UUID elsewhere in the dependency graph.

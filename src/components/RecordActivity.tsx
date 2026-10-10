@@ -1,3 +1,4 @@
+import { ServiceAuditHistory } from "./ServiceAuditHistory";
 import { ReviewsPanel } from "./ReviewsPanel";
 import {
   serviceEventPresentation,
@@ -14,6 +15,7 @@ import { Pagination } from "./ListControls";
 import { ErrorState, EmptyState } from "./PageElements";
 import { LoadingState } from "./LoadingState";
 export function RecordActivity(props: {kind:"customers"|"services"|"branches"|"workers";id:string;reviews?:boolean;currency?:string}) {
+ if(props.kind==="services"&&!props.reviews)return <ServiceAuditHistory key={props.id} id={props.id} currency={props.currency??"USD"}/>;
  if(props.reviews&&(props.kind==="branches"||props.kind==="workers"))return <ReviewsPanel key={`${props.kind}:${props.id}`} kind={props.kind} id={props.id}/>;
  return <HistoryActivity {...props}/>;
 }
