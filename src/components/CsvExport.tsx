@@ -1,6 +1,7 @@
 import { Download } from "lucide-react-native";
 import { useTheme } from "../design/theme";
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useFocusEffect } from "expo-router";
 import { Platform } from "react-native";
 import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
@@ -9,6 +10,19 @@ import { Button, Label } from "./ui";
 import { useT } from "../lib/i18n";
 import { useOrganization } from "../lib/organizations";
 import { errorText, useSession } from "../lib/session";
+// A changed role or branch scope also invalidates data loaded for export.
+function exportScope(
+  state: Pick<ReturnType<typeof useOrganization.getState>, "organization" | "mode">,
+) {
+  const org = state.organization;
+  return JSON.stringify([
+    state.mode,
+    org?.id,
+    org?.role.name,
+    org?.effective_permissions,
+    org?.branch_scope,
+  ]);
+}
 export function CsvExport({
   name,
   load,
@@ -22,11 +36,38 @@ export function CsvExport({
 }) {
   const { colors } = useTheme();
   const t = useT(),
-    orgId = useOrganization((s) => s.organization?.id),
+    organization = useOrganization((s) => s.organization),
+    mode = useOrganization((s) => s.mode),
     userId = useSession((s) => s.user?.id),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
-    flight = useRef(false);
+    flight = useRef(false),
+    mounted = useRef(false),
+    focus = useRef({ active: false, version: 0 });
+  const scope = exportScope({ organization, mode });
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      focus.current.active = true;
+      return () => {
+        focus.current.active = false;
+        focus.current.version += 1;
+      };
+    }, []),
+  );
+  const allowed = () =>
+    mounted.current &&
+    focus.current.active &&
+    Boolean(userId) &&
+    Boolean(organization) &&
+    mode === "management" &&
+    useSession.getState().user?.id === userId &&
+    exportScope(useOrganization.getState()) === scope;
   return (
     <>
       <Button
@@ -36,7 +77,9 @@ export function CsvExport({
         loading={busy}
         disabled={disabled}
         onPress={() => {
-          if (flight.current) return;
+          if (flight.current || disabled || !allowed()) return;
+          const version = focus.current.version;
+          const current = () => allowed() && focus.current.version === version;
           flight.current = true;
           setBusy(true);
           setError("");
@@ -44,11 +87,7 @@ export function CsvExport({
             let file: File | undefined;
             try {
               const csv = await load();
-              if (
-                useOrganization.getState().organization?.id !== orgId ||
-                useSession.getState().user?.id !== userId
-              )
-                return;
+              if (!current()) return;
               const filename = `${name.replace(/[^a-zA-Z0-9_-]/g, "-")}-${new Date().toISOString().slice(0, 10)}.csv`;
               if (Platform.OS === "web") {
                 const url = URL.createObjectURL(
@@ -62,7 +101,11 @@ export function CsvExport({
                 link.click();
                 setTimeout(() => URL.revokeObjectURL(url), 1000);
               } else {
-                if (!(await Sharing.isAvailableAsync()))
+                const available = await Sharing.isAvailableAsync();
+                // Native availability is asynchronous: sign-out/navigation may
+                // have invalidated the export after its data was loaded.
+                if (!current()) return;
+                if (!available)
                   throw new Error(
                     t("File sharing is unavailable on this device."),
                   );
@@ -76,13 +119,14 @@ export function CsvExport({
                 });
               }
             } catch (e) {
-              setError(errorText(e, t("Unable to export. Try again.")));
+              if (current())
+                setError(errorText(e, t("Unable to export. Try again.")));
             } finally {
               try {
                 if (file?.exists) file.delete();
               } catch {}
               flight.current = false;
-              setBusy(false);
+              if (mounted.current) setBusy(false);
             }
           })();
         }}

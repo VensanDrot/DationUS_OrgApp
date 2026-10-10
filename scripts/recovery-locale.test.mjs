@@ -78,7 +78,7 @@ function fixture(kind, failAt) {
           idempotency_key: "cb14a3c6-a3b8-42ed-a847-089dfd65a2ff",
         }
       : { creation_idempotency_key: "saved-key", branch_id: "branch-a" };
-  const org = { id: "org-a" },
+  const org = { id: "org-a", branch_scope: null },
     user = { id: "user-a" };
   const jsx = (type, props) => ({ type, props });
   const deps = {
@@ -117,7 +117,7 @@ function fixture(kind, failAt) {
     "components/ScreenFooter":{ScreenFooter:"ScreenFooter"},
     "hooks/useUnsavedChanges": { useUnsavedChanges() {} },
     "lib/session": {
-      useSession: (fn) => fn({ user }),
+      useSession: Object.assign((fn) => fn({ user }), { getState: () => ({ user }) }),
       api: {
         post: async (url) => {
           posts.push(url);
@@ -128,8 +128,10 @@ function fixture(kind, failAt) {
       errorText: (_, fallback) => fallback,
     },
     "lib/organizations": {
-      useOrganization: (fn) =>
-        fn ? fn({ organization: org }) : { organization: org },
+      useOrganization: Object.assign(
+        (fn) => fn ? fn({ organization: org, mode: "management" }) : { organization: org, mode: "management" },
+        { getState: () => ({ organization: org, mode: "management" }) },
+      ),
       permits: () => true,
     },
     "lib/preferences": { usePreferences: (fn) => fn({ locale }) },

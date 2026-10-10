@@ -97,6 +97,34 @@ export function Payments({
   const [message, setMessage] = useState(""),
     [restoreAttempt, setRestoreAttempt] = useState(0);
   const inFlight = useRef(false);
+  const mounted = useRef(false);
+  const workerId = access.workerOrganization?.worker_id;
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const current = () => {
+    if (!mounted.current || useSession.getState().user?.id !== user.id)
+      return false;
+    const state = useOrganization.getState();
+    if (worker) {
+      const selected = state.workerOrganization;
+      return (
+        state.mode === "worker" && selected?.id === org.id &&
+        selected.worker_id === workerId &&
+        selected.permissions.includes("RECORD_OWN_PAYMENT") &&
+        selected.branches.some((branch) => branch.id === booking.branch_id)
+      );
+    }
+    const selected = state.organization;
+    return (
+      state.mode === "management" && selected?.id === org.id &&
+      permits(selected, ["RECORD_PAYMENT"]) &&
+      (selected.branch_scope === null || selected.branch_scope.includes(booking.branch_id))
+    );
+  };
   useUnsavedChanges(
     !pending && JSON.stringify(draft) !== JSON.stringify(initialManualPayment)
       ? JSON.stringify(draft)
@@ -145,32 +173,40 @@ export function Payments({
       c / 100,
     );
   async function record(body: ManualPaymentBody) {
-    if (inFlight.current || linkBusy || financialBusy) return;
+    if (inFlight.current || linkBusy || financialBusy || !current()) return;
     inFlight.current = true;
     setBusy(true);
     setMessage("");
     let recorded = false;
     try {
       await SecureStore.setItemAsync(storageKey, JSON.stringify(body));
+      // A new session can start while native storage is pending. Never submit
+      // the old actor's payment using that session; retain its recovery key.
+      if (!current()) return;
       setPending(body);
       await api.post(prefix + "/payments", body);
       recorded = true;
+      if (!current()) return;
       await api.post(
         prefix + `/payment-operations/${body.idempotency_key}/acknowledge`,
         {},
       );
+      if (!current()) return;
       await SecureStore.deleteItemAsync(storageKey);
+      if (!current()) return;
       setPending(null);
       setDraft({ ...initialManualPayment });
       setMessage(t("Payment recorded."));
       showSuccess("Payment recorded.", org.id);
       setTab("history");
       await cache.invalidateQueries({ queryKey: [scope, org.id] });
-      onRefreshBooking?.();
+      if (current()) onRefreshBooking?.();
     } catch (e) {
+      if (!current()) return;
       if (!recorded && paymentRecordRejected(e)) {
         try {
           await SecureStore.deleteItemAsync(storageKey);
+          if (!current()) return;
           setPending(null);
         } catch {
           /* Keep recovery if storage cannot be cleared. */
@@ -185,12 +221,12 @@ export function Payments({
       void operations.refetch();
       void ledger.refetch();
     } finally {
-      setBusy(false);
+      if (mounted.current) setBusy(false);
       inFlight.current = false;
     }
   }
   async function acknowledge(op: Operation) {
-    if (inFlight.current || linkBusy || financialBusy) return;
+    if (inFlight.current || linkBusy || financialBusy || !current()) return;
     inFlight.current = true;
     setBusy(true);
     try {
@@ -198,18 +234,21 @@ export function Payments({
         prefix + `/payment-operations/${op.idempotency_key}/acknowledge`,
         {},
       );
+      if (!current()) return;
       if (pending?.idempotency_key === op.idempotency_key) {
         await SecureStore.deleteItemAsync(storageKey);
+        if (!current()) return;
         setPending(null);
         setDraft({ ...initialManualPayment });
       }
       await operations.refetch();
+      if (!current()) return;
       await ledger.refetch();
-      onRefreshBooking?.();
+      if (current()) onRefreshBooking?.();
     } catch (e) {
-      setMessage(errorText(e, t("Unable to save. Try again.")));
+      if (current()) setMessage(errorText(e, t("Unable to save. Try again.")));
     } finally {
-      setBusy(false);
+      if (mounted.current) setBusy(false);
       inFlight.current = false;
     }
   }

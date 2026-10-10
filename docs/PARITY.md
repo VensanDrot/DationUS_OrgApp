@@ -1,5 +1,34 @@
 # Native Org parity — implementation and acceptance
 
+## External review reconciliation and commit — 2026-10-10
+
+Checked the attached review against the current tree and GitHub API. Backend #13, app #1, Org website #13, customer #10 and Superadmin #5 are merged; each reviewed PR head has successful verification checks. The backend deploy job on that head was skipped, so this is not deployment confirmation. The remaining app changes include both the CSV and manual-payment fixes, their tests and the payment mock-store correction, not only three CSV-related files.
+
+The prior observed three-test failure is recorded by name: the three payment-success cases in `recovery-locale.test.mjs` failed with `useSession.getState is not a function` while the live-state guard was being added. Updating that fixture's session/organization store interfaces resolved those failures. The external run has no retained individual failures, so its cause cannot be established; repeated passes alone do not prove a timer or midnight bug. Set `npm test` to the explicit Node spec reporter; CI already calls it through `npm run check`. **457 tests**, TypeScript, lint and diff checks pass with that reporter.
+
+The fresh audit from this review cycle has three underlying app advisories (22 affected entries), not four. Other repositories have zero production advisories. `/orgs/slug-check` is intentionally public and has no dedicated limiter; a separate rate-limit policy remains an optional hardening item. No backend route or production configuration was changed. The reviewed app fixes and reporting change are included in the follow-up local commit; pushing/merging that new commit is separate from verification of the earlier PRs.
+
+
+## Manual-payment session review — 2026-10-10
+
+Reproduced and fixed a missing session/access recheck in manual payment recording. After awaiting SecureStore persistence, the old component could send its record request using the currently signed-in account's API token, then acknowledge it. Server permission checks still apply; this was a stale client action/account-attribution risk, not evidence of a backend authorization bypass. The same flow could continue after its screen unmounted or the selected workspace changed.
+
+Recording and acknowledgement now check the current actor, mounted screen, workspace mode, organization, payment permission and booking branch scope before proceeding and after asynchronous boundaries. Worker mode also checks the current worker identity and assigned branches. Invalidated attempts preserve their original recovery payload/key; already-sent payments remain recoverable rather than being assumed unsuccessful. Stale completion callbacks no longer acknowledge a payment, clear recovery, show success or refresh a different workspace. Requests already sent to the server cannot be cancelled by this guard.
+
+Six regression tests exercise delayed storage across account/workspace/permission/branch changes in both modes, unmount, a delayed response, acknowledgement, duplicate taps, successful retries and lost responses. Four failed against the previous implementation. Updated the existing recovery test fixture to expose the same live store interface as production. **457 app tests**, TypeScript, lint and diff checks pass. Fresh production dependency audits still show zero advisories for backend/Org/customer/Superadmin and three underlying app advisories across 22 entries (19 high, 3 moderate).
+
+This was a focused source and regression review, not a full page-by-page visual acceptance or penetration test. No live payment, physical-device payment acceptance or backend integration suite ran. Existing visual, dependency and provider/device release gaps remain. The prior CSV fix and this payment fix are uncommitted on main.
+
+
+## Post-merge export and security review — 2026-10-09
+
+Reproduced and fixed a delayed native CSV export opening its share sheet after sign-out/account change or page unmount. The previous identity check ran before an awaited native sharing-availability check, and did not cover leaving a still-mounted navigation screen. Export now checks the current account, management workspace, role/permissions, branch scope and screen lifetime before loading/sharing, and again after asynchronous boundaries. Blur permanently invalidates the pending attempt, including a quick return to the screen. Temporary-file cleanup and single-flight behavior are preserved. This prevents an obsolete share operation from starting; it does not revoke files already handed to another app or close a share sheet already opened.
+
+Four regression tests cover account/workspace/access changes during availability, unmount during loading/availability, blur/refocus, and successful single-flight sharing with BOM and cleanup. The failures were reproduced before the fix. **451 app tests**, TypeScript and lint pass. Production dependency audits across all five repositories report zero advisories outside the app; the app still has three underlying advisories across 22 entries (19 high, 3 moderate). Registry versions for braces, node-forge and decode-uri-component remain 3.0.3, 1.4.0 and 0.5.0; the compatibility limitations in DEPENDENCIES.md remain. No dependency override or suppression was added.
+
+Also inspected the account-response generation checks, settings-save flow, biometric enrollment/login and saved-card/CSV backend guards; no additional reproduced finding in this bounded pass. No backend integration suite, physical share-sheet acceptance, live payment/push operation or full visual comparison was run. Existing visual-parity and release gates remain open. Changes are uncommitted; repositories remain on main.
+
+
 ## Confirmation refresh review — 2026-10-09
 
 Reviewed the recent earnings fixes, service-branch lifecycle confirmation and associated-booking rendering. Confirmed and fixed a stale-confirmation bug: a background service refetch could replace the attachment used as the comparison baseline while an action dialog remained open. A pending Remove/Deactivate could then act on a newly replaced assignment without requiring a fresh review. The dialog now snapshots attachment identity and active state when opened and compares that snapshot with the fresh server read before any write. Add/Activate receive the same protection; reopening the dialog captures the current assignment. Existing actor/workspace/permission and uncertain-result guards remain in place. This is a client preflight guard, not an atomic server-side version check.
