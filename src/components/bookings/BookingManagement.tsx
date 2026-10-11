@@ -263,6 +263,7 @@ function ActionForm({
     [overrideReason, setOverrideReason] = useState("");
   const [initiator, setInitiator] =
     useState<BookingCancellationInitiator>("BUSINESS_DECISION");
+  const [applyFee, setApplyFee] = useState(false);
   const [waive, setWaive] = useState(false),
     [busy, setBusy] = useState(false),
     [uncertain, setUncertain] = useState(false);
@@ -465,7 +466,7 @@ function ActionForm({
         updated = (
           await api.patch<Booking>(
             prefix + "/status",
-            bookingStatusPayload(action, reason, waive),
+            {...bookingStatusPayload(action, reason, waive), ...(action === "ARRIVED" ? {apply_paid_no_show_fee: permits(org,["RECORD_PAYMENT"]) && applyFee} : {})},
           )
         ).data;
       cache.setQueryData<BookingDetail>(["org", org.id, user.id, "booking", booking.id], previous => previous ? {...previous, ...updated} : undefined);
@@ -500,7 +501,7 @@ function ActionForm({
   };
   return (
     <Sheet
-      title={t(bookingActionLabels[action])}
+      title={t(action === "CANCEL" ? "Confirm cancellation" : action === "NO_SHOW" ? "Confirm no-show" : bookingActionLabels[action])}
       busy={busy}
       onClose={close}
       beforeClose={(dismiss) => requestLeave(() => dismiss())}
@@ -722,11 +723,14 @@ function ActionForm({
         </>
       ) : null}
       {action === "ARRIVED" ? (
+        <View style={{gap:12}}>
+        {permits(org,["RECORD_PAYMENT"]) && <ToggleField label={t("Apply paid no-show fee to this appointment")} value={applyFee} onChange={setApplyFee} disabled={busy} />}
         <Muted>
           {t(
-            "Review any collected no-show fee before restoring the visit. A reason is required.",
+            "The fee stays separate unless you choose to apply it. Applying it reduces the appointment balance without another charge, with tax included in the credit.",
           )}
         </Muted>
+        </View>
       ) : null}
       {reasonRequired || action === "RESCHEDULE" ? (
         <Field
@@ -756,7 +760,11 @@ function ActionForm({
             ? selected?.requires_closing_override || conflict
               ? "Reschedule anyway"
               : "Save new time"
-            : bookingActionLabels[action],
+            : action === "CANCEL"
+              ? "Confirm cancellation"
+              : action === "NO_SHOW"
+                ? "Confirm no-show"
+                : bookingActionLabels[action],
         )}
         disabled={disabled}
         loading={busy}

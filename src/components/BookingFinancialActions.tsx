@@ -8,7 +8,7 @@ import { Sheet } from "./Sheet";
 import { Field } from "./Field";
 import { OptionPicker, CheckField } from "./WorkflowControls";
 import { useDurablePayment } from "../hooks/useDurablePayment";
-import { api, errorText } from "../lib/session";
+import { api, errorText, useSession } from "../lib/session";
 import { permits, useOrganization } from "../lib/organizations";
 import { usePreferences } from "../lib/preferences";
 import { useT } from "../lib/i18n";
@@ -30,6 +30,7 @@ export function BookingFinancialActions({
   disabled: boolean;
   onBusyChange: (busy: boolean) => void;
 }) {
+  const userId = useSession(s => s.user?.id);
   const org = useOrganization((s) => s.organization)!,
     t = useT(),
     locale = usePreferences((s) => s.locale);
@@ -52,7 +53,7 @@ export function BookingFinancialActions({
   const prefix = `/orgs/${org.id}/bookings/${booking.id}`,
     allowed = permits(org, ["MANAGE_BILLING"]);
   const ledger = useQuery({
-    queryKey: ["org", org.id, "financial-ledger", booking.id],
+    queryKey: ["org", org.id, userId, "payment-ledger", booking.id],
     queryFn: async ({ signal }) =>
       (await api.get<BookingPaymentLedger>(prefix + "/payments", { signal }))
         .data,

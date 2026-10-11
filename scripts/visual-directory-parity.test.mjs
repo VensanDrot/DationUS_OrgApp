@@ -134,3 +134,19 @@ test('policy comparison is independent of object-key order and empty-array seria
  assert.equal(policyFingerprint([],null),policyFingerprint(null,null));
  assert.notEqual(policyFingerprint([{label:'Standard',hours_before:1,refund_pct:100}],null),policyFingerprint([{label:'Standard',hours_before:2,refund_pct:100}],null));
 });
+
+test('booking summary opens details without nesting action controls',()=>{
+ const {BookingListRow}=load('src/components/bookings/BookingListRow.tsx',{'react-native':rn,'../../lib/preferences':{usePreferences:fn=>fn({locale:'en-US'})},'../ui':{Label:'Label',Muted:'Muted'},'../StatusBadge':{StatusBadge:'StatusBadge'}});
+ let opened=0,started=0;
+ const action=jsx('Pressable',{onPress:()=>started++,children:'Start'});
+ const booking={customer_name_snapshot:'Demo',branch_timezone_snapshot:'UTC',starts_at:'2026-10-10T12:00:00Z',currency:'USD',total_cents:4500,status:'CONFIRMED',payment_status:'UNPAID'};
+ const tree=BookingListRow({booking,actions:action,onOpen:()=>opened++});
+ const buttons=nodes(tree).filter(n=>n.type==='Pressable');assert.equal(buttons.length,2);
+ assert.ok(!nodes(buttons[0]).includes(action));buttons[0].props.onPress();assert.equal(opened,1);
+ action.props.onPress();assert.equal(started,1);assert.equal(opened,1);
+});
+test('browser payment view explains native Tap to Pay instead of silently omitting it',()=>{
+ const {TerminalPanel}=load('src/components/terminal/TerminalPanel.tsx',{'../ui':{Card:'Card',Label:'Label',Muted:'Muted'}});
+ const tree=TerminalPanel({});const copy=nodes(tree).flatMap(n=>[n.props?.children].flat().filter(x=>typeof x==='string')).join(' ');
+ assert.match(copy,/Tap to Pay/);assert.match(copy,/not available in the browser/);
+});

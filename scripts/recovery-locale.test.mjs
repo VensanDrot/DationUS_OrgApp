@@ -178,6 +178,7 @@ function fixture(kind, failAt) {
     if (name.startsWith("components/")) deps["./" + name.slice(11)] = value;
     deps["../../" + name] = value;
   }
+  deps["./terminal/TerminalPanel"] = { TerminalPanel: () => null };
   const component =
     kind === "payment"
       ? load("src/components/Payments.tsx", deps).Payments

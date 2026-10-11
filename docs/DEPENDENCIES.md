@@ -1,6 +1,16 @@
 # Dependency readiness
 
-Physical-device update (2026-10-09): Apple Personal Team development signing and the iPhone Debug build/install now succeed. This local build omits push entitlements because Personal Team provisioning does not support them. Device launch now succeeds after developer-profile trust. The iPhone also passes an unauthenticated API health check after correcting its local development URL; the user has confirmed successful sign-in on the physical iPhone. Other physical feature acceptance remains pending. See PARITY.md; physical feature acceptance and the three underlying dependency advisories remain open. Earlier signing-blocker notes below are historical.
+Physical-device update (2026-10-09): Apple Personal Team development signing and the iPhone Debug build/install now succeed. This local build omits push entitlements because Personal Team provisioning does not support them. Device launch now succeeds after developer-profile trust. The iPhone also passes an unauthenticated API health check after correcting its local development URL; the user has confirmed successful sign-in on the physical iPhone. Other physical feature acceptance remains pending. See PARITY.md; physical feature acceptance and the remaining dependency advisories remain open. Earlier signing-blocker notes below are historical.
+
+## Validated decoder compatibility patch — 2026-10-10
+
+The scoped query-string override now installs the official security-fixed decode-uri-component 0.5.0. A postinstall script changes query-string 7.1.3's decoder import to its ESM default export. It verifies both dependency versions, the exact original source hash and the decoder export before writing, and is idempotent. Unexpected upstream source/version changes fail installation for review. Install scripts must run; do not use `npm ci --ignore-scripts`. Node must meet the package engine requirement (22.13+). No vulnerable version is relabeled and no advisory is suppressed.
+
+Production audit: **two underlying advisories / 19 high affected entries**, zero moderate or critical entries. The decoder advisory GHSA-vcc3-ghjq-m6fr is cleared; braces and node-forge remain unresolved. This is not a clean audit or release approval.
+
+Validation: a fresh temporary checkout installed from the lockfile with `npm ci`, passed TypeScript/lint and the existing suite, Expo dependency compatibility, and iOS/Android/web exports. Seven focused regressions cover real query parsing, Unicode/repeated parameters, URL fragments, malformed-input timeout, patch idempotency, source/version drift, and Expo Router's actual navigation parser. This verifies JavaScript installation/bundling and parser behavior, not physical-device acceptance. The current tests total 464. CI already runs the postinstall during npm ci and includes these tests via npm run check.
+
+Remove the postinstall script, scoped override and patch-specific tests together when a supported Expo Router dependency update includes the fixed decoder without this bridge. Revalidate URL parsing and platform exports at that point. Historical counts and signing notes below describe earlier snapshots.
 
 ## Native rebuild and targeted security follow-up — 2026-10-09
 

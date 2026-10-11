@@ -33,6 +33,9 @@
         {
           "ios": {
             "enableSceneSupport": true
+          },
+          "android": {
+            "minSdkVersion": 26
           }
         }
       ],
@@ -58,6 +61,15 @@
           "photosPermission": "Choose photos for your Dation profile and business.",
           "cameraPermission": "Take photos for your Dation profile and business.",
           "microphonePermission": false
+        }
+      ],
+      [
+        "@stripe/stripe-terminal-react-native",
+        {
+          "appDelegate": true,
+          "tapToPayCheck": true,
+          "locationWhenInUsePermission": "Dation uses your location to securely accept in-person card payments.",
+          "bluetoothAlwaysUsagePermission": "Dation uses Bluetooth to connect to supported card readers."
         }
       ]
     ],

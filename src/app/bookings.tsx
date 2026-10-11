@@ -1,3 +1,4 @@
+import { BookingFiltersPanel } from "../components/bookings/BookingFiltersPanel";
 import { BookingListRow } from "../components/bookings/BookingListRow";
 import { BookingManagement } from "../components/bookings/BookingManagement";
 import { SheetPresence } from "../components/SheetPresence";
@@ -12,13 +13,11 @@ import {
   CalendarDays,
   List,
   Plus,
-  SlidersHorizontal,
-  ChevronDown,
   Check,
 } from "lucide-react-native";
 import { PageHeader, EmptyState, ErrorState } from "../components/PageElements";
 import { SearchBar, Pagination } from "../components/ListControls";
-import { Screen, Label, Muted, Card, Button } from "../components/ui";
+import { Screen, Label, Muted, Button } from "../components/ui";
 import { OrganizationGate } from "../components/OrganizationGate";
 import { BookingCalendar } from "../components/BookingCalendar";
 import { SegmentedControl } from "../components/SegmentedControl";
@@ -470,40 +469,8 @@ function BookingsContent() {
       </View>
       {view === "list" && (
         <View style={{ gap: 12 }}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t("Filters")}
-            accessibilityState={{ expanded: filtersOpen }}
-            onPress={() => setFiltersOpen(!filtersOpen)}
-            style={{
-              minHeight: 44,
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 8,
-              padding: 12,
-              borderWidth: 1,
-              borderColor: colors.border,
-              borderRadius: 12,
-              backgroundColor: colors.surface,
-            }}
-          >
-            <SlidersHorizontal size={16} color={colors["text-muted"]} />
-            <Label style={{ fontWeight: "600" }}>{t("Filters")}</Label>
-            <Muted style={{ marginLeft: "auto", fontSize: 12 }}>
-              {activeFilters
-                ? t("{count} active", { count: activeFilters })
-                : t("All bookings")}
-            </Muted>
-            <ChevronDown
-              size={16}
-              color={colors["text-muted"]}
-              style={{
-                transform: [{ rotate: filtersOpen ? "180deg" : "0deg" }],
-              }}
-            />
-          </Pressable>
-          {filtersOpen ? (
-            <Card>
+          <BookingFiltersPanel open={filtersOpen} onToggle={() => setFiltersOpen(value => !value)} title={t("Filters")}
+            summary={activeFilters ? t("{count} active", { count: activeFilters }) : t("All bookings")}>
               <ResponsiveFields columns={5}>
                 <OptionPicker
                   label={t("Branch")}
@@ -611,8 +578,7 @@ function BookingsContent() {
                   />
                 </View>
               </View>
-            </Card>
-          ) : null}
+          </BookingFiltersPanel>
           <SheetPresence>{statusOpen ? (
             <Sheet title={t("Status")} onClose={() => setStatusOpen(false)}>
               <Button
@@ -694,7 +660,7 @@ function BookingsContent() {
       ) : !dateError ? (
         <>
           <View style={{gap: 12}}>{q.data?.items.map((booking) => (
-            <BookingListRow key={booking.id} booking={booking} actions={<BookingManagement compact booking={booking} refreshing={q.isFetching} loadError={!!q.error} reload={() => q.refetch({throwOnError: true})}
+            <BookingListRow key={booking.id} booking={booking} onOpen={() => router.push({pathname: "/booking/[id]", params: {id: booking.id}})} actions={<BookingManagement compact booking={booking} refreshing={q.isFetching} loadError={!!q.error} reload={() => q.refetch({throwOnError: true})}
               onDetails={() => router.push({pathname: "/booking/[id]", params: {id: booking.id}})}
               onRebook={!booking.class_session_id && permits(org, bookingCreationPermissions) ? () => router.push({pathname: "/booking/new", params: {rebook: booking.id}}) : undefined}
             />} />

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { View, useWindowDimensions } from "react-native";
+import { Pressable, View, useWindowDimensions } from "react-native";
 import { fonts, useTheme } from "../../design/theme";
 import { useT } from "../../lib/i18n";
 import { usePreferences } from "../../lib/preferences";
@@ -7,7 +7,7 @@ import type { Booking } from "../../types/booking.types";
 import { Label, Muted } from "../ui";
 import { StatusBadge } from "../StatusBadge";
 
-export function BookingListRow({booking: b, actions}: {booking: Booking; actions: ReactNode}) {
+export function BookingListRow({booking: b, actions, onOpen}: {booking: Booking; actions: ReactNode; onOpen?: () => void}) {
  const t = useT(), {colors} = useTheme(), locale = usePreferences(s => s.locale), {width, fontScale} = useWindowDimensions();
  const wide = width >= 1180 * Math.max(1, fontScale);
  const fee = b.status === "CANCELLED" || b.status === "NO_SHOW";
@@ -30,7 +30,9 @@ export function BookingListRow({booking: b, actions}: {booking: Booking; actions
    <Label style={{alignSelf:"flex-start",fontSize:11,lineHeight:16,fontFamily:fonts.semibold,paddingHorizontal:6,paddingVertical:2,borderRadius:6,color:tone?colors[tone]:colors["text-muted"],backgroundColor:tone?colors[`${tone}-subtle`]:colors["surface-muted"]}}>{t(paymentLabels[payment] ?? payment)}</Label>
  </View>;
  return <View style={{borderWidth:1,borderColor:colors.border,borderRadius:12,backgroundColor:colors.surface,padding:16,gap:12,flexDirection:wide?"row":"column",alignItems:wide?"center":"stretch"}}>
+   <Pressable accessibilityRole="button" accessibilityLabel={`${t("Open booking details")}: ${b.customer_name_snapshot}`} disabled={!onOpen} onPress={onOpen} style={({pressed})=>({flex:wide?1:undefined,gap:12,flexDirection:wide?"row":"column",alignItems:wide?"center":"stretch",opacity:pressed?0.7:1})}>
    {wide ? <><View style={{width:136}}>{date}</View>{customer}{service}<View style={{width:128}}>{paymentView}</View><StatusBadge status={b.status}/></> : <><View style={{flexDirection:"row",gap:12,alignItems:"center"}}>{customer}{date}</View>{service}<View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:12}}>{paymentView}<StatusBadge status={b.status}/></View></>}
+   </Pressable>
    <View style={{borderTopWidth:wide?0:1,borderColor:colors.border,paddingTop:wide?0:8}}>{actions}</View>
  </View>;
 }

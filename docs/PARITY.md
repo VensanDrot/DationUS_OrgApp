@@ -1,5 +1,21 @@
 # Native Org parity — implementation and acceptance
 
+## Tap to Pay foundation — 2026-10-10
+
+Started the requested iPhone/Android integration with Stripe Terminal React Native 0.0.1-beta.33 (public preview). Added the official Expo plugin, Android application/process setup, required permission descriptions and Android API 26 SDK minimum. API 26 is the SDK installation minimum, not proof that an Android device qualifies for Tap to Pay; Stripe applies stricter runtime NFC/security/device requirements.
+
+Added a typed native intent adapter and dependency-injected checkout coordinator. Recovery attempts precede network calls; duplicate taps are blocked per coordinator; scope is rechecked between asynchronous steps; paid replays skip card collection; SDK success never updates the ledger. Server reconciliation and acknowledgement are required. SDK tipping is disabled so it cannot silently change the server-priced amount. Browser fallback cannot load the native bridge. These helpers are not connected to a customer-facing checkout yet.
+
+TypeScript, lint and all 472 tests pass, including eight new mocked-provider tests for stale scope, double taps, cancellation, intent mismatch and lost responses. Isolated Expo prebuild succeeds for both native projects; generated Android code includes TerminalApplicationDelegate and the separate TapToPay-process guard. This is native project generation, not Xcode/Gradle compilation or real card acceptance. Existing phone installation was not replaced.
+
+Still required: backend permission/account/branch checks and connection tokens; configured Stripe Terminal locations; authoritative card_present PaymentIntent pricing/tax/fee handling; durable idempotency and concurrent-payment exclusion; reconciliation/webhook/refund coverage; native provider and payment-screen wiring; iPhone development/distribution entitlement and approved signing; native builds and test-mode device acceptance. No connection tokens, Stripe locations, payment intents or actual charges were created in this phase. Tap to Pay is not advertised as available in the app.
+
+
+## Decoder security patch validation — 2026-10-10
+
+Applied the user-authorized, guarded query-string CommonJS/ESM compatibility patch with the official decoder 0.5.0. Fresh lockfile installation, app checks, Expo compatibility and all platform JavaScript exports pass. Seven new regressions include the real Expo Router navigation parser and bounded malformed-input processing. See DEPENDENCIES.md for the patch lifecycle and remaining two advisories (19 high entries). This local patch does not establish physical-device acceptance or full visual parity. Previously pushed app f82f9e4 and backend bd88548 both passed GitHub verification; that CI result does not cover these new local changes.
+
+
 ## External review reconciliation and commit — 2026-10-10
 
 Checked the attached review against the current tree and GitHub API. Backend #13, app #1, Org website #13, customer #10 and Superadmin #5 are merged; each reviewed PR head has successful verification checks. The backend deploy job on that head was skipped, so this is not deployment confirmation. The remaining app changes include both the CSV and manual-payment fixes, their tests and the payment mock-store correction, not only three CSV-related files.
@@ -984,3 +1000,39 @@ The login form now keeps biometric unlock beside the primary Sign in action as a
 Saved biometric enrollment now arms one automatic attempt at cold startup or when an expired active session requires sign-in. Only a ready, focused login screen in the active app can consume that attempt. Starting password entry consumes a delayed attempt without interrupting typing. Cancellation, errors, focus changes, OS prompt active/inactive events and route remounts do not rearm it. The compact biometric action remains available for manual retry. Explicit sign-out keeps the current launch on the login screen and preserves enrollment; a fresh app launch can prompt again. This does not add a foreground lock to an already authenticated session or change the 90-day server trust deadline.
 
 Validation: all 209 tests, TypeScript and lint pass. Six new tests cover foreground/focus readiness, one-shot prompting, typing precedence, explicit logout versus fresh startup, session expiry/revocation, and manual/password login precedence. The existing cold-start credential test also verifies atomic prompt consumption and repeated restore behavior. Simulator reload automatically reached the workspace; ordinary sign-out remained on login. Physical Face ID/Touch ID/Android prompt behavior still requires device acceptance.
+
+
+## Tap to Pay implementation — 2026-10-10
+
+Booking Payments now includes the native Terminal panel for staff with Record payment and workers with Record own payment. The server owns the total, tax, branch/account scope and ledger settlement. A persisted operation key survives uncertain responses; pending collection cannot expire into a second checkout. Status and cancellation remain available if preparing the total fails. Card collection, confirmation and cancellation use Stripe Terminal; no local success marks a booking paid. Only organization owners may accept Apple's merchant terms in the native SDK.
+
+Backend routes, signed webhook settlement, recovery polling and original-account refunds are connected. The environment flag defaults off. No live activation, deployment or commits have been performed. A new migration is required before running the new backend. US locations and USD bookings only. No tips, partial custom amounts or platform application fee are collected by this initial Terminal flow; online payment fee behavior is unchanged.
+
+Validation: backend unit suite, isolated PostgreSQL integration tests with Stripe doubles (reservation/retry/scope/expiry/settlement/recovery/refund) and app checks pass; all-platform JavaScript export passes. This is not evidence of a physical tap or a Stripe test-mode end-to-end payment. Native rebuilds, iPhone entitlement/paid Apple membership, compatible Android device testing, merchant terms and connected-account Terminal location configuration remain required. See backend docs/TAP_TO_PAY.md for configuration and release checks.
+
+
+### Tap to Pay reader lifecycle review
+
+Closing checkout attempts reader cancellation, disconnection and credential cleanup even if an earlier cleanup step rejects. The checkout lock remains held until cleanup completes. Development effect replay restores mounted guards and avoids duplicate cleanup or premature lock release. Four regressions cover cleanup failures, effect replay, immediate unmount and asynchronous lock release. Native Stripe/device testing remains required; these tests exercise lifecycle logic with SDK doubles.
+
+
+### Paid no-show credit (uncommitted development)
+
+Customer arrived now offers applying a collected no-show fee to the same appointment, off by default and available to staff with the required payment permissions. The organization website has the same choice. Keeping it separate is supported. The server preserves the original payment/refund identity, includes tax in the credited amount, and records the transfer. Pending payments/refunds, previously refunded fees and fees above the remaining service balance are refused without changing the booking. No live collection is enabled by this work. Stripe test-mode tax/refund completion and physical-device confirmation still need validation.
+
+
+### Local phone update and booking list filter polish
+
+Rebuilt the physical iPhone Debug client with Stripe Terminal and installed it over the existing app using the approved Personal Team signing setup. Device launch succeeded. Real iPhone Tap to Pay remains entitlement-gated; this installation is not proof of card acceptance. Booking list filters now share one bordered header/body with an interruptible 180 ms height/fade transition and rotating chevron. Reduced Motion is respected; collapsed controls are excluded from accessibility navigation. Opening and closing were checked in Device Hub; TypeScript, lint and all 480 app tests pass.
+
+### Tap to Pay optional tipping and total breakdown
+
+The native checkout now offers No tip, 15%, 20%, 25% and custom gratuity where the booking allows tips. Percentages use the outstanding pretax amount. The sheet shows amount due before tax (or cancellation/no-show fee), tax, tip and total, using the app locale and shared sheet/button motion. The sheet prepares the breakdown on opening. Pay validates an edited tip against a fresh server quote and proceeds only when it matches the displayed total, currency and tip; changed totals require another explicit Pay tap. Started attempts keep the locked total on recovery. Cancellation/no-show fees do not offer tipping. Native visual validation is still pending: the simulator was on profile onboarding during this pass.
+
+Tipping verification: app TypeScript/lint and 483 tests pass; backend build and 439 unit tests pass; isolated integration suites pass (Terminal 23, add-on tax 4, worker booking 29, enrollment payments 23, wallet 52). No real card payment was initiated in this pass.
+
+### Device Hub payment verification — October 10, 2026
+
+Verified the live native UI against Stripe’s simulated reader: breakdown opened automatically, selecting 20% changed the $65 service payment to $78, the reader displayed the same total and the resulting ledger showed $13 tip and Paid. Stripe confirmed test mode. Fixed stale refund controls by sharing the payment ledger query, and replaced the paid booking’s Tap to Pay button with “No payment is due.” Refund entry correctly separated the $13 tip; its final submission is awaiting the user after an automatic approval-review block. Nonzero-tax and partial/full-refund regression scenarios passed on disposable databases.
+
+User completed the prepared tip-only refund on October 10, 2026. Verified in Device Hub, the ledger and Stripe: $13 refunded, all allocated to tip, $0 tax refunded; refund succeeded, Stripe Tax reversal recorded, no reconciliation pending. The $65 service balance remains Paid and the app shows no payment due. Test mode only.
