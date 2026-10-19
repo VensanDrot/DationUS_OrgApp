@@ -35,6 +35,9 @@ export function TimeField({
     parts ? Number(parts[1]) : 9,
     parts ? Number(parts[2]) : 0,
   );
+  const displayTime = parts
+    ? new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(date)
+    : value;
   return (
     <View style={{ gap: 8, minWidth: 0 }}>
       {!hideLabel ? (
@@ -43,7 +46,7 @@ export function TimeField({
       <Pressable
         disabled={disabled}
         accessibilityRole="button"
-        accessibilityLabel={`${label}: ${value}`}
+        accessibilityLabel={`${label}: ${displayTime}`}
         accessibilityState={{ disabled, expanded: open }}
         onPress={() => setOpen(!open)}
         style={{
@@ -59,7 +62,7 @@ export function TimeField({
         }}
       >
         <Clock3 size={18} color={colors["text-subtle"]} />
-        <Label>{value}</Label>
+        <Label>{displayTime}</Label>
       </Pressable>
       <SheetPresence disabled={Platform.OS !== "ios"}>{open && !disabled ? (
         Platform.OS === "ios" ? (

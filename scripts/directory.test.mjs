@@ -187,6 +187,7 @@ function fixture({ failure = false } = {}) {
     "./ui": { Button: "Button", Label: "Label", Muted: "Muted" },
     "./Field": { Field: "Field" },
     "./WorkflowControls": { OptionPicker: "Picker" },
+    "./ServiceActivationChoices": { ServiceActivationChoices: "ActivationChoices" },
     "../lib/session": {
       useSession,
       errorText: (_, fallback) => fallback,

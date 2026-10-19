@@ -185,7 +185,7 @@ function CustomerContent({ customer: c }: { customer: CustomerDetail }) {
                 style={{ width: 56, height: 56 }}
               />
             ) : (
-              <Label style={{ fontFamily: fonts.semibold, fontSize: 18 }}>
+              <Label allowFontScaling={false} style={{ fontFamily: fonts.semibold, fontSize: 18 }}>
                 {c.first_name.charAt(0).toUpperCase()}
               </Label>
             )}

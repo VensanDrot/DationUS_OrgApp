@@ -12,28 +12,28 @@ export interface CalendarWorker {
   branch_name: string;
   timezone: string;
 }
+// Reuse ICU formatters across a calendar render; constructing one per timestamp
+// is expensive on Hermes. Bounded by timezone/type, with no booking data retained.
+const calendarFormatters = new Map<string, Intl.DateTimeFormat>();
+function calendarFormatter(timezone: string, kind: "date" | "time") {
+  const key = `${kind}:${timezone}`;
+  let formatter = calendarFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("en-US", kind === "date" ? {
+      timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit",
+    } : { timeZone: timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    if (calendarFormatters.size >= 64) calendarFormatters.delete(calendarFormatters.keys().next().value!);
+    calendarFormatters.set(key, formatter);
+  }
+  return formatter;
+}
 export function localDate(value: Date, timezone: string) {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: timezone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(value);
-  return ["year", "month", "day"]
-    .map((type) => parts.find((p) => p.type === type)!.value)
-    .join("-");
+  const parts = calendarFormatter(timezone, "date").formatToParts(value);
+  return ["year", "month", "day"].map(type => parts.find(p => p.type === type)!.value).join("-");
 }
 export function localMinutes(iso: string, timezone: string) {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: timezone,
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(new Date(iso));
-  return (
-    Number(parts.find((p) => p.type === "hour")!.value) * 60 +
-    Number(parts.find((p) => p.type === "minute")!.value)
-  );
+  const parts = calendarFormatter(timezone, "time").formatToParts(new Date(iso));
+  return Number(parts.find(p => p.type === "hour")!.value) * 60 + Number(parts.find(p => p.type === "minute")!.value);
 }
 export function validCalendarDate(value: unknown): value is string {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))

@@ -352,7 +352,7 @@ export function Payments({
               onPress={() => setTab("record")}
             />
           ) : null}
-          {paymentLink ? (
+          {paymentLink && (remaining !== 0 || collectionBlocked) ? (
             <Button
               style={{ width: "100%" }}
               label={t("Request payment")}
@@ -376,9 +376,9 @@ export function Payments({
           ) : null}
         </View>
         <Muted>
-          {t(
-            "Record a payment already received, or send the customer a secure link to pay online.",
-          )}
+          {t(remaining === 0 && !collectionBlocked
+            ? "No online payment is currently due."
+            : "Record a payment already received, or send the customer a secure link to pay online.")}
         </Muted>
       </View>
       {canRecord ? <TerminalPanel

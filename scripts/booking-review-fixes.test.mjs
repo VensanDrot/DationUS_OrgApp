@@ -137,6 +137,7 @@ function common(h) {
     },
     "./ListControls": { Pagination: "Pagination" },
     "./ActionFeedback": { ActionFeedback: "ActionFeedback" },
+    "./CardBrandIcon": { CardBrandIcon: "CardBrandIcon" },
     "react-native": { View: "View" },
     "./bookings/BookingPanels": { BookingTimeline: "BookingTimeline" },
   };

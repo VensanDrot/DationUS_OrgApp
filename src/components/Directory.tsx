@@ -700,6 +700,7 @@ export function Directory({
                 <CustomerDirectoryRow
                   key={customer.id}
                   customer={customer}
+                  alternate={index % 2 === 1}
                   last={index === all.length - 1}
                   onOpen={() =>
                     router.push({

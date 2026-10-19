@@ -9,6 +9,7 @@ export function useTheme() {
 }
 export const fonts = {
   regular: "Inter_400Regular",
+  italic: "Inter_400Regular_Italic",
   medium: "Inter_500Medium",
   semibold: "Inter_600SemiBold",
   bold: "Inter_700Bold",

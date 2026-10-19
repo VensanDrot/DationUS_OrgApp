@@ -5,12 +5,12 @@ import { CsvExport } from "../components/CsvExport";
 import { type EntityChoice } from "../components/ApiChoice";
 import { reportCsv } from "../lib/reportCsv";
 import { LoadingState } from "../components/LoadingState";
-import { View, ScrollView, Pressable } from "react-native";
+import { View, Animated, Pressable } from "react-native";
 import { PageHeader, EmptyState, Tabs } from "../components/PageElements";
 import { fonts, useTheme } from "../design/theme";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { format, subDays } from "date-fns";
+import { format, subDays, addDays, parseISO } from "date-fns";
 import { OrganizationGate } from "../components/OrganizationGate";
 import { Screen, Card, Label, Muted, Button } from "../components/ui";
 import { DateField } from "../components/DateField";
@@ -53,6 +53,7 @@ function Report() {
   const [branch, setBranch] = useState<EntityChoice | null>(null),
     [worker, setWorker] = useState<EntityChoice | null>(null);
   const [help, setHelp] = useState(false);
+  const [scrollX] = useState(() => new Animated.Value(0));
   const locale = usePreferences((s) => s.locale);
   const org = useOrganization((s) => s.organization)!;
   const user = useSession((s) => s.user)!;
@@ -165,6 +166,8 @@ function Report() {
           <DateField
             label={t("From")}
             value={from}
+            minimumDate={subDays(parseISO(to), 365)}
+            maximumDate={parseISO(to)}
             onChange={(v) => {
               setFrom(v);
               setWorker(null);
@@ -173,6 +176,8 @@ function Report() {
           <DateField
             label={t("To")}
             value={to}
+            minimumDate={parseISO(from)}
+            maximumDate={addDays(parseISO(from), 365)}
             onChange={(v) => {
               setTo(v);
               setWorker(null);
@@ -216,7 +221,7 @@ function Report() {
 
       {!valid ? (
         <Label accessibilityRole="alert">
-          {t("Choose a date range of up to one year.")}
+          {t("Choose a valid date range of up to 366 days.")}
         </Label>
       ) : null}
       {q.isFetching ? <LoadingState /> : null}
@@ -286,7 +291,8 @@ function Report() {
           ]}
         />
         {rows.length ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator>
+          <Animated.ScrollView horizontal showsHorizontalScrollIndicator scrollEventThrottle={16}
+            onScroll={Animated.event([{ nativeEvent: { contentOffset: { x: scrollX } } }], { useNativeDriver: true })}>
             <View>
               <View
                 style={{
@@ -296,9 +302,9 @@ function Report() {
                   paddingVertical: 16,
                 }}
               >
-                <Label style={{ width: 160, fontFamily: fonts.semibold }}>
-                  {t("Worker")}
-                </Label>
+                <Animated.View style={{ width: 160, zIndex: 1, backgroundColor: colors.surface, transform: [{translateX: scrollX}] }}>
+                  <Label style={{ fontFamily: fonts.semibold }}>{t("Worker")}</Label>
+                </Animated.View>
                 {shownColumns.map(([key, label]) => (
                   <Label
                     key={key}
@@ -324,12 +330,12 @@ function Report() {
                       paddingVertical: 16,
                     }}
                   >
-                    <View style={{ width: 160, paddingRight: 8 }}>
+                    <Animated.View style={{ width: 160, paddingRight: 8, zIndex: 1, backgroundColor: colors.surface, transform: [{translateX: scrollX}] }}>
                       <Label style={{ fontFamily: fonts.medium }}>
                         {r.worker_name}
                       </Label>
                       <Muted>{r.currency}</Muted>
-                    </View>
+                    </Animated.View>
                     {shownColumns.map(([key]) => (
                       <Label
                         key={key}
@@ -346,7 +352,7 @@ function Report() {
                   </View>
                 ))}
             </View>
-          </ScrollView>
+          </Animated.ScrollView>
         ) : (
           <EmptyState
             title={t("No worker activity in this period")}

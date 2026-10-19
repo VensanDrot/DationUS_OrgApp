@@ -1,3 +1,4 @@
+import { Pagination } from "./ListControls";
 import { LoadingState } from "./LoadingState";
 import { ChevronDown, Check } from "lucide-react-native";
 import { useOverlayMotion, motion } from "../design/motion";
@@ -238,18 +239,7 @@ function Choices({
         }
       />
       <View style={{ gap: 10 }}>
-        <Button
-          secondary
-          label={t("Previous")}
-          disabled={page === 1 || q.isFetching}
-          onPress={() => setPage((p) => p - 1)}
-        />
-        <Button
-          secondary
-          label={t("Next")}
-          disabled={!q.data?.has_more || q.isFetching}
-          onPress={() => setPage((p) => p + 1)}
-        />
+        <Pagination page={page} hasMore={!!q.data?.has_more} busy={q.isFetching} onChange={setPage}/>
         <Button secondary label={t("Close")} onPress={() => close()} />
       </View>
     </SafeAreaView>

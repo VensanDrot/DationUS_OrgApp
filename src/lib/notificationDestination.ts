@@ -48,6 +48,20 @@ export function notificationDestination(
   const organization = item.organization
     ? access.organizations.find((o) => o.id === item.organization!.id)
     : (access.organization ?? undefined);
+  if (item.type === "STAFF_BOOKING_UPDATED" && destination && item.action_url &&
+      new URL(item.action_url, "https://internal.invalid").searchParams.has("enrollment") &&
+      (!organization || !permits(organization, ["VIEW_BOOKINGS", "VIEW_BILLING"]))) {
+    return { error: "Your role does not have access to this page." };
+  }
+  if (item.type === "STAFF_BOOKING_UPDATED" && destination && item.organization &&
+      (!organization || !permits(organization, ["VIEW_BOOKINGS"]))) {
+    const worker = access.workerOrganizations.find(o => o.id === item.organization!.id);
+    if (worker && !new URL(item.action_url!, "https://internal.invalid").searchParams.has("enrollment")) {
+      const date = new URL(item.action_url!, "https://internal.invalid").searchParams.get("date") ?? "";
+      return { worker, destination: {pathname:"/my-calendar", params: {date}} };
+    }
+    return { error: "You do not have access to this organization." };
+  }
   if (destination === "/team") {
     if (organization)
       return {

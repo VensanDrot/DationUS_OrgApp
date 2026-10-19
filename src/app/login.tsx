@@ -1,3 +1,4 @@
+import { appLinkReturn } from "../lib/appLink";
 import { useAutomaticBiometricSignIn } from "../hooks/useAutomaticBiometricSignIn";
 import { isBiometricOfferSnoozed } from "../lib/biometricOfferPreference";
 import { BiometricSignInOffer } from "../components/BiometricSignInOffer";
@@ -15,7 +16,7 @@ import { signIn, useSession, errorText, unlockWithBiometrics, supportsBiometrics
 import { fonts, useTheme } from "../design/theme";
 export default function Login() {
   const t = useT();
-  const {notice} = useLocalSearchParams<{notice?:string}>();
+  const {notice, returnTo} = useLocalSearchParams<{notice?:string;returnTo?:string}>();
   const pendingInvite = usePendingInvite((s) => s.token);
   const { colors } = useTheme();
   const user = useSession((s) => s.user);
@@ -71,7 +72,7 @@ export default function Login() {
         href={
           pendingInvite
             ? { pathname: "/invite/[token]", params: { token: pendingInvite } }
-            : "/organizations"
+            : appLinkReturn(returnTo) ?? "/organizations"
         }
       />
     );

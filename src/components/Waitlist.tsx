@@ -166,6 +166,7 @@ function Content({ creating }: { creating: boolean }) {
               orgId={org.id}
               kind="customer"
               label={t("Customer")}
+              placeholder={t("Choose customer")}
               value={customer}
               onChange={setCustomer}
             />
@@ -177,6 +178,7 @@ function Content({ creating }: { creating: boolean }) {
                 kind="service"
                 branchId={branch.id}
                 label={t("Service")}
+                placeholder={t("Choose service")}
                 value={service}
                 onChange={(v) => {
                   setService(v);
@@ -189,6 +191,7 @@ function Content({ creating }: { creating: boolean }) {
                 kind="worker"
                 branchId={branch.id}
                 label={t("Preferred worker (optional)")}
+                placeholder={t("Choose worker")}
                 value={worker}
                 onChange={setWorker}
               />
@@ -253,6 +256,7 @@ function Content({ creating }: { creating: boolean }) {
           <ResponsiveFields columns={2}>
             <DateField
               label={t("From date")}
+              minimumDate={new Date(`${today(branch?.timezone)}T00:00:00`)}
               value={from}
               onChange={(v) => {
                 setFrom(v);
@@ -261,6 +265,7 @@ function Content({ creating }: { creating: boolean }) {
             />
             <DateField
               label={t("Through date")}
+              minimumDate={new Date(`${from || today(branch?.timezone)}T00:00:00`)}
               value={through}
               onChange={setThrough}
             />

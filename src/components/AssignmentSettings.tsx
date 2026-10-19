@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { View, useWindowDimensions } from "react-native";
-import { Button, Label, Muted } from "./ui";
+import { Button, Card, Label, Muted } from "./ui";
 import { Field } from "./Field";
 import { OptionPicker } from "./WorkflowControls";
 import { PaymentPolicyFields } from "./PaymentPolicyFields";
@@ -8,7 +8,7 @@ import { ActionFeedback } from "./ActionFeedback";
 import { useWorkspaceAction } from "../hooks/useWorkspaceAction";
 import { useUnsavedChanges } from "../hooks/useUnsavedChanges";
 import { useOrganization, permits } from "../lib/organizations";
-import { api, useSession } from "../lib/session";
+import { api, errorText, useSession } from "../lib/session";
 import { useT } from "../lib/i18n";
 import { LocalValidationError } from "../lib/validationError";
 import { assignmentDraft, assignmentPayload } from "../lib/assignmentForm";
@@ -21,15 +21,21 @@ export function AssignmentSettings({
   service,
   branch,
   worker,
+  children,
+  onClose,
 }: {
   service: ServiceDetail;
   branch?: BranchAttachment;
   worker?: WorkerAttachment;
+  children?: ReactNode;
+  onClose?: () => void;
 }) {
   const t = useT(),
-    { width } = useWindowDimensions(),
+    { fontScale } = useWindowDimensions(),
     action = useWorkspaceAction(["UPDATE_SERVICE"]),
     record = (branch ?? worker)!;
+  const [availableWidth, setAvailableWidth] = useState(0);
+  const columns = availableWidth >= 1080 * Math.max(1, fontScale) ? (worker ? 6 : 5) : availableWidth >= 560 * Math.max(1, fontScale) ? 2 : 1;
   const [initial, setInitial] = useState(() => assignmentDraft(record)),
     [draft, setDraft] = useState(initial);
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
@@ -43,86 +49,33 @@ export function AssignmentSettings({
   const fields = [
     [
       "duration_override_minutes",
-      "Duration (minutes)",
+      t(worker ? "Duration ({{value}}m)" : "Duration (default {{value}}m)", {value: service.duration_minutes}),
       service.duration_minutes,
     ],
     [
       "buffer_before_override_minutes",
-      "Prep before (minutes)",
+      t(worker ? "Prep ({{value}}m)" : "Prep before (default {{value}}m)", {value: service.buffer_before_minutes}),
       service.buffer_before_minutes,
     ],
     [
       "buffer_after_override_minutes",
-      "Cleanup after (minutes)",
+      t(worker ? "Cleanup ({{value}}m)" : "Cleanup after (default {{value}}m)", {value: service.buffer_after_minutes}),
       service.buffer_after_minutes,
     ],
     [
       "daily_limit_override",
-      "Daily limit",
+      t(worker ? "Daily limit ({{value}})" : "Daily limit (default {{value}})", {value: service.daily_limit_per_worker ?? t("Unlimited")}),
       service.daily_limit_per_worker ?? t("Unlimited"),
     ],
     [
       "no_show_fee_override",
-      "No-show fee",
-      service.no_show_fee ?? t("Use service policy"),
+      worker ? t("No-show fee") : service.no_show_fee == null ? t("No-show fee (service uses broader policy)") : t("No-show fee (service {{value}})", {value: new Intl.NumberFormat(undefined, {style:"currency",currency:service.base_currency}).format(service.no_show_fee)}),
+      t(worker ? "Use branch or service setting" : "Use service policy"),
     ],
   ] as const;
-  return (
-    <View style={{ gap: 16 }}>
-      <View style={{ gap: 4 }}>
-        <Label>
-          {t(worker ? "Worker settings" : "Defaults for this branch")}
-        </Label>
-        <Muted>
-          {t("Only enter values that should differ from the service defaults.")}
-        </Muted>
-      </View>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-        {fields.map(([key, label, fallback]) => (
-          <View
-            key={key}
-            style={{ width: width >= 900 ? "47%" : "100%", flexGrow: 1 }}
-          >
-            <Field
-              label={t(label)}
-              placeholder={String(fallback)}
-              value={draft[key]}
-              keyboardType="decimal-pad"
-              editable={!locked}
-              onChangeText={(v) => setDraft((old) => ({ ...old, [key]: v }))}
-            />
-          </View>
-        ))}
-      </View>
-      {worker ? (
-        <OptionPicker
-          label={t("Skill level")}
-          value={draft.skill_level ?? ""}
-          disabled={locked}
-          onChange={(v) => setDraft((old) => ({ ...old, skill_level: v }))}
-          options={[
-            ["", "Not specified"],
-            ["JUNIOR", "Junior"],
-            ["SENIOR", "Senior"],
-            ["MASTER", "Master"],
-          ].map(([value, label]) => ({ value, label: t(label) }))}
-        />
-      ) : (
-        <PaymentPolicyFields
-          label={t("Payment rule at this branch")}
-          value={draft.customer_payment_policy_override}
-          onChange={(policy) =>
-            setDraft((old) => ({
-              ...old,
-              customer_payment_policy_override: policy,
-            }))
-          }
-          disabled={locked}
-        />
-      )}
-      <ActionFeedback action={action} />
-      {allowed ? (
+  const actions = (allowed ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          {onClose ? <Button variant="outline" label={t("Close")} disabled={action.busy} onPress={onClose} /> : null}
           <Button
             label={t(worker ? "Save worker settings" : "Save branch settings")}
             loading={action.busy}
@@ -139,7 +92,10 @@ export function AssignmentSettings({
                   const latest = (
                     await api.get<ServiceDetail>(
                       `/orgs/${action.org.id}/services/${service.id}`,
-                    )
+                    ).catch(error => {
+                      // No save has been sent; a failed safety read is retryable.
+                      throw new LocalValidationError(errorText(error, t("Unable to load. Try again.")));
+                    })
                   ).data;
                   const fresh = worker
                     ? latest.service_workers.find((w) => w.id === worker.id)
@@ -186,7 +142,68 @@ export function AssignmentSettings({
             onPress={() => setDraft(initial)}
           />
         </View>
+      ) : null);
+  return (
+    <View onLayout={event => setAvailableWidth(event.nativeEvent.layout.width)} style={{ gap: 16 }}>
+      {!worker ? <View style={{ gap: 4 }}>
+        <Label>
+          {t("Defaults for this branch")}
+        </Label>
+        <Muted>
+          {t("Only enter values that should differ from the service defaults. Workers follow these values unless they have their own setting.")}
+        </Muted>
+        {actions}
+      </View> : null}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+        {fields.map(([key, label, fallback]) => (
+          <View
+            key={key}
+            style={{ width: columns === 1 ? "100%" : (availableWidth - 12 * (columns - 1)) / columns, minWidth: 0 }}
+          >
+            <Field
+              label={label}
+              placeholder={String(fallback)}
+              value={draft[key]}
+              keyboardType="decimal-pad"
+              editable={!locked}
+              onChangeText={(v) => setDraft((old) => ({ ...old, [key]: v }))}
+            />
+          </View>
+        ))}
+      {worker ? (
+        <View style={{ width: columns === 1 ? "100%" : (availableWidth - 12 * (columns - 1)) / columns, minWidth: 0 }}><OptionPicker
+          label={t("Skill")}
+          value={draft.skill_level ?? ""}
+          disabled={locked}
+          onChange={(v) => setDraft((old) => ({ ...old, skill_level: v }))}
+          options={[
+            ["", "Not specified"],
+            ["JUNIOR", "Junior"],
+            ["SENIOR", "Senior"],
+            ["MASTER", "Master"],
+          ].map(([value, label]) => ({ value, label: t(label) }))}
+        /></View>
       ) : null}
+      </View>
+      {!worker ? (
+        <Card style={{ padding: 16, borderRadius: 8 }}>
+        <PaymentPolicyFields
+          label={t("Payment rule at this branch")}
+          inheritDescription={t("Turn this on only when this service should use a different payment rule here.")}
+          value={draft.customer_payment_policy_override}
+          onChange={(policy) =>
+            setDraft((old) => ({
+              ...old,
+              customer_payment_policy_override: policy,
+            }))
+          }
+          disabled={locked}
+        />
+        </Card>
+      ) : null}
+      {children}
+      <ActionFeedback action={action} />
+      {worker ? actions : null}
     </View>
   );
 }

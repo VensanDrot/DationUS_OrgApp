@@ -54,6 +54,7 @@ export function PageHeader({
         <View
           style={{
             flexDirection: dashboard && !wide ? "column" : "row",
+            ...(dashboard && !wide ? {width:"100%" as const} : {}),
             flexWrap: "wrap",
             gap: 8,
           }}

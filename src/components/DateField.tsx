@@ -1,9 +1,11 @@
+import { SheetPresence } from "./SheetPresence";
 import { CalendarDays } from "lucide-react-native";
 import { useState } from "react";
 import { Platform, Pressable, View } from "react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { format, parseISO } from "date-fns";
-import { Label } from "./ui";
+import { Button, Label } from "./ui";
+import { Sheet } from "./Sheet";
 import { useT } from "../lib/i18n";
 import { usePreferences } from "../lib/preferences";
 import { useTheme } from "../design/theme";
@@ -13,7 +15,11 @@ export function DateField({
   onChange,
   disabled = false,
   placeholder,
+  minimumDate,
+  maximumDate,
 }: {
+  minimumDate?: Date;
+  maximumDate?: Date;
   disabled?: boolean;
   placeholder?: string;
   label: string;
@@ -26,12 +32,36 @@ export function DateField({
   const { dark, colors } = useTheme();
   const parsed = parseISO(value);
   const date = Number.isFinite(parsed.getTime()) ? parsed : new Date();
+  const displayDate = value && Number.isFinite(parsed.getTime())
+    ? new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(parsed)
+    : placeholder ?? t("All dates");
+  const picker = (
+    <DateTimePicker
+      value={new Date(Math.min(maximumDate?.getTime() ?? Infinity, Math.max(minimumDate?.getTime() ?? -Infinity, date.getTime())))}
+      minimumDate={minimumDate}
+      maximumDate={maximumDate}
+      mode="date"
+      locale={locale}
+      display={Platform.OS === "ios" ? "inline" : "default"}
+      style={{ alignSelf: "stretch" }}
+      themeVariant={dark ? "dark" : "light"}
+      onChange={(event, next) => {
+        if (Platform.OS !== "ios") setOpen(false);
+        if (event.type !== "set" || !next) return;
+        const day = format(next, "yyyy-MM-dd");
+        // Bounds represent days, even when native pickers retain a time of day.
+        if ((!minimumDate || day >= format(minimumDate, "yyyy-MM-dd")) &&
+            (!maximumDate || day <= format(maximumDate, "yyyy-MM-dd"))) onChange(day);
+      }}
+    />
+  );
   return (
     <View style={{ gap: 8 }}>
       <Label style={{ color: colors["text-muted"] }}>{label}</Label>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}
+        accessibilityValue={{ text: displayDate }}
         accessibilityState={{ expanded: open, disabled }}
         disabled={disabled}
         onPress={() => setOpen(!open)}
@@ -49,27 +79,15 @@ export function DateField({
         }}
       >
         <CalendarDays size={18} color={colors["text-subtle"]} />
-        <Label>
-          {value
-            ? new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(
-                date,
-              )
-            : placeholder ?? t("All dates")}
-        </Label>
+        <Label style={{ flex: 1, minWidth: 0 }}>{displayDate}</Label>
       </Pressable>
-      {open && !disabled ? (
-        <DateTimePicker
-          value={date}
-          mode="date"
-          display={Platform.OS === "ios" ? "inline" : "default"}
-          themeVariant={dark ? "dark" : "light"}
-          onChange={(event, next) => {
-            if (Platform.OS !== "ios") setOpen(false);
-            if (event.type === "set" && next)
-              onChange(format(next, "yyyy-MM-dd"));
-          }}
-        />
-      ) : null}
+      <SheetPresence disabled={Platform.OS !== "ios"}>{open && !disabled ? (
+        Platform.OS === "ios" ? (
+          <Sheet title={label} onClose={() => setOpen(false)}>
+            {(dismiss) => <>{picker}<Button label={t("Done")} onPress={() => dismiss()} /></>}
+          </Sheet>
+        ) : picker
+      ) : null}</SheetPresence>
     </View>
   );
 }

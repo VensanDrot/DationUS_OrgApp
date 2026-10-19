@@ -33,9 +33,10 @@ export function SheetPresence({
     epoch: 0,
     opening: 0,
   });
-  if (shown.present !== present || (present && shown.children !== children)) {
+  const nextChildren = present ? children : reduced || disabled ? null : shown.children;
+  if (shown.present !== present || shown.children !== nextChildren) {
     setShown({
-      children: present ? children : shown.children,
+      children: nextChildren,
       present,
       epoch: shown.epoch + (shown.present !== present ? 1 : 0),
       opening: shown.opening + (present && !shown.present ? 1 : 0),
@@ -54,12 +55,11 @@ export function SheetPresence({
     () => ({ exiting: !present, complete }),
     [present, complete],
   );
-  if (reduced || disabled) return children;
   return (
     // A new opening must not inherit field state or record IDs from the editor
     // retained for the previous exit. Keep this key stable throughout closing.
     <SheetPresenceContext.Provider key={shown.opening} value={context}>
-      {present ? children : shown.children}
+      {nextChildren}
     </SheetPresenceContext.Provider>
   );
 }

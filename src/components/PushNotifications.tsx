@@ -157,6 +157,11 @@ export function PushNotificationSettings() {
             loading={state.pending}
             onPress={() => act()}
           />
+          {state.enabled ? <Button secondary
+            label={t(state.bookingAlerts ? "Mute booking and class alerts" : "Enable booking and class alerts")}
+            disabled={state.pending}
+            onPress={()=>void configurePush(true,false,!state.bookingAlerts).catch(()=>{})}
+          /> : null}
           {state.hasToken ? (
             <Button
               secondary

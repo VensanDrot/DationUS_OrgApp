@@ -1,4 +1,4 @@
-import { Plus, ShieldCheck, Users, LockKeyhole, SlidersHorizontal, History } from "lucide-react-native";
+import { Plus, ShieldCheck, Users, LockKeyhole, SlidersHorizontal, History, Save, RotateCcw, Trash2 } from "lucide-react-native";
 import { useTheme } from "../../design/theme";
 import { SheetPresence } from "../../components/SheetPresence";
 import { View, Pressable, useWindowDimensions } from "react-native";
@@ -47,8 +47,7 @@ function Content() {
     [reason, setReason] = useState(""),
     [confirm, setConfirm] = useState<"save" | "retire" | "restore" | null>(
       null,
-    ),
-    [search, setSearch] = useState("");
+    );
   const q = useQuery({
     queryKey: ["org", org.id, "roles"],
     queryFn: async ({ signal }) =>
@@ -129,14 +128,16 @@ function Content() {
         [...originalRole.permissions].sort(),
       ])
     : null;
+  const dirty = !!draft && draftFingerprint !== originalFingerprint;
   useUnsavedChanges(
-    draft && draftFingerprint !== originalFingerprint ? draftFingerprint : null,
+    dirty ? draftFingerprint : null,
     save.isPending,
   );
   const editable =
     !!draft &&
     !draft.is_fixed &&
     draft.is_active &&
+    !save.isPending &&
     permits(org, [draft.id ? "UPDATE_ROLE" : "CREATE_ROLE"], true);
   return (
     <Screen>
@@ -145,6 +146,22 @@ function Content() {
         description={t(
           "Build reusable access profiles for staff, then handle rare exceptions on the person.",
         )}
+        actions={draft && !draft.is_fixed && tab === "configure" ? <>
+          <Button label={t(draft.id ? "Discard changes" : "Cancel")} variant="secondary"
+            disabled={save.isPending || (!dirty && !!draft.id)}
+            onPress={() => {
+              setDraft(originalRole ? { ...originalRole } : null);
+              setReason("");
+              save.reset();
+            }} />
+          {draft.is_active ? <Button label={t("Save role")}
+            leading={<Save size={16} color="#fff" />}
+            disabled={!editable || !dirty || draft.name.trim().length < 2}
+            onPress={() => { save.reset(); setReason(""); setConfirm("save"); }} />
+          : <Button label={t("Restore role")} leading={<RotateCcw size={16} color="#fff" />}
+            disabled={save.isPending || !permits(org, ["UPDATE_ROLE"], true)}
+            onPress={() => { save.reset(); setReason(""); setConfirm("restore"); }} />}
+        </> : undefined}
       />
       <Tabs value={tab} onChange={setTab} items={[
         { value: "configure", label: t("Configure"), icon: <SlidersHorizontal size={16} color={colors.text} /> },
@@ -217,7 +234,8 @@ function Content() {
           <View style={{ flex: 1, minWidth: 0, gap: 20 }}>
             {draft ? (
               <>
-                <Card style={{ padding: 20, borderRadius: 8, flexDirection: "row", gap: 12 }}>
+                <Card style={{ padding: 20, borderRadius: 8, gap: 16 }}>
+                  <View style={{ flexDirection: "row", gap: 12 }}>
                   <View style={{ width:44, height:44, borderRadius:8, backgroundColor:colors["brand-subtle"], alignItems:"center", justifyContent:"center" }}><ShieldCheck size={20} color={colors.brand}/></View>
                   <View style={{flex:1,gap:8}}><View style={{flexDirection:"row",flexWrap:"wrap",gap:8,alignItems:"center"}}>
                     <Label style={{fontSize:18,fontWeight:"700"}}>{draft.id ? draft.name : t("New custom role")}</Label>
@@ -226,82 +244,49 @@ function Content() {
                   <Muted>{draft.description || t(draft.is_fixed ? "A protected platform role with predefined access." : "Name the role, choose its access, and record why it is needed.")}</Muted>
                   <View style={{flexDirection:"row",flexWrap:"wrap",gap:12}}><Muted style={{fontSize:12}}>{t("{{count}} permissions",{count:draft.permissions.length})}</Muted><Muted style={{fontSize:12}}>{t("{{count}} people assigned",{count:draft.member_count})}</Muted>{draft.is_fixed ? <Muted style={{fontSize:12}}>{t("Managed by Dation")}</Muted>:null}</View>
                   </View>
+                  </View>
+                  {!draft.is_active ? <Muted style={{ color: colors.danger }}>{t("Retired")}</Muted> : null}
+                  {!draft.is_fixed && draft.is_active && !!draft.id && permits(org, ["DELETE_ROLE"], true) ?
+                    <Button variant="ghost" label={t("Retire")} style={{ alignSelf: "flex-start" }}
+                      leading={<Trash2 size={16} color={colors.text} />}
+                      disabled={save.isPending || draft.member_count > 0}
+                      onPress={() => { save.reset(); setReason(""); setConfirm("retire"); }} /> : null}
                 </Card>
                 {tab === "configure" ? (
                   <>
                     {!draft.is_fixed ? <Card style={{ padding: 20, borderRadius: 8 }}>
                       <Label style={{fontSize:14,fontWeight:"600"}}>{t("Role details")}</Label>
-                      <Field
-                        label={t("Role name")}
-                        value={draft.name}
-                        maxLength={100}
-                        editable={editable}
-                        onChangeText={(name) => setDraft({ ...draft, name })}
-                      />
-                      <Field
-                        label={t("Description")}
-                        value={draft.description ?? ""}
-                        maxLength={1000}
-                        multiline
-                        editable={editable}
-                        onChangeText={(description) =>
-                          setDraft({ ...draft, description })
-                        }
-                      />
-                      {draft.is_fixed ? (
-                        <Muted>{t("Built-in roles cannot be edited.")}</Muted>
-                      ) : null}
-                      <Muted>
-                        {draft.member_count} · {t("Members")}
-                      </Muted>
-                      {editable ? (
-                        <Button
-                          label={t("Save changes")}
-                          disabled={draft.name.trim().length < 2}
-                          onPress={() => {
-                            save.reset();
-                            setReason("");
-                            setConfirm("save");
-                          }}
-                        />
-                      ) : null}
-                      {!draft.is_fixed &&
-                      draft.id &&
-                      permits(
-                        org,
-                        [draft.is_active ? "DELETE_ROLE" : "UPDATE_ROLE"],
-                        true,
-                      ) ? (
-                        <Button
-                          variant="outline"
-                          label={t(
-                            draft.is_active ? "Retire role" : "Restore role",
-                          )}
-                          disabled={draft.is_active && draft.member_count > 0}
-                          onPress={() => {
-                            save.reset();
-                            setReason("");
-                            setConfirm(draft.is_active ? "retire" : "restore");
-                          }}
-                        />
-                      ) : null}
+                      <Muted style={{ fontSize: 12 }}>{t("Use a short name staff will recognize in assignments and audit history.")}</Muted>
+                      <View style={{ flexDirection: width >= 640 ? "row" : "column", gap: 16 }}>
+                        <View style={{ flex: 1 }}><Field
+                          label={t("Role name")}
+                          placeholder={t("Front desk")}
+                          value={draft.name}
+                          maxLength={100}
+                          editable={editable}
+                          onChangeText={(name) => setDraft({ ...draft, name })}
+                        /></View>
+                        <View style={{ flex: 1 }}><Field
+                          label={t("Description")}
+                          placeholder={t("What this role is responsible for")}
+                          value={draft.description ?? ""}
+                          maxLength={1000}
+                          editable={editable}
+                          onChangeText={(description) => setDraft({ ...draft, description })}
+                        /></View>
+                      </View>
                     </Card> : null}
                     <Card style={{ padding: 0, borderRadius: 8, gap: 0 }}>
                       <View style={{ padding: 20, gap: 4, borderBottomWidth: 1, borderColor: colors.border }}>
                         <Label style={{fontSize:14,fontWeight:"600"}}>{t("Access by area")}</Label>
                         <Muted style={{fontSize:12,lineHeight:20}}>{t("Actions automatically include their required view access. Turning view access off also removes connected actions.")}</Muted>
                       </View>
-                      {!draft.is_fixed ? <View style={{padding:16}}><Field
-                        label={t("Search permissions")}
-                        value={search}
-                        onChangeText={setSearch}
-                      /></View> : null}
                       {catalog.data ? (
                         <RolePermissions
                           catalog={catalog.data}
                           value={draft.permissions}
                           disabled={!editable}
-                          search={search}
+                          search=""
                           system={draft.is_fixed}
                           onChange={(permissions) =>
                             setDraft({ ...draft, permissions })
@@ -310,7 +295,7 @@ function Content() {
                       ) : null}
                     </Card>
                   </>
-                ) : !draft.is_custom || !draft.id ? <Card><Muted>{t("Audit history is available for custom roles.")}</Muted></Card> : history.isPending ? (
+                ) : !draft.is_custom || !draft.id ? <Card><Label style={{fontSize:14,fontWeight:"600"}}>{t("System role history is managed by Dation")}</Label><Muted style={{fontSize:12}}>{t("Organization audit batches are available for saved custom roles.")}</Muted></Card> : history.isPending ? (
                   <LoadingState />
                 ) : history.error ? (
                   <ErrorState
@@ -334,19 +319,25 @@ function Content() {
         <Sheet
           title={t(
             confirm === "save"
-              ? "Save changes"
+              ? "Confirm role changes"
               : confirm === "retire"
-                ? "Retire role"
-                : "Restore role",
+                ? "Retire custom role?"
+                : "Restore custom role?",
           )}
           busy={save.isPending}
           onClose={() => setConfirm(null)}
         >
+          <Muted>{t(confirm === "retire"
+            ? "The role disappears from assignment choices. Its audit history is preserved."
+            : "This action and its reason are retained in the organization audit history.")}</Muted>
           <Label>
             {draft.name} · {draft.permissions.length} {t("Permissions")}
           </Label>
           <Field
-            label={t("Reason for change")}
+            label={t(confirm === "retire" ? "Reason" : "Reason for change")}
+            placeholder={t(confirm === "retire" ? "Why is this role no longer needed?" : "Explain why this role is changing")}
+            multiline={confirm === "retire"}
+            editable={!save.isPending}
             value={reason}
             maxLength={500}
             onChangeText={setReason}
@@ -356,12 +347,16 @@ function Content() {
               {errorText(save.error, t("Unable to save. Try again."))}
             </Label>
           ) : null}
+          <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 8 }}>
+          <Button label={t("Cancel")} variant="secondary" disabled={save.isPending} onPress={() => setConfirm(null)} />
           <Button
-            label={t("Confirm")}
-            disabled={reason.trim().length < 3}
+            label={t(confirm === "save" ? "Confirm and save" : confirm === "retire" ? "Retire role" : "Confirm and restore")}
+            variant={confirm === "retire" ? "danger" : "primary"}
+            disabled={reason.trim().length < 3 || (confirm === "retire" && draft.member_count > 0)}
             loading={save.isPending}
             onPress={() => save.mutate()}
           />
+          </View>
         </Sheet>
       ) : null}</SheetPresence>
     </Screen>

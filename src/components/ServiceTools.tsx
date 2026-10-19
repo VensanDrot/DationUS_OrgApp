@@ -5,7 +5,7 @@ import { LocalValidationError } from "../lib/validationError";
 import { useNow } from "../hooks/useNow";
 import { useState } from "react";
 import { View } from "react-native";
-import { Copy, Plus, Pencil, Trash2, Languages, Puzzle, SlidersHorizontal } from "lucide-react-native";
+import { Copy, Check, Plus, Pencil, Trash2, Languages, Puzzle, SlidersHorizontal } from "lucide-react-native";
 import { fonts, useTheme } from "../design/theme";
 import { Tabs, EmptyState, ErrorState } from "./PageElements";
 import { TabPanel } from "./TabPanel";
@@ -168,6 +168,7 @@ function CopyAddons({
   service: ServiceDetail;
   onClose: () => void;
 }) {
+  const { colors } = useTheme();
   const t = useT(),
     action = useWorkspaceAction(["UPDATE_SERVICE"], true),
     [source, setSource] = useState<EntityChoice | null>(null),
@@ -189,13 +190,20 @@ function CopyAddons({
         )
       ).data,
   });
+  const requestClose = (dismiss: () => void) => {
+    if (action.busy) return;
+    if (dirty) setCloseRequest(() => () => dismiss());
+    else dismiss();
+  };
   return (
     <Sheet
-      title={t("Copy from another service")}
+      title={t("Copy add-ons")}
       onClose={onClose}
-      beforeClose={dismiss => { if (dirty) setCloseRequest(() => () => dismiss()); else dismiss(); }}
+      beforeClose={requestClose}
       busy={action.busy}
     >
+      {dismiss => <>
+      <Muted>{t("Copies become independent add-ons on this service. Branch and worker settings are not copied. New AI translations are generated for the copies.")}</Muted>
       {closeRequest ? <Card>
         <Label accessibilityRole="alert">{t("Discard changes?")}</Label>
         <Muted>{t("You have unsaved changes. Discard them and leave?")}</Muted>
@@ -205,6 +213,8 @@ function CopyAddons({
       <ApiChoice
         label={t("Source service")}
         url={`/orgs/${action.org.id}/services`}
+        params={{ has_addons: true }}
+        excludeIds={[s.id]}
         value={source}
         onChange={(v) => {
           setSource(v);
@@ -224,7 +234,7 @@ function CopyAddons({
       {q.data?.map((a) => (
         <CheckField
           key={a.id}
-          label={`${a.name} · ${money(a.price_cents, a.currency)}`}
+          label={`${a.name} · +${a.duration_minutes} ${t("min")} · ${money(a.price_cents, a.currency)}`}
           value={selected.includes(a.id)}
           disabled={locked}
           onChange={(checked) => {
@@ -235,8 +245,13 @@ function CopyAddons({
           }}
         />
       ))}
+      <View style={{ borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 16, gap: 12 }}>
       <Field
-        label={t("Reason")}
+        label={t("Reason for copying these add-ons")}
+        required
+        multiline
+        style={{ minHeight: 72, textAlignVertical: "top" }}
+        placeholder={t("Record why this change is being made.")}
         value={why}
         editable={!locked}
         onChangeText={(v) => {
@@ -246,19 +261,23 @@ function CopyAddons({
         maxLength={500}
       />
       <CheckField
-        label={t("I confirm the details above.")}
+        label={t("I confirm the copied terms will become independent service defaults.")}
         value={confirm}
         onChange={setConfirm}
         disabled={locked}
       />
+      </View>
       <ActionFeedback action={action} />
+      <View style={{ flexDirection: "row", justifyContent: "flex-end", flexWrap: "wrap", gap: 8 }}>
+      <Button label={t("Cancel")} variant="secondary" disabled={action.busy} onPress={() => requestClose(dismiss)} />
       <Button
-        label={t("Copy add-ons")}
+        label={t("Copy selected")}
         loading={action.busy}
         disabled={
           locked ||
           !confirm ||
           why.trim().length < 3 ||
+          !source ||
           !selected.length ||
           q.isFetching || q.isError ||
           source?.id === s.id
@@ -278,6 +297,8 @@ function CopyAddons({
             })
         }
       />
+      </View>
+      </>}
     </Sheet>
   );
 }
@@ -296,6 +317,7 @@ function AddonOverride({
   initialAvailability?: "inherit" | "false";
   onClose: () => void;
 }) {
+  const { colors } = useTheme();
   const t = useT(),
     org = useOrganization((x) => x.organization)!,
     [scope, setScope] = useState(initialScope);
@@ -314,7 +336,6 @@ function AddonOverride({
     override = terms.current;
   return (
     <>
-      {" "}
       <SheetPresence>{!(b || w) ? (
         <Sheet title={t("Branch and worker overrides")} onClose={onClose}>
           <OptionPicker
@@ -337,8 +358,17 @@ function AddonOverride({
       <SheetPresence>{b || w ? (
         <FormSheet
           key={scope}
-          title={reset ? "Restore inherited defaults" : "Edit add-on override"}
-          description="Leave a field blank to inherit its parent value."
+          title={reset ? "Restore inherited defaults" : t("Edit {{name}}", { name: a.name })}
+          description="Override only the values that should differ from the inherited defaults."
+          resetAction={reset ? undefined : { label: "Restore inherited defaults", disabled: !terms.customized, values: { available: "inherit", duration: "", price: "" } }}
+          cancelLabel="Cancel"
+          submitLabel={reset ? "Restore inherited defaults" : "Save setting"}
+          confirmationLabel="I confirm this setting applies to new bookings for the selected scope."
+          summary={<View style={{ backgroundColor: colors["surface-muted"], borderRadius: 8, padding: 12, gap: 4 }}>
+            <Muted>{b?.branch.name ?? `${w!.worker.user.first_name} ${w!.worker.user.last_name}`}</Muted>
+            <Muted>{t("Inherited from {{source}}", { source: t(terms.inheritedSource) })}</Muted>
+            <Label>{t(terms.inheritedAvailable ? "Offered" : "Not offered")} · +{terms.inheritedDuration} {t("min")} · +{money(terms.inheritedPrice, a.currency)}</Label>
+          </View>}
           permissions={["UPDATE_SERVICE"]}
           onClose={initialScope ? onClose : () => setScope("")}
           fields={reset ? [reason] : [
@@ -348,14 +378,15 @@ function AddonOverride({
               type: "select",
               initial: initialAvailability ?? (override?.is_available == null ? "inherit" : String(override.is_available)),
               options: [
-                { value: "inherit", label: "Inherit" },
-                ...(terms.inheritedAvailable ? [{ value: "true", label: "Available" }] : []),
-                { value: "false", label: "Unavailable" },
+                { value: "inherit", label: `${t("Inherit")} · ${t(terms.inheritedAvailable ? "Offered" : "Not offered")}` },
+                ...(terms.inheritedAvailable ? [{ value: "true", label: "Offered" }] : []),
+                { value: "false", label: "Not offered" },
               ],
             },
             {
               key: "duration",
-              label: "Extra minutes",
+              label: "Additional time",
+              placeholder: `${t("Inherited")}: ${terms.inheritedDuration} ${t("min")}`,
               type: "number",
               initial:
                 override?.duration_override_minutes == null
@@ -364,14 +395,15 @@ function AddonOverride({
             },
             {
               key: "price",
-              label: "Price",
+              label: "Additional price",
+              placeholder: `${t("Inherited")}: ${(terms.inheritedPrice / 100).toFixed(2)}`,
               type: "number",
               initial:
                 override?.price_override_cents == null
                   ? ""
                   : (override.price_override_cents / 100).toFixed(2),
             },
-            reason,
+            { ...reason, label: "Reason for this availability or pricing change", multiline: true, placeholder: "Record why this change is being made." },
           ]}
           write={(values) => {
             const v = reset ? { ...values, available: "inherit", duration: "", price: "" } : values;
@@ -414,13 +446,18 @@ export function AssignmentEditor({
   worker,
   inline = false,
   lifecycleOnly = false,
+  controls = "both",
+  compact = false,
 }: {
   serviceId: string;
   lifecycleOnly?: boolean;
+  controls?: "both" | "availability" | "remove";
+  compact?: boolean;
   inline?: boolean;
   branch?: BranchAttachment;
   worker?: WorkerAttachment;
 }) {
+  const { colors } = useTheme();
   const t = useT(),
     org = useOrganization((s) => s.organization)!,
     [mode, setMode] = useState<"edit" | "remove" | null>(null),
@@ -444,7 +481,8 @@ export function AssignmentEditor({
           {
             key: "activation_mode",
             label: "When reactivating",
-            type: "select" as const,
+            type: "service-activation" as const,
+            activationBranch: true,
             initial: "RESTORE",
             options: [
               { value: "RESTORE", label: "Restore previous setup" },
@@ -484,27 +522,41 @@ export function AssignmentEditor({
   ];
   return (
     <>
-      <Button
-        variant="outline"
+      {controls !== "remove" ? <Button
+        variant={compact ? "ghost" : "outline"}
+        size={compact ? "sm" : "md"}
+        textColor={compact && record.is_active ? colors.success : undefined}
+        leading={compact ? (record.is_active ? <Check size={14} color={colors.success} /> : <Plus size={14} color={colors["text-muted"]} />) : undefined}
+        style={compact ? { borderRadius: 8, minWidth: 112, backgroundColor: record.is_active ? colors["success-subtle"] : "transparent", borderWidth: record.is_active ? 0 : 1, borderStyle: "dashed", borderColor: colors.border } : undefined}
         label={t(
-          lifecycleOnly
+          compact ? (record.is_active ? "Active" : "Inactive") : lifecycleOnly
             ? "Change availability"
             : inline
               ? "Settings"
               : "Edit assignment",
         )}
         onPress={() => setMode("edit")}
-      />
-      <Button
+      /> : null}
+      {controls !== "availability" ? <Button
         variant="outline"
-        label={t("Remove assignment")}
+        label={compact ? "" : t("Remove assignment")}
+        accessibilityLabel={t(worker ? "Remove worker from this service" : "Remove assignment")}
+        leading={compact ? <Trash2 size={16} color={colors["text-muted"]} /> : undefined}
         onPress={() => setMode("remove")}
-      />
+      /> : null}
       <SheetPresence>{mode ? (
         <FormSheet
           inline={inline && mode === "edit"}
-          title={mode === "edit" ? "Edit assignment" : "Remove assignment"}
-          description="Existing bookings are not cancelled or refunded. Blank overrides inherit their parent values."
+          title={mode === "edit" ? "Edit assignment" : worker ? "Remove worker from service?" : "Remove assignment"}
+          description={mode === "remove" && worker
+            ? worker.branch_id
+              ? "This branch assignment and its worker-specific service settings will be removed. Audit history is kept."
+              : "This all-branches assignment and its worker-specific service settings will be removed. Audit history is kept."
+            : "Existing bookings are not cancelled or refunded. Blank overrides inherit their parent values."}
+          summary={mode === "remove" && worker ? <Label>{worker.worker.user.first_name} {worker.worker.user.last_name}</Label> : undefined}
+          submitLabel={mode === "remove" && worker ? "Remove worker" : undefined}
+          submitVariant={mode === "remove" ? "danger" : "primary"}
+          cancelLabel="Cancel"
           permissions={["UPDATE_SERVICE"]}
           fields={
             mode === "edit"
@@ -513,7 +565,7 @@ export function AssignmentEditor({
                     ["active", "activation_mode", "reason"].includes(f.key),
                   )
                 : fields
-              : [reason]
+              : [{ ...reason, multiline: true, placeholder: worker ? "Why is this worker being removed from the service?" : undefined }]
           }
           onClose={() => setMode(null)}
           write={(v) => {

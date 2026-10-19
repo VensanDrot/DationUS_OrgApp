@@ -51,11 +51,12 @@ export function ToggleField({
         opacity: disabled ? 0.5 : 1,
       }}
     >
-      {leading ? <View style={{alignSelf:"flex-start",paddingTop:2}}>{leading}</View> : null}
-      <View style={{flex:1,gap:4}}><Label style={{fontSize:14,fontWeight:description ? "500" : "400"}}>{label}</Label>
+      {leading ? <View style={{alignSelf:"center",flexShrink:0}}>{leading}</View> : null}
+      <View style={{flex:1,minWidth:0,gap:4}}><Label style={{fontSize:14,fontWeight:description ? "500" : "400"}}>{label}</Label>
       {description ? <Label style={{fontSize:12,lineHeight:20,color:colors["text-muted"]}}>{description}</Label> : null}</View>
       <View
         style={{
+          flexShrink: 0,
           width: 44,
           height: 24,
           borderRadius: 12,

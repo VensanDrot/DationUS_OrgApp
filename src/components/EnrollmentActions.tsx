@@ -1,3 +1,4 @@
+import { enrollmentSessionLabel } from "../lib/enrollmentPresentation";
 import { SheetPresence } from "./SheetPresence";
 import { packRefundCents } from "../lib/enrollmentMoney";
 import { useState } from "react";
@@ -267,9 +268,9 @@ export function EnrollmentActions({
         <Sheet
           title={t(
             mode === "payment"
-              ? "Record payment"
+              ? "Record enrollment payment"
               : mode === "refund"
-                ? "Manage refunds"
+                ? "Refund enrollment payment"
                 : mode === "deadline"
                   ? "Extend payment deadline"
                   : mode.replaceAll("_", " "),
@@ -277,6 +278,7 @@ export function EnrollmentActions({
           busy={busy}
           onClose={() => setMode(null)}
         >
+          <Muted>{[e.customer?.first_name, e.customer?.last_name].filter(Boolean).join(" ")} · {e.service?.name}</Muted>
           {mode === "payment" ? (
             <>
               <Muted>
@@ -302,7 +304,7 @@ export function EnrollmentActions({
                 }}
                 options={["CASH", "CARD", "OTHER"].map((value) => ({
                   value,
-                  label: t(value),
+                  label: t(value === "CARD" ? "Card recorded manually" : value),
                 }))}
               />
             </>
@@ -375,7 +377,7 @@ export function EnrollmentActions({
                     { value: "", label: t("Select a cancelled session") },
                     ...e.course_refunds_due.map((s) => ({
                       value: s.session_id,
-                      label: `${e.series?.sessions?.find((x) => x.id === s.session_id)?.starts_at ?? s.session_id} · ${(s.amount_cents / 100).toFixed(2)} ${e.currency}`,
+                      label: `${enrollmentSessionLabel(e, s.session_id, locale)} · ${(s.amount_cents / 100).toFixed(2)} ${e.currency}`,
                     })),
                   ]}
                 />
@@ -408,7 +410,7 @@ export function EnrollmentActions({
               }}
               options={["CASH", "CARD", "OTHER"].map((value) => ({
                 value,
-                label: t(value),
+                label: t(value === "CARD" ? "Card recorded manually" : value),
               }))}
             />
           ) : null}
@@ -454,12 +456,14 @@ export function EnrollmentActions({
             </>
           ) : null}
           <Field
-            label={t(mode === "payment" ? "Payment note" : "Reason")}
+            label={t(mode === "payment" ? "Note" : "Reason")}
             value={reason}
             onChangeText={(v) => {
               setReason(v);
               setConfirmed(false);
             }}
+            required={mode !== "payment"}
+            placeholder={mode === "payment" ? t("Receipt or reconciliation note") : mode === "refund" ? t("Why is this payment being refunded?") : undefined}
             maxLength={500}
           />
           <CheckField
@@ -471,12 +475,15 @@ export function EnrollmentActions({
           {op.error ? (
             <Label accessibilityRole="alert">{op.error}</Label>
           ) : null}
+          <View style={{ flexDirection: "row", justifyContent: "flex-end", flexWrap: "wrap", gap: 8 }}>
+          <Button label={t("Cancel")} variant="secondary" disabled={busy || action.uncertain} onPress={() => { if (!busy && !action.uncertain) setMode(null); }} />
           <Button
-            label={t("Confirm")}
+            label={t(mode === "payment" ? "Record payment" : mode === "refund" ? (stripeRefund ? "Refund through Stripe" : "Record refund") : mode === "deadline" ? "Save changes" : "Confirm")}
             loading={busy}
             disabled={!valid || !confirmed || action.uncertain}
             onPress={() => void submit()}
           />
+          </View>
         </Sheet>
       ) : null}</SheetPresence>
     </Container>

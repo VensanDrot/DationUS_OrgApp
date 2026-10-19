@@ -8,7 +8,7 @@ const deferred = () => { let resolve; const promise = new Promise(r => resolve =
 const jsx = (type, props) => ({type, props});
 const nodes = n => Array.isArray(n) ? n.flatMap(nodes) : n?.props ? [n, ...nodes(n.props.children)] : [];
 const payload = {amount_cents:1000,tip_cents:0,method:'CASH',allocation:'SERVICE',idempotency_key:'cb14a3c6-a3b8-42ed-a847-089dfd65a2ff'};
-function fixture({worker=false, completed=false}={}) {
+function fixture({worker=false, completed=false, total=1000, paymentLink}={}) {
   const session={user:{id:'alice'}};
   const organization={id:'org',branch_scope:null,role:{name:'MEMBER'},effective_permissions:['RECORD_PAYMENT']};
   const workerOrganization={id:'org',worker_id:'worker',permissions:['RECORD_OWN_PAYMENT'],branches:[{id:'branch'}]};
@@ -33,7 +33,7 @@ function fixture({worker=false, completed=false}={}) {
   };
   function load(path){const exports={};vm.runInNewContext(ts.transpileModule(readFileSync(path,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports,require:k=>deps[k]??(['../lib/manualPayment','../lib/cashCollection','./money'].includes(k)?load('src/lib/'+k.split('/').at(-1)+'.ts'):new Proxy({},{get:(_,p)=>p}))});return exports;}
   const {Payments}=load('src/components/Payments.tsx');
-  const render=()=>{cursor=0;const tree=Payments({id:'booking',worker,booking:{id:'booking',branch_id:'branch',status:'CONFIRMED',total_cents:1000,class_coverage_cents:0,currency:'USD',tips_allowed_snapshot:true},onBack:()=>{},onRefreshBooking:()=>events.push(['booking']),initialAction:'record'});effects.splice(0).forEach(f=>f());return nodes(tree);};
+  const render=()=>{cursor=0;const tree=Payments({id:'booking',worker,booking:{id:'booking',branch_id:'branch',status:'CONFIRMED',total_cents:total,class_coverage_cents:0,currency:'USD',tips_allowed_snapshot:true},onBack:()=>{},onRefreshBooking:()=>events.push(['booking']),initialAction:'record',paymentLink});effects.splice(0).forEach(f=>f());return nodes(tree);};
   const press=label=>render().find(n=>n.type==='Button'&&n.props.label===label).props.onPress();
   return {render,press,events,session,access,getStored:()=>stored,waitStorage:p=>storageWait=p,waitPost:p=>postWait=p,failPost:e=>postError=e,unmount:()=>hooks.forEach(h=>h.cleanup?.())};
 }
@@ -63,4 +63,14 @@ test('valid management and worker retries keep their original key and only post 
 });
 test('lost payment responses retain the exact key and payload for safe retry',async()=>{
   const f=fixture();f.render();await flush();f.failPost(new Error('network lost'));f.press('Retry same payment');await flush();assert.deepEqual(JSON.parse(f.getStored()),payload);assert.equal(f.events.filter(e=>e[0]==='post').length,1);
+});
+
+test('zero balance hides new payment requests but preserves link recovery access',()=>{
+ let blocked=false;
+ const f=fixture({total:0,paymentLink:(_disabled,_busy,onBlocked)=>{onBlocked(blocked);return null;}});
+ f.render();assert.equal(f.render().some(n=>n.props.label==='Request payment'),false);
+ assert.ok(f.render().some(n=>n.props.children==='No online payment is currently due.'));
+ blocked=true;f.render();assert.ok(f.render().some(n=>n.props.label==='Request payment'));
+ const due=fixture({total:1000,paymentLink:(_disabled,_busy,onBlocked)=>{onBlocked(false);return null;}});
+ due.render();assert.ok(due.render().some(n=>n.props.label==='Request payment'));
 });

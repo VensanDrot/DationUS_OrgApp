@@ -1,4 +1,3 @@
-import { View } from "react-native";
 import { CalendarDays } from "lucide-react-native";
 import { useTheme } from "../design/theme";
 import { SheetPresence } from "../components/SheetPresence";
@@ -213,7 +212,7 @@ function Content({ closure }: { closure?: string }) {
                 setPage(1);
               }}
             />
-          ) : <View style={{gap:8}}><Muted>{t("Unavailable worker")}</Muted><Button variant="outline" label={t("Choose branch")} disabled onPress={()=>{}} /></View>}
+          ) : <OptionPicker label={t("Unavailable worker")} value="" options={[{value:"",label:t("Choose branch")}]} disabled onChange={()=>{}} />}
           <DateField
             label={t("Affected date")}
             value={date}

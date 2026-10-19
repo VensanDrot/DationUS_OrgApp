@@ -50,14 +50,14 @@ export function BranchEditor({ id }: { id?: string }) {
         )
       ).data,
   });
-  const canReadSettings = !id && permits(org, ["MANAGE_ORG_SETTINGS"], true);
+  const canReadSettings = permits(org, ["MANAGE_ORG_SETTINGS"], true);
   const settings = useQuery({
     queryKey: ["org", org.id, user.id, "branch-policy-defaults"],
     enabled: canReadSettings,
     queryFn: async ({ signal }) =>
       (await api.get<OrgSettings>(`/orgs/${org.id}/settings`, { signal })).data,
   });
-  if ((id && !q.data) || (canReadSettings && !settings.data))
+  if ((id && !q.data) || (!id && canReadSettings && !settings.data))
     return (
       <Screen>
         <BackButton
@@ -94,6 +94,7 @@ export function BranchEditor({ id }: { id?: string }) {
       key={`${org.id}:${user.id}:${id ?? "new"}`}
       branch={q.data}
       defaults={defaults}
+      inheritedSettings={settings.data}
       reload={async () => {
         await q.refetch({ throwOnError: true });
       }}
@@ -103,11 +104,13 @@ export function BranchEditor({ id }: { id?: string }) {
 function Form({
   branch,
   defaults,
+  inheritedSettings,
   reload,
 }: {
   branch?: Branch;
   reload: () => Promise<void>;
   defaults?: { cancellation_tiers: boolean; no_show_fee: boolean };
+  inheritedSettings?: OrgSettings;
 }) {
   const org = useOrganization((s) => s.organization)!,
     t = useT(),
@@ -696,16 +699,27 @@ function Form({
         ) : null}
         {tab === "policies" ? (
           <>
-            {permits(org, ["MANAGE_ORG_SETTINGS"], true) ? (
-              <Button
-                variant="outline"
-                label={t("Organization settings")}
-                onPress={() => router.push("/organization-settings")}
+            <Card title={t("Fees")}>
+              <Field
+                label={t("No-show fee ($)")}
+                placeholder={inheritedSettings?.no_show_fee ?? undefined}
+                value={form.no_show_fee}
+                keyboardType="decimal-pad"
+                editable={!disabled}
+                onChangeText={(v) => change("no_show_fee", v)}
               />
-            ) : null}
-            <Card title={t("Customer payment policy")}>
+              {!form.no_show_fee && inheritedSettings?.no_show_fee != null ? <Muted style={{fontSize:12}}>{t("Org default: ${{amount}}",{amount:inheritedSettings.no_show_fee})}</Muted> : null}
+              {inheritedSettings?.no_show_fee == null ? <Muted style={{fontSize:12}}>
+                {t(
+                  defaults?.no_show_fee === false
+                    ? "Set a no-show fee; the organization has no default."
+                    : "Leave the fee blank to use the organization policy. Enter 0 to charge no fee.",
+                )}
+              </Muted> : null}
+            </Card>
+            <Card title={t("Online booking overrides (advanced)")} description={t("Leave these inherited unless this branch needs a different customer experience.")}>
               <OptionPicker
-                label={t("Public booking")}
+                label={t("Public booking at this branch")}
                 value={
                   form.public_booking_enabled_override == null
                     ? "inherit"
@@ -713,7 +727,7 @@ function Form({
                 }
                 disabled={disabled}
                 options={[
-                  { value: "inherit", label: t("Inherit") },
+                  { value: "inherit", label: t("Use organization default") },
                   { value: "true", label: t("Enabled") },
                   { value: "false", label: t("Disabled") },
                 ]}
@@ -724,11 +738,13 @@ function Form({
                   )
                 }
               />
-              <PaymentPolicyFields
+              <View style={{borderTopWidth:1,borderColor:colors.border,paddingTop:16}}><PaymentPolicyFields
+                label="Payment requirement override"
+                inheritDescription="When off, services at this branch continue through the inheritance chain."
                 value={form.customer_payment_policy_override}
                 disabled={disabled}
                 onChange={(v) => change("customer_payment_policy_override", v)}
-              />
+              /></View>
             </Card>
             <Card title={t("Cancellation policy")}>
               <Muted>
@@ -738,6 +754,9 @@ function Form({
                     : "Leave tiers empty to use the organization policy, if one is configured.",
                 )}
               </Muted>
+              {!form.tiers.length && inheritedSettings?.cancellation_tiers?.length ? <View style={{borderWidth:1,borderStyle:"dashed",borderColor:colors.border,borderRadius:12,overflow:"hidden"}}>
+                {[...inheritedSettings.cancellation_tiers].sort((a,b)=>b.hours_before-a.hours_before).map((tier,i)=><View key={i} style={{padding:12,gap:8,flexDirection:"row",justifyContent:"space-between",borderTopWidth:i?1:0,borderColor:colors.border}}><Muted style={{fontSize:12,flex:1}}>{tier.label}</Muted><Muted style={{fontSize:12}}>{t("{{hours}}h+ · {{refund}}% refund",{hours:tier.hours_before,refund:tier.refund_pct})}</Muted></View>)}
+              </View> : null}
               {form.tiers.map((tier, i) => (
                 <View key={i} style={{ gap: 8 }}>
                   {(
@@ -789,22 +808,7 @@ function Form({
                 }
               />
             </Card>
-            <Card>
-              <Field
-                label={t("No-show fee (USD)")}
-                value={form.no_show_fee}
-                keyboardType="decimal-pad"
-                editable={!disabled}
-                onChangeText={(v) => change("no_show_fee", v)}
-              />
-              <Muted>
-                {t(
-                  defaults?.no_show_fee === false
-                    ? "Set a no-show fee; the organization has no default."
-                    : "Leave the fee blank to use the organization policy. Enter 0 to charge no fee.",
-                )}
-              </Muted>
-            </Card>
+
           </>
         ) : null}
         {branch && tab === "workers" ? (

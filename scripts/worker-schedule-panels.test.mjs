@@ -69,6 +69,7 @@ function formFixture() {
  const r=runtime(),writes=[],leaves=[],action={busy:false,uncertain:false,run:async fn=>fn()};let closed=0;
  const deps={react:r.react,'react/jsx-runtime':{jsx,jsxs:jsx},'react-native':{View:'View'},
  '../lib/i18n':{useT:()=>s=>s},'../hooks/useWorkspaceAction':{useWorkspaceAction:()=>action},
+ '../design/theme':{useTheme:()=>({colors:{}})},
  '../hooks/useUnsavedChanges':{useUnsavedChanges:()=> 'draft'},'../lib/unsavedChanges':{requestLeave:(fn,ids)=>leaves.push({fn,ids})}};
  const {FormSheet}=load('src/components/FormSheet.tsx',deps);
  const props={title:'Add exception',inline:true,submitLabel:'Add',requireConfirmation:false,permissions:['UPDATE_BRANCH'],
@@ -114,4 +115,17 @@ test('modal footer cancel keeps discard confirmation inside the active sheet',()
  n.find(x=>x.type==='Button'&&x.props.label==='Keep active').props.onPress();
  n=f.render();n.find(x=>x.type==='Button'&&x.props.label==='Discard changes').props.onPress();
  assert.equal(f.closed,1);
+});
+
+
+test('required form reasons enforce trimmed minimum length before submission',()=>{
+ const f=formFixture();
+ const fields=[{key:'reason',label:'Reason',required:true,minLength:3}];
+ let n=f.render({fields});
+ for (const [reason,disabled] of [['',true],[' a ',true],['ab',true],[' abc ',false]]) {
+  n.find(x=>x.type==='Field'&&x.props.label==='Reason').props.onChangeText(reason);
+  n=f.render();
+  assert.equal(n.find(x=>x.type==='Button'&&x.props.label==='Add').props.disabled,disabled);
+ }
+ assert.equal(f.writes.length,0);
 });

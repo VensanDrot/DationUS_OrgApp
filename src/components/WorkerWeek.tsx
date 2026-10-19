@@ -221,6 +221,7 @@ export function WorkerWeek({
                       key={day}
                       style={{
                         width: WIDTH,
+                        backgroundColor: day === today ? `${colors.brand}06` : `${colors["surface-muted"]}33`,
                         borderLeftWidth: 1,
                         borderColor: colors.border,
                       }}

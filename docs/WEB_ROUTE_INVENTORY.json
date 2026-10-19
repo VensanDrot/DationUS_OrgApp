@@ -119,61 +119,61 @@
       "path": "/action-inbox",
       "native_status": "partial — attention list, categories and known native action destinations; device acceptance pending",
       "native_route": "/action-inbox",
-      "visual_status": "2026-10-09 — workflow lists: source-aligned layout changes implemented; full side-by-side runtime review pending; all-device and nested-state visual acceptance not complete"
+      "visual_status": "2026-10-09 — workflow lists: source-aligned layout changes implemented; full side-by-side runtime review pending; all-device and nested-state visual acceptance not complete; 2026-10-16: iPad all/refund filters and counts compared; selected accessibility state and tablet action alignment fixed/verified; empty-state styling aligned in source but empty runtime pending."
     },
     {
       "path": "/customer-follow-up",
       "native_status": "partial — follow-up list; device acceptance pending",
       "native_route": "/customer-follow-up",
-      "visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; final after-change, tablet, dark-mode and secondary-state sweep incomplete (Mac locked)"
+      "visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; final after-change, tablet, dark-mode and secondary-state sweep incomplete (Mac locked); 2026-10-16: populated not-opted-in QA follow-up verified on iPhone light/dark, fields and badge aligned, customer navigation checked; iPad landscape paired fields fixed/verified at text size 3, portrait max-text 11 badge/action checked; other delivery states and broader cross-device coverage remain open; 2026-10-16: Already booked populated state, exclusion from due list, branch-empty result and All branches reset verified on website/iPad with isolated QA fixture."
     },
     {
       "path": "/customer-follow-up/settings",
       "native_status": "partial — service reminder intervals; device acceptance pending",
       "native_route": "/customer-follow-up/settings",
-      "visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; final after-change, tablet, dark-mode and secondary-state sweep incomplete (Mac locked)"
+      "visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; final after-change, tablet, dark-mode and secondary-state sweep incomplete (Mac locked); 2026-10-16: populated iPhone settings and invalid/valid/empty interval input compared; native validation and saved feedback aligned; submitted save feedback verified 2026-10-16 on private QA service, restored Off; cross-device states remain open"
     },
     {
       "path": "/recovery-report",
       "native_status": "partial — period/branch filters and offer breakdown; device acceptance pending",
       "native_route": "/recovery-report",
-      "visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; final after-change, tablet, dark-mode and secondary-state sweep incomplete (Mac locked)"
+      "visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; 2026-10-16: iPhone/website 30- and 90-day empty report states compared; populated charts, tablet, dark-mode and secondary states remain open"
     },
     {
       "path": "/worker-earnings",
       "native_status": "connected — branch/worker/date filters, all activity/collection metrics, report warnings and CSV sharing; end-to-end/device acceptance pending",
       "native_route": "/worker-earnings",
-      "visual_status": "2026-10-09 — populated website/simulator earnings tabs, totals and help compared; stale error rows fixed, visit order and guidance aligned. Sticky worker column and constrained date selection remain different; full visual acceptance open."
+      "visual_status": "2026-10-09 — populated website/simulator earnings tabs, totals and help compared; stale error rows fixed, visit order and guidance aligned. 2026-10-16: iPhone sticky worker column verified by horizontal drag; website date bounds aligned with native, 366-inclusive-day boundary verified; both report tabs and populated row totals agree. Full cross-device/state acceptance remains open."
     },
     {
       "path": "/waitlist",
       "native_status": "partial — filtered list, removal and booking links; device acceptance pending",
       "native_route": "/waitlist",
-      "visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; final after-change, tablet, dark-mode and secondary-state sweep incomplete (Mac locked)"
+      "visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; final after-change, tablet, dark-mode and secondary-state sweep incomplete (Mac locked); 2026-10-16: iPhone empty list compared with website"
     },
     {
       "path": "/waitlist/new",
       "native_status": "partial — waitlist request form; device acceptance pending",
       "native_route": "/waitlist/new",
-      "visual_status": "2026-10-09 — workflow lists: source-aligned layout changes implemented; full side-by-side runtime review pending; all-device and nested-state visual acceptance not complete"
+      "visual_status": "2026-10-09 — workflow lists: source-aligned layout changes implemented; full side-by-side runtime review pending; all-device and nested-state visual acceptance not complete; 2026-10-16: iPhone branch form and constrained start/end calendars verified; populated customer/service/submission states remain open"
     },
     {
       "path": "/day-closures",
       "native_status": "partial — preview, creation, history and cancel-remaining confirmation; device acceptance pending",
       "native_route": "/day-closures",
-      "visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; final after-change, tablet, dark-mode and secondary-state sweep incomplete (Mac locked)"
+      "visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; final after-change, tablet, dark-mode and secondary-state sweep incomplete (Mac locked); 2026-10-16: iPhone populated closure history and cancellation review compared; warning order aligned; no cancellation submitted"
     },
     {
       "path": "/booking-recovery",
       "native_status": "partial — affected visits, backend availability, offers and rescheduling; device acceptance pending",
       "native_route": "/booking-recovery",
-      "visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; final after-change, tablet, dark-mode and secondary-state sweep incomplete (Mac locked)"
+      "visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; final after-change, tablet, dark-mode and secondary-state sweep incomplete (Mac locked); 2026-10-16: closure-scoped branch/worker/date and empty result compared on iPhone; populated replacement remains open"
     },
     {
       "path": "/classes",
       "native_status": "connected — month calendar and list, program/enrollment tabs, single/repeated/custom/weekly-pattern scheduling, instructor eligibility, session edit/reschedule/cancel, enrollment creation and attendee reservation; end-to-end/device acceptance pending",
       "native_route": "/classes",
-      "visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; final after-change, tablet, dark-mode and secondary-state sweep incomplete (Mac locked)"
+      "visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; final after-change, tablet, dark-mode and secondary-state sweep incomplete (Mac locked); 2026-10-16: iPad per-class reservation portrait/landscape and covered course reservation compared with website; contact detail, spots wording, cancellation and coverage copy aligned; broader states/devices remain pending; 2026-10-16: fixed enrollment search and filter-before-pagination; iPad filtered/no-match search and iPhone selected membership summary verified; genuine no-eligible state remains unverified"
     },
     {
       "path": "/classes/programs/new",

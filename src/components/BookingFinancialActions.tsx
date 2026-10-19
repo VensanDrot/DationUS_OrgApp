@@ -1,3 +1,4 @@
+import { CardBrandIcon } from "./CardBrandIcon";
 import { View } from "react-native";
 import { cashCollection } from "../lib/cashCollection";
 import { SheetPresence } from "./SheetPresence";
@@ -220,6 +221,7 @@ export function BookingFinancialActions({
                 options={(booking.customer?.cards ?? []).map((c) => ({
                   value: c.id,
                   label: `${c.card_brand} •••• ${c.card_last4}`,
+                  leading: <CardBrandIcon brand={c.card_brand} />,
                 }))}
               />
               {preview.error ? (

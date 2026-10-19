@@ -1,13 +1,12 @@
 import { View, Pressable } from "react-native";
 import { PageBackLink } from "../../components/PageBackLink";
 import { ClassActions } from "../../components/ClassManagement";
-import { StatusBadge } from "../../components/StatusBadge";
 import { LoadingState } from "../../components/LoadingState";
 import { PageHeader, ErrorState } from "../../components/PageElements";
 import { useQuery } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { OrganizationGate } from "../../components/OrganizationGate";
-import { Screen, Card, Label, Muted } from "../../components/ui";
+import { Screen, Label, Muted } from "../../components/ui";
 import { api, errorText, useSession } from "../../lib/session";
 import { useOrganization, permits } from "../../lib/organizations";
 import { useT } from "../../lib/i18n";
@@ -64,29 +63,8 @@ function ClassDetail({ id }: { id: string }) {
         />
       ) : session ? (
         <>
-          <Card style={{ gap: 4, padding: 16 }}>
-            <Label style={{ fontWeight: "700" }}>
-              {session.booked_spots}/{session.capacity} {t("reserved")}
-            </Label>
-            <Muted style={{ fontSize: 12 }}>
-              {session.workers
-                .map((w) =>
-                  `${w.worker.user.first_name} ${w.worker.user.last_name}`.trim(),
-                )
-                .join(", ") || session.worker_name_snapshot}
-            </Muted>
-            {session.status !== "SCHEDULED" ? (
-              <StatusBadge status={session.status} />
-            ) : null}
-          </Card>
           <ClassActions session={session} inlineSettings />
           <View style={{ gap: 12 }}>
-            <Label
-              accessibilityRole="header"
-              style={{ fontSize: 16, fontWeight: "700" }}
-            >
-              {t("Attendees")}
-            </Label>
             {session.bookings.length ? (
               <View
                 style={{
@@ -98,6 +76,7 @@ function ClassDetail({ id }: { id: string }) {
                 }}
               >
                 {session.bookings.map((attendee, index) => {
+                  const noPaymentDue = attendee.total_cents === 0 && (attendee.paid_cents ?? 0) === 0 && !attendee.class_enrollment_id && (!attendee.payment_status || attendee.payment_status.toUpperCase() === "UNPAID");
                   const due = Math.max(
                     0,
                     (attendee.total_cents ?? 0) -
@@ -136,7 +115,7 @@ function ClassDetail({ id }: { id: string }) {
                           )
                             ? ` · ${t("On hold until enrollment is active")}`
                             : ""}
-                          {billing
+                          {billing && !noPaymentDue
                             ? ` · ${t(attendee.class_enrollment_id ? "covered by enrollment" : (attendee.payment_status ?? "unpaid").toLowerCase().replace(/_/g, " "))}`
                             : ""}
                         </Muted>
@@ -159,7 +138,7 @@ function ClassDetail({ id }: { id: string }) {
                             : t(
                                 attendee.class_enrollment_id
                                   ? "Covered"
-                                  : "Paid",
+                                  : noPaymentDue ? "No payment due" : "Paid",
                               )}
                         </Label>
                       ) : null}

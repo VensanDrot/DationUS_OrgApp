@@ -2,6 +2,7 @@ import { DetailedPagination, type DetailedPaginationProps } from "./DetailedPagi
 import { Pressable, TextInput, View } from "react-native";
 import {
   ArrowLeft,
+  ChevronsLeft,
   ChevronLeft,
   ChevronRight,
   Search,
@@ -87,73 +88,18 @@ export function Pagination({
   const t = useT();
   if (total !== undefined && pageSize) return <DetailedPagination {...{page, pageSize, total, busy, onChange, alwaysShow, pageSizeOptions, onPageSizeChange}} />;
   if (page === 1 && !hasMore) return null;
-  return (
-    <View
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: 8,
-        paddingTop: 8,
-      }}
-    >
-      {onRefresh ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t("Refresh")}
-          disabled={busy}
-          onPress={onRefresh}
-          style={{
-            minHeight: 44,
-            minWidth: 44,
-            alignItems: "center",
-            justifyContent: "center",
-            opacity: busy ? 0.5 : 1,
-          }}
-        >
-          <RefreshCw size={18} color={colors["text-muted"]} />
-        </Pressable>
-      ) : (
-        <View />
-      )}
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t("Previous")}
-          accessibilityState={{ disabled: page === 1 || busy }}
-          disabled={page === 1 || busy}
-          onPress={() => onChange(page - 1)}
-          style={{
-            padding: 12,
-            borderWidth: 1,
-            borderRadius: 10,
-            borderColor: colors.border,
-            opacity: page === 1 || busy ? 0.4 : 1,
-          }}
-        >
-          <ChevronLeft size={18} color={colors.text} />
-        </Pressable>
-        <Label>{page}</Label>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t("Next")}
-          accessibilityState={{ disabled: !hasMore || busy }}
-          disabled={!hasMore || busy}
-          onPress={() => onChange(page + 1)}
-          style={{
-            padding: 12,
-            borderWidth: 1,
-            borderRadius: 10,
-            borderColor: colors.border,
-            opacity: !hasMore || busy ? 0.4 : 1,
-          }}
-        >
-          <ChevronRight size={18} color={colors.text} />
-        </Pressable>
-      </View>
-    </View>
-  );
+  const change = (next: number) => { if (!busy && next >= 1 && next !== page && next <= page + (hasMore ? 1 : 0)) onChange(next); };
+  const control = (label: string, target: number, disabled: boolean, icon: React.ReactNode) => <Pressable accessibilityRole="button" accessibilityLabel={t(label)} accessibilityState={{disabled}} disabled={disabled} onPress={()=>change(target)} style={({pressed})=>({width:44,height:44,borderWidth:1,borderColor:colors.border,borderRadius:8,alignItems:"center",justifyContent:"center",opacity:disabled?.35:pressed?.7:1})}>{icon}</Pressable>;
+  const pages = Array.from(new Set([1, Math.max(1,page-1), page, ...(hasMore?[page+1]:[])]));
+  return <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",justifyContent:"flex-end",gap:6,paddingTop:8}}>
+    {onRefresh?<Pressable accessibilityRole="button" accessibilityLabel={t("Refresh")} disabled={busy} onPress={onRefresh} style={{width:44,height:44,alignItems:"center",justifyContent:"center"}}><RefreshCw size={18} color={colors["text-muted"]}/></Pressable>:null}
+    {control("First page",1,busy||page===1,<ChevronsLeft size={18} color={colors["text-muted"]}/>)}
+    {control("Previous page",page-1,busy||page===1,<ChevronLeft size={18} color={colors["text-muted"]}/>)}
+    {pages.map((n,i)=><View key={n} style={{flexDirection:"row",alignItems:"center",gap:6}}>{i>0&&n>pages[i-1]+1?<Label>…</Label>:null}<Pressable accessibilityRole="button" accessibilityLabel={t("Page {{page}}",{page:n})} accessibilityState={{selected:n===page,disabled:busy}} disabled={busy} onPress={()=>change(n)} style={{minWidth:44,height:44,borderRadius:8,alignItems:"center",justifyContent:"center",backgroundColor:n===page?colors["brand-subtle"]:"transparent",opacity:busy?.5:1}}><Label style={{fontSize:14,color:n===page?colors.brand:colors["text-muted"]}}>{n}</Label></Pressable></View>)}
+    {control("Next page",page+1,busy||!hasMore,<ChevronRight size={18} color={colors["text-muted"]}/>)}
+  </View>;
 }
+
 export function RowLink({
   label,
   onPress,

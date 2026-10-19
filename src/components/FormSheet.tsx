@@ -1,8 +1,9 @@
+import { ServiceActivationChoices } from "./ServiceActivationChoices";
 import { useUnsavedChanges } from "../hooks/useUnsavedChanges";
 import { requestLeave } from "../lib/unsavedChanges";
 import { useTheme } from "../design/theme";
 import { Animated, View } from "react-native";
-import { useContext, useLayoutEffect, useState } from "react";
+import { useContext, useLayoutEffect, useState, type ReactNode } from "react";
 import { SheetPresenceContext } from "./SheetPresence";
 import { useOverlayMotion } from "../design/motion";
 import { Sheet } from "./Sheet";
@@ -18,12 +19,17 @@ export type FormValues = Record<string, string | boolean>;
 export type FormField = {
   key: string;
   label: string;
-  type?: "text" | "number" | "date" | "time" | "check" | "select";
+  type?: "text" | "number" | "date" | "time" | "check" | "select" | "service-activation";
   options?: { value: string; label: string }[];
+  activationBranch?: boolean;
   required?: boolean;
   initial?: string | boolean;
   maxLength?: number;
+  minLength?: number;
+  checkPanel?: boolean;
   placeholder?: string;
+  helperText?: string;
+  multiline?: boolean;
   row?: string;
   visibleWhen?: { key: string; value: string | boolean };
 };
@@ -33,9 +39,12 @@ export function FormSheet({
   submitLabel,
   submitVariant,
   cancelLabel,
+  resetAction,
   requireConfirmation = true,
   fieldUpdates,
   description,
+  summary,
+  confirmationLabel,
   fields,
   permissions,
   wide = false,
@@ -47,15 +56,19 @@ export function FormSheet({
   submitLabel?: string;
   submitVariant?: "primary" | "danger";
   cancelLabel?: string;
+  resetAction?: { label: string; disabled?: boolean; values: FormValues };
   requireConfirmation?: boolean;
   fieldUpdates?: { key: number; values: FormValues };
   description?: string;
+  summary?: ReactNode;
+  confirmationLabel?: string;
   fields: FormField[];
   permissions: string[];
   wide?: boolean;
   onClose: () => void;
   write: (v: FormValues) => Promise<unknown>;
 }) {
+  const { colors } = useTheme();
   const t = useT(),
     action = useWorkspaceAction(permissions, wide),
     [values, setValues] = useState<FormValues>(() =>
@@ -81,7 +94,7 @@ export function FormSheet({
         !f.required ||
         (f.type === "check"
           ? values[f.key] === true
-          : String(values[f.key]).trim().length > 0),
+          : String(values[f.key]).trim().length >= (f.minLength ?? 1)),
     );
   const [observedUpdate, setObservedUpdate] = useState(fieldUpdates?.key);
   // Calendar selections update only the supplied fields. Preserve other drafts,
@@ -127,12 +140,14 @@ export function FormSheet({
         <Button variant="danger" label={t("Discard changes")} disabled={action.busy} onPress={closeRequest} />
       </Card> : null}
       {description ? <Muted>{t(description)}</Muted> : null}
+      {summary}
       {rows.map((row) => <View key={row[0].key} style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-        {row.map((f) => <View key={f.key} style={{ flexGrow: 1, flexBasis: row.length > 1 ? 240 : "100%", minWidth: 0 }}>
+        {row.map((f) => <View key={f.key} style={{ flexGrow: 1, flexBasis: row.length > 1 ? 240 : "100%", minWidth: 0, ...(f.checkPanel ? { padding: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 12, backgroundColor: colors["surface-muted"] } : {}) }}>
           {f.type === "check" ? (
             <CheckField
               key={f.key}
               label={t(f.label)}
+              helperText={f.checkPanel && f.helperText ? t(f.helperText) : undefined}
               value={!!values[f.key]}
               onChange={(v) => set(f.key, v)}
               disabled={locked}
@@ -154,6 +169,8 @@ export function FormSheet({
               onChange={(v) => set(f.key, v)}
               disabled={locked}
             />
+          ) : f.type === "service-activation" ? (
+            <ServiceActivationChoices key={f.key} value={String(values[f.key])} onChange={v=>set(f.key,v)} disabled={locked} branch={f.activationBranch}/>
           ) : f.type === "select" ? (
             <OptionPicker
               key={f.key}
@@ -170,6 +187,7 @@ export function FormSheet({
             <Field
               key={f.key}
               label={t(f.label)}
+              helperText={f.helperText ? t(f.helperText) : undefined}
               value={String(values[f.key])}
               onChangeText={(v) => set(f.key, v)}
               keyboardType={f.type === "number" ? "decimal-pad" : "default"}
@@ -177,17 +195,25 @@ export function FormSheet({
               required={f.required}
               maxLength={f.maxLength ?? 500}
               editable={!locked}
+              multiline={f.multiline}
+              style={f.multiline ? { minHeight: 72, textAlignVertical: "top" } : undefined}
             />
           )}
+          {f.helperText && !f.checkPanel && ["check", "date", "time", "select", "service-activation"].includes(f.type ?? "") ? <Muted style={{ fontSize: 12, lineHeight: 18, marginTop: 6 }}>{t(f.helperText)}</Muted> : null}
         </View>)}
       </View>)}
       {requireConfirmation ? <CheckField
-        label={t("I confirm the details above.")}
+        label={t(confirmationLabel ?? "I confirm the details above.")}
         value={confirmed}
         onChange={setConfirmed}
         disabled={locked}
       /> : null}
       <ActionFeedback action={action} />
+      {resetAction ? <Button variant="ghost" label={t(resetAction.label)} disabled={locked || resetAction.disabled} onPress={() => {
+        if (locked || resetAction.disabled) return;
+        setValues(current => ({ ...current, ...resetAction.values }));
+        setConfirmed(false);
+      }} /> : null}
       <View style={inline || cancelLabel ? { flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" } : undefined}>
       {inline || cancelLabel ? <Button variant="secondary" label={t(cancelLabel ?? "Cancel")} disabled={action.busy} onPress={cancel} /> : null}
       <Button

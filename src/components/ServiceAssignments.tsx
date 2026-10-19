@@ -1,7 +1,8 @@
-import { View, Pressable } from "react-native";
+import { View, Pressable, Image } from "react-native";
 import { ChevronDown, ChevronRight } from "lucide-react-native";
 import { useTheme } from "../design/theme";
 import { requestLeave } from "../lib/unsavedChanges";
+import { CollapsibleContent } from "./CollapsibleContent";
 import { Tabs } from "./PageElements";
 import { AssignmentSettings } from "./AssignmentSettings";
 import { AssignmentPaymentFields } from "./AssignmentPaymentFields";
@@ -21,14 +22,17 @@ export function ServiceAssignments({
   service,
   reload,
   branchId,
+  availabilityInHeader = false,
 }: {
   service: ServiceDetail;
   branchId?: string;
+  availabilityInHeader?: boolean;
   reload: () => Promise<unknown>;
 }) {
   const [section, setSection] = useState("branch"),
     [expanded, setExpanded] = useState<string | null>(branchId ?? null),
-    [workerExpanded, setWorkerExpanded] = useState<string | null>(null);
+    [workerExpanded, setWorkerExpanded] = useState<string | null>(null),
+    [workerPickerOpen, setWorkerPickerOpen] = useState(false);
   const { colors } = useTheme();
   const t = useT(),
     org = useOrganization((s) => s.organization)!,
@@ -61,6 +65,7 @@ export function ServiceAssignments({
   );
   const currentScope = active.some((b) => b.branch_id === scope) ? scope : "";
   const canEdit = permits(org, ["UPDATE_SERVICE"]);
+  const BranchContainer = branchId ? View : Card;
   useUnsavedChanges(
     branch || worker ? JSON.stringify({ branch, worker, scope }) : null,
     busy,
@@ -87,7 +92,7 @@ export function ServiceAssignments({
       if (kind === "branches") {
         setBranch(null);
         setConfirmed(false);
-      } else setWorker(null);
+      } else { setWorker(null); setWorkerPickerOpen(false); }
       await reload();
       void cache.invalidateQueries({ queryKey: ["org", org.id] });
     } catch (e) {
@@ -101,6 +106,10 @@ export function ServiceAssignments({
   return (
     <>
       {branchId ? (
+        <>
+        {!availabilityInHeader ? <View style={{ flexDirection: "row", gap: 8 }}>
+          {branches.map(b => <AssignmentEditor key={b.id} lifecycleOnly compact controls="availability" serviceId={service.id} branch={b} />)}
+        </View> : null}
         <Tabs
           value={section}
           onChange={(next) => requestLeave(() => setSection(next))}
@@ -109,14 +118,15 @@ export function ServiceAssignments({
             { value: "workers", label: t("Workers") },
           ]}
         />
+        </>
       ) : null}
       {!branchId || section === "branch" ? (
-        <Card>
-          <Label>{t("Branch assignments")}</Label>
+        <BranchContainer style={{ gap: 16 }}>
+          {!branchId ? <Label>{t("Branch assignments")}</Label> : null}
           {branches.length ? (
             branches.map((b) => (
-              <Card key={b.id}>
-                <Pressable
+              <BranchContainer key={b.id} style={{ gap: 16 }}>
+                {!branchId ? <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={b.branch.name}
                   accessibilityState={{ expanded: expanded === b.branch_id }}
@@ -144,22 +154,22 @@ export function ServiceAssignments({
                   ) : (
                     <ChevronRight size={18} color={colors["text-muted"]} />
                   )}
-                </Pressable>
-                {expanded === b.branch_id ? (
+                </Pressable> : null}
+                {branchId || expanded === b.branch_id ? (
                   <View style={{ gap: 20 }}>
                     <AssignmentSettings service={service} branch={b} />
-                    <AssignmentEditor
+                    {!branchId ? <AssignmentEditor
                       lifecycleOnly
                       serviceId={service.id}
                       branch={b}
-                    />
+                    /> : null}
                     <AssignmentPaymentFields
                       service={service}
                       branchId={b.branch_id}
                     />
                   </View>
                 ) : null}
-              </Card>
+              </BranchContainer>
             ))
           ) : (
             <Muted>{t("No branches assigned.")}</Muted>
@@ -215,67 +225,16 @@ export function ServiceAssignments({
               />
             </>
           ) : null}
-        </Card>
+        </BranchContainer>
       ) : null}
       {!branchId || section === "workers" ? (
-        <Card>
-          <Label>{t("Worker assignments")}</Label>
-          {workers.length ? (
-            workers.map((w) => (
-              <Card key={w.id}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${w.worker.user.first_name} ${w.worker.user.last_name}`}
-                  accessibilityState={{ expanded: workerExpanded === w.id }}
-                  onPress={() =>
-                    requestLeave(() =>
-                      setWorkerExpanded(workerExpanded === w.id ? null : w.id),
-                    )
-                  }
-                  style={{
-                    flexDirection: "row",
-                    gap: 12,
-                    alignItems: "center",
-                  }}
-                >
-                  <Label style={{ flex: 1 }}>
-                    {w.worker.user.first_name} {w.worker.user.last_name} ·{" "}
-                    {w.branch?.name ?? t("All branches")} ·{" "}
-                    {t(
-                      w.is_active && w.worker.is_active ? "Active" : "Inactive",
-                    )}
-                  </Label>
-                  {workerExpanded === w.id ? (
-                    <ChevronDown size={18} color={colors["text-muted"]} />
-                  ) : (
-                    <ChevronRight size={18} color={colors["text-muted"]} />
-                  )}
-                </Pressable>
-                {workerExpanded === w.id ? (
-                  <View style={{ gap: 20 }}>
-                    <AssignmentSettings service={service} worker={w} />
-                    <AssignmentEditor
-                      lifecycleOnly
-                      serviceId={service.id}
-                      worker={w}
-                    />
-                    {w.branch_id ? (
-                      <AssignmentPaymentFields
-                        service={service}
-                        branchId={w.branch_id}
-                        workerId={w.worker_id}
-                      />
-                    ) : null}
-                  </View>
-                ) : null}
-              </Card>
-            ))
-          ) : (
-            <Muted>{t("No workers assigned.")}</Muted>
-          )}
-          {canEdit && permits(org, ["VIEW_WORKERS"]) && active.length ? (
+        <BranchContainer style={{ gap: 12 }}>
+          <Label style={{ fontSize: 14, fontWeight: "600" }}>{t(branchId ? "Workers who can perform this service" : "Worker assignments")}</Label>
+          {branchId ? <Muted style={{ fontSize: 12 }}>{t("Only workers assigned to this branch appear here.")}</Muted> : null}
+          {branchId && canEdit && permits(org, ["VIEW_WORKERS"]) && active.length ? <Button variant="outline" label={t("Assign worker")} disabled={busy || blocked} onPress={() => requestLeave(() => { setWorker(null); setWorkerPickerOpen(!workerPickerOpen); })} /> : null}
+          {canEdit && permits(org, ["VIEW_WORKERS"]) && active.length && (!branchId || workerPickerOpen) ? (
             <>
-              <OptionPicker
+              {!branchId ? <OptionPicker
                 label={t("Branch")}
                 value={currentScope}
                 disabled={busy || blocked}
@@ -290,9 +249,10 @@ export function ServiceAssignments({
                   setScope(v);
                   setWorker(null);
                 }}
-              />
+              /> : null}
               <Choice
-                label={t("Choose worker")}
+                label={t(branchId ? "Worker" : "Choose worker")}
+                placeholder={branchId ? t("Pick a worker at this branch") : undefined}
                 value={worker}
                 disabled={busy || blocked || !currentScope}
                 queryKey={[
@@ -335,19 +295,80 @@ export function ServiceAssignments({
                   };
                 }}
               />
+              <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
               <Button
-                variant="outline"
-                label={t("Assign worker")}
+                variant={branchId ? "primary" : "outline"}
+                label={t(branchId ? "Add" : "Assign worker")}
                 loading={busy}
                 disabled={blocked || !worker || !currentScope}
                 onPress={() => void add("workers")}
               />
+              {branchId ? <Button label={t("Cancel")} variant="secondary" disabled={busy} onPress={() => requestLeave(() => { setWorker(null); setWorkerPickerOpen(false); })} /> : null}
+              </View>
             </>
           ) : null}
+          {workers.length ? (
+            workers.map((w) => (
+              <Card key={w.id} style={{ padding: 12, borderRadius: 8, gap: 12 }}>
+                <View style={{flexDirection:"row",alignItems:"center",gap:8}}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${w.worker.user.first_name} ${w.worker.user.last_name}`}
+                  accessibilityState={{ expanded: workerExpanded === w.id }}
+                  onPress={() =>
+                    requestLeave(() =>
+                      setWorkerExpanded(workerExpanded === w.id ? null : w.id),
+                    )
+                  }
+                  style={{
+                    flex: 1,
+                    flexDirection: "row",
+                    gap: 12,
+                    alignItems: "center",
+                  }}
+                >
+                  {w.worker.image?.path ? <Image source={{ uri: w.worker.image.path }} style={{ width: 40, height: 40, borderRadius: 12 }} /> : <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: colors.brand, alignItems: "center", justifyContent: "center" }}><Label style={{ color: "#fff", fontSize: 12, fontWeight: "700" }}>{[w.worker.user.first_name, w.worker.user.last_name].filter(Boolean).map(name => name[0]).join("").slice(0, 2).toUpperCase() || "?"}</Label></View>}
+                  <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+                    <Label style={{ fontSize: 14, fontWeight: "600" }}>{w.worker.user.first_name} {w.worker.user.last_name}</Label>
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                      {(!branchId || !w.branch_id) ? <Muted style={{ fontSize: 10 }}>{w.branch?.name ?? t("All branches")}</Muted> : null}
+                      {w.skill_level ? <Label style={{ fontSize: 10, color: colors.warning, backgroundColor: colors["warning-subtle"], borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 }}>{t(w.skill_level.toLowerCase())}</Label> : null}
+                      {[w.duration_override_minutes, w.buffer_before_override_minutes, w.buffer_after_override_minutes, w.daily_limit_override, w.no_show_fee_override, w.skill_level].some(value => value != null) ? <Label style={{ fontSize: 10, color: colors.brand, backgroundColor: colors["brand-subtle"], borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 }}>{t("Specific settings")}</Label> : null}
+                      {(!w.is_active || !w.worker.is_active) ? <Muted style={{ fontSize: 10 }}>{t("Inactive")}</Muted> : null}
+                    </View>
+                    {w.worker.profession ? <Muted style={{ fontSize: 12 }}>{w.worker.profession}</Muted> : null}
+                  </View>
+                  {workerExpanded === w.id ? (
+                    <ChevronDown size={18} color={colors["text-muted"]} />
+                  ) : (
+                    <ChevronRight size={18} color={colors["text-muted"]} />
+                  )}
+                </Pressable>
+                {branchId ? <AssignmentEditor lifecycleOnly compact controls="remove" serviceId={service.id} worker={w} /> : null}
+                </View>
+                <CollapsibleContent open={workerExpanded === w.id} lazy>
+                  <View style={{ gap: 20 }}>
+                    <AssignmentSettings service={service} worker={w} onClose={branchId ? () => requestLeave(() => setWorkerExpanded(null)) : undefined}>
+                      {branchId || w.branch_id ? (
+                        <AssignmentPaymentFields
+                          service={service}
+                          branchId={(branchId ?? w.branch_id)!}
+                          workerId={w.worker_id}
+                        />
+                      ) : null}
+                    </AssignmentSettings>
+                    {!branchId ? <AssignmentEditor lifecycleOnly serviceId={service.id} worker={w} /> : null}
+                  </View>
+                </CollapsibleContent>
+              </Card>
+            ))
+          ) : (
+            <Muted>{t("No workers assigned.")}</Muted>
+          )}
           {!active.length ? (
             <Muted>{t("Assign an active branch before adding workers.")}</Muted>
           ) : null}
-        </Card>
+        </BranchContainer>
       ) : null}
       {error ? <Label accessibilityRole="alert">{error}</Label> : null}
       {blocked ? (

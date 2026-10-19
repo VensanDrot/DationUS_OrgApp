@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { View } from "react-native";
+import { View, useWindowDimensions } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { useNow } from "../hooks/useNow";
 import { activeAssignmentPrice } from "../lib/assignmentPrice";
@@ -39,7 +39,7 @@ export function AssignmentPaymentFields({
         workerId={workerId}
         disabled={!allowed}
       />
-      <Muted>{t("Existing bookings keep their original price.")}</Muted>
+      {!workerId ? <Muted>{t("This price applies to every worker here unless a worker has a specific price.")}</Muted> : null}
     </View>
   );
 }
@@ -69,6 +69,9 @@ function InlinePrice({
   const t = useT(),
     action = useWorkspaceAction(["UPDATE_SERVICE"]),
     [price, setPrice] = useState("");
+  const [panelWidth, setPanelWidth] = useState(0);
+  const { fontScale } = useWindowDimensions();
+  const horizontal = panelWidth >= 560 * Math.max(1, fontScale);
   const q = useQuery({
     queryKey: ["org", action.org.id, "price-history", service.id],
     queryFn: async ({ signal }) =>
@@ -81,36 +84,26 @@ function InlinePrice({
   });
   const now = useNow();
   const current = activeAssignmentPrice(q.data ?? [], branchId, workerId, now);
-  const inherited = workerId
-    ? activeAssignmentPrice(q.data ?? [], branchId, undefined, now)
-    : undefined;
   const cents = parseUsd(price),
     locked = disabled || action.busy || action.uncertain;
   useUnsavedChanges(price || null, action.busy);
   return (
-    <View style={{ gap: 12 }}>
+    <View style={{ gap: 12 }} onLayout={event => setPanelWidth(event.nativeEvent.layout.width)}>
+      <View style={{ flexDirection: horizontal ? "row" : "column", alignItems: horizontal ? "flex-end" : "stretch", gap: 12 }}>
+      <View style={{ flex: horizontal ? 1 : undefined, minWidth: 0 }}>
       <Field
-        label={t(workerId ? "Worker price (USD)" : "Branch price (USD)")}
+        label={t(workerId ? "Worker price (base {{price}})" : "Price at this branch (service default {{price}})", { price: new Intl.NumberFormat(undefined, { style: "currency", currency: service.base_currency, minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(service.base_price_cents / 100) })}
         value={price}
-        placeholder={(
-          (current?.price_cents ??
-            inherited?.price_cents ??
-            service.base_price_cents) / 100
-        ).toFixed(2)}
+        placeholder={t(workerId ? "Blank = use branch/base price" : "Enter only to set a branch price")}
         keyboardType="decimal-pad"
         editable={!locked}
         onChangeText={setPrice}
       />
-      {q.error ? (
-        <ErrorState
-          message={errorText(q.error, t("Unable to load. Try again."))}
-          onRetry={() => void q.refetch()}
-        />
-      ) : null}
-      <ActionFeedback action={action} />
+      </View>
       {!disabled ? (
         <Button
-          label={t(workerId ? "Apply worker price" : "Apply branch price")}
+          variant="outline"
+          label={t(workerId ? "Set worker price" : "Apply branch price")}
           disabled={
             locked ||
             q.isPending ||
@@ -125,7 +118,10 @@ function InlinePrice({
                 const rows = (
                   await api.get<ServicePriceRow[]>(
                     `/orgs/${action.org.id}/services/${service.id}/prices`,
-                  )
+                  ).catch(error => {
+                    // No price change has been sent; allow retrying this read.
+                    throw new LocalValidationError(errorText(error, t("Unable to load. Try again.")));
+                  })
                 ).data;
                 const latest = activeAssignmentPrice(
                   rows,
@@ -157,6 +153,14 @@ function InlinePrice({
           }
         />
       ) : null}
+      </View>
+      {q.error ? (
+        <ErrorState
+          message={errorText(q.error, t("Unable to load. Try again."))}
+          onRetry={() => void q.refetch()}
+        />
+      ) : null}
+      <ActionFeedback action={action} />
     </View>
   );
 }

@@ -23,6 +23,7 @@ function fixture(component = "login", supported = true) {
     errorText: (e) => e.message,
   };
   const deps = {
+    "../lib/appLink": {appLinkReturn:()=>null},
     react: {
       useState: (initial) => {
         const i = cursor++;

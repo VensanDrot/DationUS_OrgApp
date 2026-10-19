@@ -127,13 +127,14 @@ function fixture({ stripe = false, pack = false, compact = false } = {}) {
   deps["react-native"] = {View: "View"};
   deps["../lib/preferences"] = {usePreferences: fn => fn({locale: "en-US"})};
   deps["../design/theme"] = {useTheme: () => ({colors: {}})};
+  deps["../lib/enrollmentPresentation"] = load("src/lib/enrollmentPresentation.ts", {});
   const component = load("src/components/EnrollmentActions.tsx", deps);
   const render = () => {
     cursor = 0;
     return all(component.EnrollmentActions({ enrollment, compact }));
   };
   const field = (label) => {
-    const result = render().find((n) => n.props?.label === label);
+    const result = render().find((n) => n.props?.label === label || (label === "Confirm" && ["Record refund", "Refund through Stripe"].includes(n.props?.label)));
     assert.ok(result, "Missing " + label);
     return result;
   };

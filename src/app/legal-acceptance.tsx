@@ -1,7 +1,8 @@
+import { appLinkReturn } from "../lib/appLink";
 import { LoadingState } from "../components/LoadingState";
 import { usePendingInvite } from "../lib/pendingInvite";
 import { useState } from "react";
-import { Redirect } from "expo-router";
+import { Redirect, useLocalSearchParams } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { Pressable, View } from "react-native";
 import { Screen, Title, Label, Muted, Card, Button } from "../components/ui";
@@ -20,6 +21,7 @@ type Document = {
 };
 export default function LegalAcceptance() {
   const t = useT();
+  const {returnTo} = useLocalSearchParams<{returnTo?:string}>();
   const pendingInvite = usePendingInvite((s) => s.token);
   const user = useSession((s) => s.user);
   const locale = usePreferences((s) => s.locale);
@@ -42,7 +44,7 @@ export default function LegalAcceptance() {
         href={
           pendingInvite
             ? { pathname: "/invite/[token]", params: { token: pendingInvite } }
-            : "/organizations"
+            : appLinkReturn(returnTo) ?? "/organizations"
         }
       />
     );

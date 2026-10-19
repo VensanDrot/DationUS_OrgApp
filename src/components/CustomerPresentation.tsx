@@ -45,14 +45,22 @@ export function SharedCustomerContacts({ customer: c }: { customer: CustomerDeta
     </View>}
   </CustomerSection>;
 }
+export function CustomerAccountAvatar({ customer: c }: { customer: CustomerDetail }) {
+  const { colors } = useTheme();
+  const image = c.shares_account_contacts ? c.user?.avatar_url : null;
+  const style = { width: 44, height: 44, borderRadius: 12, flexShrink: 0 };
+  return image ? <Image source={{ uri: image }} style={style} /> : <View style={{ ...style, alignItems: "center", justifyContent: "center", backgroundColor: colors["brand-subtle"] }}>
+    <Label allowFontScaling={false} style={{ color: colors.brand, fontSize: 14, fontFamily: fonts.bold }}>{(c.first_name || "C").charAt(0).toUpperCase()}</Label>
+  </View>;
+}
 export function CustomerAccountProfile({ customer: c }: { customer: CustomerDetail }) {
   const t = useT(), locale = usePreferences(s => s.locale), { colors } = useTheme();
   if (!c.shares_account_contacts || !c.user) return null;
   return <CustomerSection title={t("Account Profile")} description={t("Shared from the customer's user account.")}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-      {c.user.avatar_url ? <Image source={{ uri: c.user.avatar_url }} style={{ width: 44, height: 44, borderRadius: 12 }} /> : null}
-      <View style={{ flex: 1, gap: 4 }}>
-        <Label style={{ fontFamily: fonts.semibold }}>{[c.user.first_name,c.user.last_name].filter(Boolean).join(" ")}</Label>
+      <CustomerAccountAvatar customer={c} />
+      <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+        <Label numberOfLines={1} style={{ fontFamily: fonts.semibold, fontSize: 14 }}>{[c.user.first_name,c.user.last_name].filter(Boolean).join(" ")}</Label>
         <Muted style={{ fontSize: 12 }}>{c.user.verified_at ? t("Verified {{date}}", {date: new Date(c.user.verified_at).toLocaleDateString(locale)}) : t("Verified account")}</Muted>
       </View>
     </View>

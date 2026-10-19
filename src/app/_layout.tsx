@@ -21,6 +21,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import {
   useFonts,
   Inter_400Regular,
+  Inter_400Regular_Italic,
   Inter_500Medium,
   Inter_600SemiBold,
   Inter_700Bold,
@@ -118,6 +119,7 @@ export default function RootLayout() {
   };
   const [loaded, error] = useFonts({
     Inter_400Regular,
+  Inter_400Regular_Italic,
     Inter_500Medium,
     Inter_600SemiBold,
     Inter_700Bold,
@@ -173,6 +175,7 @@ export default function RootLayout() {
         <PushNotificationsBridge />
         <StatusBar style={dark ? "light" : "dark"} />
         <Stack
+          initialRouteName="index"
           screenOptions={{
             animation: "none",
             header: ({ options }) => (
@@ -184,6 +187,7 @@ export default function RootLayout() {
             contentStyle: { backgroundColor: colors.page },
           }}
         >
+          <Stack.Screen name="index" options={{ headerShown: false }} />
           <Stack.Screen name="profile/setup" options={{ headerShown: false }} />
           <Stack.Screen name="pay/[token]" options={{ headerShown: false }} />
           <Stack.Screen
@@ -381,7 +385,7 @@ export default function RootLayout() {
             name="legal-acceptance"
             options={{ title: t("Review updated terms") }}
           />
-          <Stack.Screen name="index" options={{ headerShown: false }} />
+          <Stack.Screen name="open" options={{ title: t("Open in Dation") }} />
           <Stack.Screen name="workspace" options={{ headerShown: false }} />
           <Stack.Screen name="module/[id]" options={{ headerShown: false }} />
           <Stack.Screen name="appearance" options={{ headerShown: false }} />

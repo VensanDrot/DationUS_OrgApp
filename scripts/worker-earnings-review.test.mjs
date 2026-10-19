@@ -13,9 +13,10 @@ function fixture() {
   const query = {data:{workers:[row],branches:[]},isFetching:false,error:null};
   const deps = {
     'react/jsx-runtime':{jsx,jsxs:jsx},
+    'react-native':{View:'View',Pressable:'Pressable',Animated:{Value:class {},View:'AnimatedView',ScrollView:'ScrollView',event:()=>()=>{}}},
     react:{useState: init => {const i=index++; if(!(i in states))states[i]=typeof init==='function'?init():init;return [states[i],v=>states[i]=v];}},
     '@tanstack/react-query':{useQuery:()=>query},
-    'date-fns':{format:()=> '2026-10-09', subDays:d=>d},
+    'date-fns':{format:()=> '2026-10-09', subDays:d=>d, addDays:d=>d, parseISO:s=>new Date(s)},
     '../lib/preferences':{usePreferences:f=>f({locale:'en'})},
     '../lib/organizations':{useOrganization:f=>f({organization:{id:'org'}})},
     '../lib/session':{useSession:f=>f({user:{id:'user'}}),errorText:e=>e.message},
@@ -46,4 +47,12 @@ test('visit activity follows website column order and includes both omitted repo
  f.find('Pressable').props.onPress();const help=text(f.render());
  assert.match(help,/Assisted class sessions count each booked session once per assistant/);
  assert.match(help,/Coverage is a face value, not new income/);
+});
+
+test('worker names stay pinned and date bounds are passed to both pickers',()=>{
+ const f=fixture();const tree=nodes(f.render());
+ const pinned=tree.filter(n=>n.type==='AnimatedView');assert.equal(pinned.length,2);
+ assert.equal(pinned[0].props.style.transform[0].translateX,pinned[1].props.style.transform[0].translateX);
+ const dates=tree.filter(n=>n.type==='DateField');assert.equal(dates.length,2);
+ for(const date of dates){assert.ok(Number.isFinite(date.props.minimumDate.getTime()));assert.ok(Number.isFinite(date.props.maximumDate.getTime()));}
 });

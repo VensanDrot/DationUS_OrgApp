@@ -1,10 +1,11 @@
 import { ErrorState } from "./PageElements";
 import { WorkerWeek } from "./WorkerWeek";
 import { useTheme, fonts } from "../design/theme";
-import { StatusBadge } from "./StatusBadge";
+import { WorkerAppointmentCard } from "./WorkerAppointmentCard";
+import { CalendarClock } from "lucide-react-native";
 import { LoadingState } from "./LoadingState";
 import { refreshTeamAccess } from "../lib/team/refreshAccess";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
@@ -16,7 +17,6 @@ import { useSession, errorText } from "../lib/session";
 import { usePreferences } from "../lib/preferences";
 import { useT } from "../lib/i18n";
 import { fetchWorkerBookings, workerDate } from "../lib/workerBookings";
-import { WorkerActions } from "./WorkerActions";
 export function WorkerAppointments({
   calendar = false,
 }: {
@@ -36,7 +36,14 @@ export function WorkerAppointments({
     const timer = setInterval(() => setToday(workerDate(timezone)), 30000);
     return () => clearInterval(timer);
   }, [timezone]);
-  const [date, setDate] = useState(today);
+  const { date: linkedDate } = useLocalSearchParams<{date?: string}>();
+  const validLinkedDate = typeof linkedDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(linkedDate) && Number.isFinite(Date.parse(linkedDate)) ? linkedDate : undefined;
+  const [date, setDate] = useState(validLinkedDate ?? today);
+  const [previousLinkedDate, setPreviousLinkedDate] = useState(validLinkedDate);
+  if (validLinkedDate !== previousLinkedDate) {
+    setPreviousLinkedDate(validLinkedDate);
+    if (validLinkedDate) setDate(validLinkedDate);
+  }
   const day = calendar ? date : today;
   const [search, setSearch] = useState("");
   const query = useQuery({
@@ -75,10 +82,6 @@ export function WorkerAppointments({
       ),
     )
     .sort((a, b) => a[0].starts_at.localeCompare(b[0].starts_at));
-  const money = (value: number, currency: string) =>
-    new Intl.NumberFormat(locale, { style: "currency", currency }).format(
-      value / 100,
-    );
   const refresh = () => {
     void query.refetch();
     void refreshTeamAccess().catch(() => {});
@@ -202,67 +205,23 @@ export function WorkerAppointments({
           style={{
             borderStyle: "dashed",
             alignItems: "center",
-            paddingVertical: 40,
+            padding: items.length ? 40 : 48,
+            backgroundColor: colors.page,
+            gap: 8,
           }}
         >
-          <Label>
+          {!items.length ? <CalendarClock size={32} color={colors["text-subtle"]} /> : null}
+          <Label style={{fontFamily:fonts.semibold,textAlign:"center"}}>
             {t(
               items.length
                 ? "No appointments match your search"
                 : "No appointments today",
             )}
           </Label>
-          <Muted>{t("Your assigned appointments will appear here.")}</Muted>
+          <Muted style={{textAlign:"center",fontSize:14}}>{t(items.length ? "Try a different customer, time, or status." : "Your assigned appointments will appear here.")}</Muted>
         </Card>
       ) : (
-        visible.map((group) => {
-          const first = group[0];
-          return (
-            <Card key={first.class_session_id ?? first.id}>
-              <Label>{first.service_name_snapshot}</Label>
-              {first.intake_channel ? (
-                <Muted>
-                  {t(
-                    first.intake_channel === "WALK_IN"
-                      ? "Walk-in"
-                      : "Phone booking",
-                  )}
-                </Muted>
-              ) : null}
-              <Muted>
-                {time(first.starts_at, first.branch_timezone_snapshot)} –{" "}
-                {time(first.ends_at, first.branch_timezone_snapshot)} ·{" "}
-                {first.branch_name_snapshot}
-              </Muted>
-              {group.map((booking) => (
-                <View key={booking.id} style={{ gap: 12 }}>
-                  <Label>{booking.customer_name_snapshot}</Label>
-                  <StatusBadge status={booking.status} />
-                  <Muted>
-                    {t("Amount due")}:{" "}
-                    {money(
-                      Math.max(
-                        0,
-                        booking.total_cents -
-                          booking.paid_cents -
-                          (booking.class_coverage_cents ?? 0),
-                      ),
-                      booking.currency,
-                    )}
-                  </Muted>
-                  {booking.customer_notes ? (
-                    <Muted>{booking.customer_notes}</Muted>
-                  ) : null}
-                  {booking.worker_can_manage === false ? (
-                    <Muted>{t("Lead master manages attendee actions")}</Muted>
-                  ) : (
-                    <WorkerActions booking={booking} org={org} />
-                  )}
-                </View>
-              ))}
-            </Card>
-          );
-        })
+        visible.map((group) => <WorkerAppointmentCard key={group[0].class_session_id ?? group[0].id} bookings={group} org={org} />)
       )}
     </Screen>
   );

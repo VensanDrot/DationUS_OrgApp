@@ -12,26 +12,26 @@ const {addonTerms}=load('src/lib/addonTerms.ts',{});
 const branch={id:'bs',branch_id:'b',branch:{name:'Branch'}};
 const service={id:'service',base_currency:'USD',branch_services:[branch],service_workers:[]};
 const addon={id:'a',name:'Extra',price_cents:1000,currency:'USD',duration_minutes:10,is_active:true,branch_overrides:[{branch_service_id:'bs',branch_service:{branch_id:'b'},is_available:false,price_override_cents:0}]};
-function fixture(){
+function fixture(actionState={}){
  let index=0,states=[],calls=[],drafts=[],leaveCalls=[];
  const org={id:'org',branch_scope:null};
  const deps={
  'react/jsx-runtime':{jsx,jsxs:jsx},
  react:{useState:initial=>{let i=index++;if(!(i in states))states[i]=initial;return [states[i],v=>states[i]=typeof v==='function'?v(states[i]):v]}},
  '../design/theme':{fonts:{},useTheme:()=>({colors:{}})},
- '../lib/i18n':{useT:()=>s=>s},
+ '../lib/i18n':{useT:()=>(s,values={})=>s.replace(/\{\{(\w+)\}\}/g,(match,key)=>values[key]??match)},
  '../lib/organizations':{useOrganization:f=>f({organization:org}),permits:()=>true},
  '../lib/session':{api:{patch:(...args)=>{calls.push(args);return Promise.resolve({})}}},
  '../lib/money':{parseUsd:s=>s===''?null:Number(s)*100},
  '../lib/validationError':{LocalValidationError:Error},
  '../lib/addonTerms':{addonTerms},
- '../hooks/useWorkspaceAction':{useWorkspaceAction:()=>({org,busy:false,uncertain:false})},
+ '../hooks/useWorkspaceAction':{useWorkspaceAction:()=>({org,busy:false,uncertain:false,...actionState})},
  '../hooks/useUnsavedChanges':{useUnsavedChanges:value=>{drafts.push(value);return 'copy-draft'}},
  '../lib/unsavedChanges':{requestLeave:(fn,ids)=>{leaveCalls.push(ids);return Promise.resolve(false)}},
  '@tanstack/react-query':{useQuery:()=>({data:[addon],isPending:false})},
  };
  const module=load('src/components/ServiceTools.tsx',deps,'\nexports.Override=AddonOverride;exports.CopyAddons=CopyAddons;');
- return {module,calls,drafts,leaveCalls,render:(component,props)=>{index=0;return nodes(component(props))},clear:()=>states=[]};
+ return {module,calls,drafts,leaveCalls,render:(component,props)=>{index=0;const tree=component(props);return [...nodes(tree),...(typeof tree?.props?.children==='function'?nodes(tree.props.children(after=>{assert.equal(after,undefined);props.onClose?.()})):[])]},clear:()=>states=[]};
 }
 test('availability reset keeps audit confirmation and sends explicit null inheritance values',async()=>{
  const f=fixture(); const n=f.render(f.module.Override,{service,addon,initialScope:'b:bs',reset:true,onClose(){}});
@@ -61,19 +61,19 @@ test('copy dialog close respects the unsaved source/reason draft',()=>{
  const f=fixture();let closed=false;
  let n=f.render(f.module.CopyAddons,{service,onClose(){closed=true}});
  assert.equal(f.drafts.at(-1),null);
- n.find(n=>n.type==='Field'&&n.props.label==='Reason').props.onChangeText('Reason only draft');
+ n.find(n=>n.type==='Field'&&n.props.label==='Reason for copying these add-ons').props.onChangeText('Reason only draft');
  n=f.render(f.module.CopyAddons,{service,onClose(){closed=true}});
  assert.match(f.drafts.at(-1),/Reason only draft/);
- n.find(n=>n.type==='Sheet').props.beforeClose(()=>{closed=true});
+ n.find(n=>n.type==='Button'&&n.props.label==='Cancel').props.onPress({nativeEvent:{}});
  assert.equal(closed,false);
  n=f.render(f.module.CopyAddons,{service,onClose(){closed=true}});
  n.find(n=>n.type==='Button'&&n.props.label==='Keep editing').props.onPress();
  n=f.render(f.module.CopyAddons,{service,onClose(){closed=true}});
  assert.equal(n.some(n=>n.type==='Button'&&n.props.label==='Discard changes'),false);
  assert.match(f.drafts.at(-1),/Reason only draft/);
- n.find(n=>n.type==='Sheet').props.beforeClose(()=>{closed=true});
+ n.find(n=>n.type==='Button'&&n.props.label==='Cancel').props.onPress({nativeEvent:{}});
  n=f.render(f.module.CopyAddons,{service,onClose(){closed=true}});
- n.find(n=>n.type==='Button'&&n.props.label==='Discard changes').props.onPress();
+ n.find(n=>n.type==='Button'&&n.props.label==='Discard changes').props.onPress({nativeEvent:{}});
  assert.equal(closed,true);
 });
 test('Offered switch opens audited override with inherited availability and never writes immediately',()=>{
@@ -82,4 +82,51 @@ test('Offered switch opens audited override with inherited availability and neve
  const toggle=n.find(x=>x.type==='ToggleField');assert.equal(toggle.props.value,false);toggle.props.onChange(true);
  n=f.render(f.module.ServiceAddons,{service});const override=n.find(x=>x.type===f.module.Override);
  assert.equal(override.props.initialAvailability,'inherit');assert.equal(override.props.initialScope,'b:bs');assert.equal(f.calls.length,0);
+});
+
+test('copy dialog explains independent defaults and shows duration and audited confirmation',()=>{
+ const f=fixture();const n=f.render(f.module.CopyAddons,{service,onClose(){}});
+ assert.equal(n.find(x=>x.type==='Sheet').props.title,'Copy add-ons');
+ assert.ok(n.some(x=>x.type==='Muted'&&String(x.props.children).includes('Branch and worker settings are not copied')));
+ assert.ok(n.some(x=>x.type==='CheckField'&&x.props.label==='Extra · +10 min · $10.00'));
+ assert.ok(n.some(x=>x.type==='CheckField'&&x.props.label==='I confirm the copied terms will become independent service defaults.'));
+ const reason=n.find(x=>x.type==='Field');assert.equal(reason.props.required,true);assert.equal(reason.props.multiline,true);
+ assert.equal(n.find(x=>x.type==='Button'&&x.props.label==='Copy selected').props.disabled,true);
+});
+
+test('availability editor identifies inherited terms and offers explicit audited save and cancel',()=>{
+ const f=fixture();const n=f.render(f.module.Override,{service,addon,initialScope:'b:bs',onClose(){}});
+ const form=n.find(x=>x.type==='FormSheet');assert.equal(form.props.cancelLabel,'Cancel');assert.equal(form.props.submitLabel,'Save setting');
+ assert.equal(form.props.confirmationLabel,'I confirm this setting applies to new bookings for the selected scope.');
+ assert.equal(form.props.fields.find(x=>x.key==='duration').placeholder,'Inherited: 10 min');
+ assert.equal(form.props.fields.find(x=>x.key==='price').placeholder,'Inherited: 10.00');
+ assert.equal(form.props.fields.find(x=>x.key==='reason').multiline,true);
+ const summary=nodes(form.props.summary);assert.ok(summary.some(x=>x.type==='Muted'&&x.props.children==='Branch'));
+ assert.ok(summary.some(x=>x.type==='Muted'&&x.props.children==='Inherited from Service default'));
+});
+
+test('copy source filters match the website and override reset remains a draft action',()=>{
+ const f=fixture();const copy=f.render(f.module.CopyAddons,{service,onClose(){}});
+ const picker=copy.find(x=>x.type==='ApiChoice');assert.equal(picker.props.params.has_addons,true);assert.deepEqual(Array.from(picker.props.excludeIds),['service']);
+ f.clear();const override=f.render(f.module.Override,{service,addon,initialScope:'b:bs',onClose(){}}).find(x=>x.type==='FormSheet');
+ assert.equal(override.props.title,'Edit Extra');assert.equal(override.props.resetAction.disabled,false);
+ assert.equal(override.props.resetAction.values.available,'inherit');assert.equal(override.props.resetAction.values.price,'');assert.equal(override.props.resetAction.values.duration,'');
+ assert.equal(f.calls.length,0);
+});
+
+
+test('uncertain add-on copy can be dismissed but cannot be submitted again',()=>{
+ const f=fixture({uncertain:true});let closed=false;
+ let n=f.render(f.module.CopyAddons,{service,onClose(){closed=true}});
+ assert.equal(n.find(x=>x.type==='Button'&&x.props.label==='Copy selected').props.disabled,true);
+ const cancel=n.find(x=>x.type==='Button'&&x.props.label==='Cancel');
+ assert.equal(cancel.props.disabled,false);
+ cancel.props.onPress();assert.equal(closed,true);
+});
+test('in-flight add-on copy still blocks dismissal',()=>{
+ const f=fixture({busy:true});let closed=false;
+ const n=f.render(f.module.CopyAddons,{service,onClose(){closed=true}});
+ assert.equal(n.find(x=>x.type==='Button'&&x.props.label==='Cancel').props.disabled,true);
+ n.find(x=>x.type==='Sheet').props.beforeClose(()=>{closed=true});
+ assert.equal(closed,false);
 });

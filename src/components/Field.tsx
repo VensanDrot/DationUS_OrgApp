@@ -7,12 +7,14 @@ export function Field({
   hideLabel = false,
   required = false,
   leading,
+  helperText,
   ...props
 }: TextInputProps & {
   label: string;
   hideLabel?: boolean;
   required?: boolean;
   leading?: ReactNode;
+  helperText?: string;
 }) {
   const { colors } = useTheme();
   const [focused, setFocused] = useState(false);
@@ -56,6 +58,7 @@ export function Field({
       />
       {leading ? <View pointerEvents="none" accessible={false} style={{position:"absolute",left:12,top:0,bottom:0,justifyContent:"center"}}>{leading}</View> : null}
       </View>
+      {helperText ? <Label style={{ fontSize: 12, lineHeight: 18, color: colors["text-muted"] }}>{helperText}</Label> : null}
     </View>
   );
 }

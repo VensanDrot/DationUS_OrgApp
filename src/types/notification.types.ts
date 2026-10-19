@@ -1,5 +1,7 @@
 import type { NotificationLocalization } from "../lib/notificationText";
 export type NotificationType =
+  | "STAFF_BOOKING_UPDATED"
+  | "STAFF_ACCESS_CHANGED"
   | "INVITE_RECEIVED"
   | "INVITE_ACCEPTED"
   | "INVITE_DECLINED"

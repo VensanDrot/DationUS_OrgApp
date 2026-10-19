@@ -402,6 +402,9 @@ function Content({ focused }: { focused?: string }) {
           busy={cancel.isPending}
           onClose={() => setCancelling(null)}
         >
+          <Muted>
+            {t("Review before cancelling. This action cannot be undone.")}
+          </Muted>
           <Label>
             {cancelling.local_date} · {cancelling.branch_name}
           </Label>
@@ -409,9 +412,6 @@ function Content({ focused }: { focused?: string }) {
             {cancelling.items.filter((i) => i.status !== "DONE").length} ·{" "}
             {t("Visits to check for cancellation")}
           </Label>
-          <Muted>
-            {t("Review before cancelling. This action cannot be undone.")}
-          </Muted>
           <Muted>
             {t(
               "Moved visits are checked again and skipped. Cancelling a class affects every attendee. Refunds follow the existing payment policy.",

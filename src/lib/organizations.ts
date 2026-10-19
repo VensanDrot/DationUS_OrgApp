@@ -23,6 +23,16 @@ export interface WorkerOrganization {
     is_primary: boolean;
   }[];
 }
+// Preserve unchanged access snapshots so background refreshes do not rerender
+// every mounted form/calendar. Any permission, branch or profile change replaces it.
+export function reconcileAccess<T extends {id: string}>(previous: T[], incoming: T[]): T[] {
+  const byId = new Map(previous.map(item => [item.id, item]));
+  const next = incoming.map(item => {
+    const old = byId.get(item.id);
+    return old && JSON.stringify(old) === JSON.stringify(item) ? old : item;
+  });
+  return next.length === previous.length && next.every((item, i) => item === previous[i]) ? previous : next;
+}
 export const useOrganization = create<{
   organization: Organization | null;
   workerOrganization: WorkerOrganization | null;
@@ -40,16 +50,15 @@ export const useOrganization = create<{
   organizations: [],
   workerOrganizations: [],
   setAccess: (organizations, workerOrganizations) =>
-    set((state) => ({
-      organizations,
-      workerOrganizations,
-      organization:
-        organizations.find((o) => o.id === state.organization?.id) ?? null,
-      workerOrganization:
-        workerOrganizations.find(
-          (o) => o.id === state.workerOrganization?.id,
-        ) ?? null,
-    })),
+    set((state) => {
+      const nextOrgs = reconcileAccess(state.organizations, organizations);
+      const nextWorkers = reconcileAccess(state.workerOrganizations, workerOrganizations);
+      const organization = nextOrgs.find(o => o.id === state.organization?.id) ?? null;
+      const workerOrganization = nextWorkers.find(o => o.id === state.workerOrganization?.id) ?? null;
+      if (nextOrgs === state.organizations && nextWorkers === state.workerOrganizations &&
+          organization === state.organization && workerOrganization === state.workerOrganization) return state;
+      return {organizations: nextOrgs, workerOrganizations: nextWorkers, organization, workerOrganization};
+    }),
   openAvailable: () =>
     set((state) => {
       if (state.mode === "worker" && state.workerOrganization) return {};
