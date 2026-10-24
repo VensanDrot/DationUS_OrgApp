@@ -1,7 +1,7 @@
 import { SheetPresence } from "./SheetPresence";
 import { CalendarDays } from "lucide-react-native";
 import { useState } from "react";
-import { Platform, Pressable, View } from "react-native";
+import { Platform, Pressable, View, useWindowDimensions } from "react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { format, parseISO } from "date-fns";
 import { Button, Label } from "./ui";
@@ -27,6 +27,7 @@ export function DateField({
   onChange: (value: string) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const { fontScale } = useWindowDimensions();
   const locale = usePreferences((s) => s.locale);
   const t = useT();
   const { dark, colors } = useTheme();
@@ -42,7 +43,7 @@ export function DateField({
       maximumDate={maximumDate}
       mode="date"
       locale={locale}
-      display={Platform.OS === "ios" ? "inline" : "default"}
+      display={Platform.OS === "ios" ? (fontScale > 1.3 ? "spinner" : "inline") : "default"}
       style={{ alignSelf: "stretch" }}
       themeVariant={dark ? "dark" : "light"}
       onChange={(event, next) => {

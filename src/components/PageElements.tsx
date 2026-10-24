@@ -41,8 +41,8 @@ export function PageHeader({
           accessibilityRole="header"
           style={{
             fontFamily: dashboard ? fonts.semibold : fonts.bold,
-            fontSize: dashboard || width >= 640 ? 24 : 20,
-            lineHeight: dashboard || width >= 640 ? 32 : 28,
+            fontSize: fontScale > 1.4 ? 18 : dashboard || width >= 640 ? 24 : 20,
+            lineHeight: fontScale > 1.4 ? 26 : dashboard || width >= 640 ? 32 : 28,
             letterSpacing: -0.4,
           }}
         >

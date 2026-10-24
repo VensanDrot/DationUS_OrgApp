@@ -177,6 +177,7 @@ export default function Register() {
               />
               <PasswordField
                 rules
+                placeholder={t("Min. 8 characters")}
                 label={t("Password")}
                 value={password}
                 onChangeText={setPassword}

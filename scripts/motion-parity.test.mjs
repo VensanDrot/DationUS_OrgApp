@@ -103,6 +103,7 @@ function harness(path, initialReduced = false) {
     Easing: { bezier: (...v) => v },
     View: "View",
     Pressable: "Pressable",
+    useWindowDimensions: () => ({ fontScale: 1 }),
     AccessibilityInfo: {
       addEventListener: () => ({ remove() {} }),
       isScreenReaderEnabled: async () => true,

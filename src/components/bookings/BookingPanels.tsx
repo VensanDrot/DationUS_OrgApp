@@ -177,7 +177,7 @@ export function AppointmentSnapshot({
             : "Phone booking"
           : human(b.source),
       ),
-      hint: `${t("Created")} ${date(b.created_at)}`,
+      hint: t("Created {{date}}", { date: date(b.created_at) }),
       icon: CalendarClock,
     },
   ];
@@ -253,6 +253,8 @@ export function AppointmentSnapshot({
   );
 }
 export function BookingTimeline({ booking: b }: { booking: BookingDetail }) {
+  const { fontScale } = useWindowDimensions();
+  const [historyWidth, setHistoryWidth] = useState(0);
   const t = useT(),
     { colors } = useTheme(),
     locale = usePreferences((s) => s.locale),
@@ -356,9 +358,10 @@ export function BookingTimeline({ booking: b }: { booking: BookingDetail }) {
                     </Label>
                     <ChevronDown size={14} color={colors["text-muted"]} />
                   </Pressable>
-                  {expanded === h.id
-                    ? changes.map(([k, v]) => (
-                        <View key={k} style={{ gap: 3 }}>
+                  {expanded === h.id ? (
+                    <View onLayout={(event) => setHistoryWidth(event.nativeEvent.layout.width)} style={{ flexDirection: "row", flexWrap: "wrap", gap: 16, borderTopWidth: 1, borderColor: colors.border, paddingTop: 12 }}>
+                    {changes.map(([k, v]) => (
+                        <View key={k} style={{ gap: 3, width: historyWidth >= 440 * fontScale ? (historyWidth - 16) / 2 : "100%", minWidth: 0 }}>
                           <Muted style={{ fontSize: 11 }}>{t(human(k))}</Muted>
                           <Label style={{ fontSize: 12 }}>
                             {historyValue(
@@ -371,8 +374,9 @@ export function BookingTimeline({ booking: b }: { booking: BookingDetail }) {
                             )}
                           </Label>
                         </View>
-                      ))
-                    : null}
+                      ))}
+                    </View>
+                  ) : null}
                 </>
               ) : null}
             </View>

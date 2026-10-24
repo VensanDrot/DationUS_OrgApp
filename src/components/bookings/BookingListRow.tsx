@@ -15,7 +15,7 @@ export function BookingListRow({booking: b, actions, onOpen}: {booking: Booking;
  const additional = Math.max(0, b.total_cents - (b.class_coverage_cents ?? 0));
  const payment = fee ? b.cancellation_fee_waived ? "Fee waived" : b.cancellation_fee_cents === 0 ? "No fee" : b.cancellation_fee_payment_status ?? "UNPAID" : b.payment_status;
  const paymentLabels: Record<string,string> = {UNPAID:"Unpaid", PARTIALLY_PAID:"Partially paid", PAID:"Paid", REFUNDED:"Refunded"};
- const tone = payment === "PAID" ? "success" : payment === "UNPAID" || payment === "PARTIALLY_PAID" ? "warning" : null;
+ const tone = payment === "PAID" ? "success" : payment === "PARTIALLY_PAID" ? "warning" : null;
  const format = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale, {...options,timeZone:b.branch_timezone_snapshot}).format(new Date(b.starts_at));
  const customer = <View style={{flexDirection:"row",gap:12,alignItems:"center",flex:1,minWidth:0}}>
    <View style={{width:36,height:36,borderRadius:18,backgroundColor:colors["brand-subtle"],alignItems:"center",justifyContent:"center"}}><Label style={{fontFamily:fonts.semibold,color:colors.brand,fontSize:12}}>{b.customer_name_snapshot.trim().charAt(0).toUpperCase()}</Label></View>

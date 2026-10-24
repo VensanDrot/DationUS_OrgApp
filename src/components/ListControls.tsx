@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Search,
   RefreshCw,
+  X,
 } from "lucide-react-native";
 import { Label } from "./ui";
 import { fonts, useTheme } from "../design/theme";
@@ -17,12 +18,14 @@ export function SearchBar({
   onSearch,
   label,
   autoSearch = false,
+  onClear,
 }: {
   value: string;
   onChange: (value: string) => void;
   onSearch: () => void;
   label?: string;
   autoSearch?: boolean;
+  onClear?: () => void;
 }) {
   const { colors } = useTheme();
   const t = useT();
@@ -57,6 +60,7 @@ export function SearchBar({
           color: colors.text,
         }}
       />
+      {value && onClear ? <Pressable accessibilityRole="button" accessibilityLabel={t("Clear search")} onPress={onClear} style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}><X size={18} color={colors["text-muted"]} /></Pressable> : null}
       {!autoSearch ? (
         <Pressable
           accessibilityRole="button"

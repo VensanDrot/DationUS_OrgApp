@@ -24,7 +24,7 @@ export function EnrollmentActions({
   enrollment: ClassEnrollment;
   compact?: boolean;
 }) {
-  const locale = usePreferences(s => s.locale), {colors} = useTheme();
+  const locale = usePreferences(s => s.locale), {colors, dark} = useTheme();
   const Container = compact ? View : Card;
   const t = useT(),
     action = useWorkspaceAction(["MANAGE_BILLING"]),
@@ -43,6 +43,9 @@ export function EnrollmentActions({
     [date, setDate] = useState(""),
     [time, setTime] = useState("12:00"),
     [notice, setNotice] = useState("");
+  const statusAction = mode !== null && ["PAUSE", "RESUME", "CANCEL", "UNDO_CANCEL"].includes(mode);
+  const statusTitle = mode === "PAUSE" ? "Pause enrollment" : mode === "RESUME" ? "Resume enrollment" : mode === "CANCEL" ? "Cancel enrollment" : "Keep enrollment";
+  const statusSubmit = mode === "PAUSE" ? "Confirm pause" : mode === "RESUME" ? "Confirm resume" : mode === "CANCEL" ? "Confirm cancellation" : "Keep membership";
   const online =
       !!e.online_collection_active ||
       !!e.stripe_subscription_id?.startsWith("sub_"),
@@ -99,6 +102,8 @@ export function EnrollmentActions({
           ? validDeadline && reason.trim().length >= 3
           : reason.trim().length >= 3;
   const begin = (m: string) => {
+    setNotice("");
+    action.clearError();
     setMode(m);
     setReason("");
     setConfirmed(false);
@@ -258,7 +263,7 @@ export function EnrollmentActions({
       )}
       {compact && e.transactions.length ? <View style={{flexDirection: "row", flexWrap: "wrap", gap: 8}}>
         {e.transactions.map(transaction => <View key={transaction.id} style={{flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: colors["surface-soft"]}}>
-          <Muted style={{fontSize: 12, lineHeight: 16}}>{transaction.type === "REFUND" ? t("Refund") : transaction.channel === "ONLINE_CHECKOUT" ? "Stripe" : t(transaction.method)} · {new Intl.NumberFormat(locale, {style:"currency",currency:transaction.currency}).format(transaction.amount_cents / 100)}{transaction.settlement_status !== "SUCCEEDED" ? ` · ${t(transaction.settlement_status)}` : ""}</Muted>
+          <Muted style={{fontSize: 12, lineHeight: 16}}>{transaction.type === "REFUND" ? t("Refund") : transaction.channel === "ONLINE_CHECKOUT" && transaction.provider === "STRIPE" ? "Stripe" : t(transaction.method)} · {new Intl.NumberFormat(locale, {style:"currency",currency:transaction.currency}).format(transaction.amount_cents / 100)}{transaction.settlement_status !== "SUCCEEDED" ? ` · ${t(transaction.settlement_status)}` : ""}</Muted>
           {rows.some(row => row.id === transaction.id) && (!pack || (e.credits_granted ?? 0) > e.credits_used + e.refunded_visits) ? <Button variant="ghost" label={t("Refund")} disabled={busy || !op.ready || !!op.pending} onPress={() => {
             begin("refund"); setPayment(transaction.id); setRefundMethod(transaction.method); setAmount((transaction.refundable_cents / 100).toFixed(2));
           }} /> : null}
@@ -273,12 +278,13 @@ export function EnrollmentActions({
                 ? "Refund enrollment payment"
                 : mode === "deadline"
                   ? "Extend payment deadline"
-                  : mode.replaceAll("_", " "),
+                  : statusAction ? statusTitle : mode.replaceAll("_", " "),
           )}
           busy={busy}
           onClose={() => setMode(null)}
         >
           <Muted>{[e.customer?.first_name, e.customer?.last_name].filter(Boolean).join(" ")} · {e.service?.name}</Muted>
+          {statusAction ? <Muted>{t("A reason is required and retained in the enrollment audit trail.")}</Muted> : null}
           {mode === "payment" ? (
             <>
               <Muted>
@@ -437,6 +443,7 @@ export function EnrollmentActions({
           ) : null}
           {mode === "CANCEL" && e.billing_mode === "MEMBERSHIP" ? (
             <>
+              <Card style={{ backgroundColor: colors["surface-muted"] }}>
               <CheckField
                 label={t("Cancel at cycle end")}
                 value={cycleEnd}
@@ -445,16 +452,22 @@ export function EnrollmentActions({
                   setConfirmed(false);
                 }}
               />
+              <Muted>{t("Keep access through the already billed period. Turning this off cancels immediately and may require a commitment override.")}</Muted>
+              </Card>
+              <Card style={{ borderColor: dark ? "#78350f" : "#fcd34d", backgroundColor: dark ? "rgba(69, 26, 3, 0.3)" : "#fffbeb" }}>
               <CheckField
-                label={t("Override minimum commitment")}
+                label={t("Override minimum commitment if active")}
                 value={override}
                 onChange={(v) => {
                   setOverride(v);
                   setConfirmed(false);
                 }}
               />
+              <Label style={{ color: dark ? "#fde68a" : "#78350f" }}>{t("Use only when the business has approved early termination. The reason below is retained.")}</Label>
+              </Card>
             </>
           ) : null}
+          {statusAction ? <Muted>{t("Paused or past-due enrollments keep reserved seats and credits, but attendance is blocked. Cancellation releases future reservations when it takes effect. Refunds must be handled separately.")}</Muted> : null}
           <Field
             label={t(mode === "payment" ? "Note" : "Reason")}
             value={reason}
@@ -463,7 +476,7 @@ export function EnrollmentActions({
               setConfirmed(false);
             }}
             required={mode !== "payment"}
-            placeholder={mode === "payment" ? t("Receipt or reconciliation note") : mode === "refund" ? t("Why is this payment being refunded?") : undefined}
+            placeholder={mode === "payment" ? t("Receipt or reconciliation note") : mode === "refund" ? t("Why is this payment being refunded?") : statusAction ? t("Reason for this status change") : undefined}
             maxLength={500}
           />
           <CheckField
@@ -476,9 +489,9 @@ export function EnrollmentActions({
             <Label accessibilityRole="alert">{op.error}</Label>
           ) : null}
           <View style={{ flexDirection: "row", justifyContent: "flex-end", flexWrap: "wrap", gap: 8 }}>
-          <Button label={t("Cancel")} variant="secondary" disabled={busy || action.uncertain} onPress={() => { if (!busy && !action.uncertain) setMode(null); }} />
+          <Button label={t(statusAction ? "Keep enrollment" : "Cancel")} variant="secondary" disabled={busy || action.uncertain} onPress={() => { if (!busy && !action.uncertain) setMode(null); }} />
           <Button
-            label={t(mode === "payment" ? "Record payment" : mode === "refund" ? (stripeRefund ? "Refund through Stripe" : "Record refund") : mode === "deadline" ? "Save changes" : "Confirm")}
+            label={t(mode === "payment" ? "Record payment" : mode === "refund" ? (stripeRefund ? "Refund through Stripe" : "Record refund") : mode === "deadline" ? "Save changes" : statusAction ? statusSubmit : "Confirm")}
             loading={busy}
             disabled={!valid || !confirmed || action.uncertain}
             onPress={() => void submit()}

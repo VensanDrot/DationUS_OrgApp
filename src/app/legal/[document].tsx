@@ -61,7 +61,7 @@ export default function LegalDocument() {
               {q.data.title}
             </Label>
             <Muted style={{ fontSize: 12 }}>
-              {t("Effective {date} · Version {version}", {
+              {t("Effective {{date}} · Version {{version}}", {
                 date: new Date(
                   `${q.data.effective_date}T12:00:00Z`,
                 ).toLocaleDateString(locale, {

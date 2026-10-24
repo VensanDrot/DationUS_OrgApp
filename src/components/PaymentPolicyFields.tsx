@@ -231,7 +231,7 @@ export function PaymentPolicyFields({
           <OptionPicker
             label={t("Booking guarantee")}
             disabled={disabled}
-            value={policy.booking_guarantee}
+            value={policy.booking_guarantee ?? "NONE"}
             options={options([
               ["NONE", "No card guarantee"],
               ["CARD_ON_FILE_REQUIRED", "Require a card guarantee"],

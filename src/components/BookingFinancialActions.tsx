@@ -1,3 +1,4 @@
+import { refundValidation } from "../lib/refundValidation";
 import { CardBrandIcon } from "./CardBrandIcon";
 import { View } from "react-native";
 import { cashCollection } from "../lib/cashCollection";
@@ -91,16 +92,9 @@ export function BookingFinancialActions({
       !p.refund_in_progress,
   );
   const cents = parseUsd(amount),
-    tipCents = parseUsd(tip || "0"),
-    validRefund =
-      !!target &&
-      cents !== null &&
-      cents > 0 &&
-      cents <= (target.refundable_amount_cents ?? 0) &&
-      tipCents !== null &&
-      tipCents <= cents &&
-      tipCents <= (target.refundable_tip_cents ?? 0) &&
-      reason.trim().length > 0;
+    tipCents = parseUsd(tip || "0");
+  const refundError = target ? refundValidation(cents, tipCents, target.refundable_amount_cents ?? 0, target.refundable_tip_cents ?? 0) : null;
+  const validRefund = !!target && !refundError && reason.trim().length > 0;
   async function done(result: Record<string, unknown> | undefined) {
     if (!result) {
       setConfirmed(false);
@@ -335,6 +329,7 @@ export function BookingFinancialActions({
                     }}
                     keyboardType="decimal-pad"
                   />
+                  {refundError ? <Label accessibilityRole="alert">{t(refundError.key, refundError.limit === undefined ? undefined : { amount: money(refundError.limit) })}</Label> : null}
                   <Field
                     label={t("Reason")}
                     value={reason}

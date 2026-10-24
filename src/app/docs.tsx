@@ -2,6 +2,7 @@ import { useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
 import {
   View,
+  Text,
   Pressable,
   useWindowDimensions,
   Linking,
@@ -27,7 +28,7 @@ import {
 } from "lucide-react-native";
 import { OrganizationGate } from "../components/OrganizationGate";
 import { Screen, Label, Muted } from "../components/ui";
-import { PageHeader, EmptyState } from "../components/PageElements";
+import { PageHeader } from "../components/PageElements";
 import { SearchBar } from "../components/ListControls";
 import content from "../design/helpContent.json";
 import { useT } from "../lib/i18n";
@@ -49,6 +50,27 @@ const icons: Record<string, typeof BookOpen> = {
   Landmark,
   Puzzle,
 };
+// Keep the full translated sentence intact; emphasize only phrases present in it.
+function DocumentationText({ paragraph }: { paragraph: { text: string; emphasis?: string[] } }) {
+  const t = useT();
+  const { colors } = useTheme();
+  const text = t(paragraph.text);
+  const phrases = (paragraph.emphasis ?? []).flatMap((phrase) => [t(`docs.emphasis.${phrase}`), t(phrase), phrase]).filter(Boolean);
+  const parts: { text: string; bold: boolean }[] = [];
+  let cursor = 0;
+  while (cursor < text.length) {
+    const next = phrases.map((phrase) => ({ phrase, index: text.indexOf(phrase, cursor) }))
+      .filter(({ index }) => index >= 0)
+      .sort((a, b) => a.index - b.index || b.phrase.length - a.phrase.length)[0];
+    if (!next) { parts.push({ text: text.slice(cursor), bold: false }); break; }
+    if (next.index > cursor) parts.push({ text: text.slice(cursor, next.index), bold: false });
+    parts.push({ text: next.phrase, bold: true });
+    cursor = next.index + next.phrase.length;
+  }
+  return <>{parts.map((part, index) => part.bold
+    ? <Text key={index} style={{ fontFamily: fonts.semibold, color: colors.text }}>{part.text}</Text>
+    : part.text)}</>;
+}
 export default function Page() {
   return (
     <OrganizationGate permissions={[]}>
@@ -99,6 +121,7 @@ function Documentation() {
           label={t("Search topics…")}
           value={search}
           onChange={setSearch}
+          onClear={() => setSearch("")}
           onSearch={() => {}}
         />
       </View>
@@ -176,7 +199,7 @@ function Documentation() {
         ) : null}
         <View style={{ flex: 1, minWidth: 0, gap: 16 }}>
           {!items.length ? (
-            <EmptyState title={t("No results found.")} />
+            <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 16, backgroundColor: colors.surface, padding: 32 }}><Muted style={{ textAlign: "center" }}>{t('No topics match "{{query}}".', {query: search})}</Muted></View>
           ) : (
             items.map((item, index) => {
               const Icon = icons[item.icon] ?? BookOpen;
@@ -253,7 +276,7 @@ function Documentation() {
                           backgroundColor: colors["surface-muted"],
                         }}
                       >
-                        <Muted>{t(p.text)}</Muted>
+                        <Muted><DocumentationText paragraph={p} /></Muted>
                       </View>
                     ) : p.kind === "link" ? (
                       <Pressable
@@ -269,13 +292,13 @@ function Documentation() {
                           {t(p.text)}
                         </Label>
                       </Pressable>
-                    ) : p.kind === "bullet" ? (
+                    ) : p.kind === "bullet" || p.kind === "numbered" ? (
                       <View key={i} style={{ flexDirection: "row", gap: 8 }}>
-                        <Muted>•</Muted>
-                        <Muted style={{ flex: 1 }}>{t(p.text)}</Muted>
+                        <Muted style={{ minWidth: 20, textAlign: "right" }}>{p.kind === "numbered" ? `${p.ordinal}.` : "•"}</Muted>
+                        <Muted style={{ flex: 1 }}><DocumentationText paragraph={p} /></Muted>
                       </View>
                     ) : (
-                      <Muted key={i}>{t(p.text)}</Muted>
+                      <Muted key={i}><DocumentationText paragraph={p} /></Muted>
                     ),
                   )}
                 </View>

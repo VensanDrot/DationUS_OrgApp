@@ -61,6 +61,7 @@ export function OptionPicker({
   onChange,
   options,
   initialValue,
+  placeholder,
   disabled = false,
   hideLabel = false,
 }: {
@@ -69,6 +70,7 @@ export function OptionPicker({
   onChange: (v: string) => void;
   options: { value: string; label: string; leading?: ReactNode }[];
   initialValue?: string;
+  placeholder?: string;
   disabled?: boolean;
   hideLabel?: boolean;
 }) {
@@ -84,7 +86,7 @@ export function OptionPicker({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}
-        accessibilityValue={{text: selected?.label ?? label}}
+        accessibilityValue={{text: selected?.label ?? placeholder ?? label}}
         accessibilityState={{ expanded: open, disabled }}
         disabled={disabled}
         onPress={() => setOpen(true)}
@@ -103,7 +105,7 @@ export function OptionPicker({
         }}
       >
         {selected?.leading}
-        <Label numberOfLines={1} style={{ flex: 1 }}>{selected?.label ?? label}</Label>
+        <Label numberOfLines={1} style={{ flex: 1 }}>{selected?.label ?? placeholder ?? label}</Label>
         <ChevronDown size={16} color={colors["text-muted"]} />
       </Pressable>
       <SheetPresence>

@@ -87,6 +87,9 @@ test("unknown/network and server errors still block replay even after refresh", 
       throw error;
     });
     assert.equal(render().uncertain, true);
+    render().clearError();
+    assert.equal(render().uncertain, true);
+    assert.notEqual(render().error, "");
     await render().refresh();
     let repeated = false;
     await render().run(async () => {
@@ -101,6 +104,8 @@ test("backend validation remains correctable and concurrent submissions are sing
     throw Object.assign(new Error("invalid"), { response: { status: 422 } });
   });
   assert.equal(render().uncertain, false);
+  render().clearError();
+  assert.equal(render().error, "");
   let requests = 0,
     release;
   const wait = new Promise((r) => (release = r)),

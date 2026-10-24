@@ -78,6 +78,7 @@ export function WorkspaceHeader({ title }: { title: string }) {
   const t = useT();
   const insets = useSafeAreaInsets();
   const { width, height, fontScale } = useWindowDimensions();
+  const stackedHeader = fontScale > 1.4 && width < 640 * fontScale;
   const [headerHeight, setHeaderHeight] = useState(60);
   const [languageRight, setLanguageRight] = useState(12);
   const signingOut = useRef(false);
@@ -110,7 +111,7 @@ export function WorkspaceHeader({ title }: { title: string }) {
   const overlay = useOverlayMotion(
     panel === "menu" ? "drawer" : dropdown ? "dropdown" : "popover",
   );
-  const drawerWidth = Math.min(288, width * 0.86);
+  const drawerWidth = Math.min(288 * Math.max(1, fontScale), width * 0.86);
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -209,6 +210,8 @@ export function WorkspaceHeader({ title }: { title: string }) {
         onLayout={(event) => setHeaderHeight(event.nativeEvent.layout.height)}
         style={{
           minHeight: 60,
+          flexWrap: stackedHeader ? "wrap" : "nowrap",
+          paddingBottom: stackedHeader ? 8 : 0,
           paddingLeft: Math.max(12, insets.left),
           paddingRight: Math.max(12, insets.right),
           flexDirection: "row",
@@ -216,6 +219,26 @@ export function WorkspaceHeader({ title }: { title: string }) {
           gap: 4,
         }}
       >
+        {stackedHeader && (<View style={{ width: "100%", minWidth: 0, paddingTop: 8 }}>
+          <Label
+            numberOfLines={undefined}
+            style={{ fontFamily: fonts.semibold, fontSize: 15, lineHeight: 20 }}
+          >
+            {t(pageTitle)}
+          </Label>
+          {workspace ? (
+            <Label
+              numberOfLines={undefined}
+              style={{
+                fontSize: 10,
+                lineHeight: 15,
+                color: colors["text-subtle"],
+              }}
+            >
+              {selected?.company_name}
+            </Label>
+          ) : null}
+        </View>)}
         {workspace ? (
           <Pressable
             accessibilityRole="button"
@@ -226,7 +249,7 @@ export function WorkspaceHeader({ title }: { title: string }) {
             <Menu size={22} color={colors["text-muted"]} />
           </Pressable>
         ) : null}
-        <View style={{ flex: 1, minWidth: 0 }}>
+        {!stackedHeader && (<View style={{ flex: 1, minWidth: 0 }}>
           <Label
             numberOfLines={1}
             style={{ fontFamily: fonts.semibold, fontSize: 15, lineHeight: 20 }}
@@ -245,7 +268,7 @@ export function WorkspaceHeader({ title }: { title: string }) {
               {selected?.company_name}
             </Label>
           ) : null}
-        </View>
+        </View>)}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t("Language")}
@@ -626,6 +649,8 @@ export function WorkspaceHeader({ title }: { title: string }) {
                             />
                             <Label
                               style={{
+                                flex: 1,
+                                minWidth: 0,
                                 fontSize: 14,
                                 fontFamily: selected
                                   ? fonts.semibold
@@ -667,7 +692,7 @@ export function WorkspaceHeader({ title }: { title: string }) {
                       >
                         <Settings size={16} color={colors["text-muted"]} />
                         <Label
-                          style={{ fontSize: 14, color: colors["text-muted"] }}
+                          style={{ flex: 1, minWidth: 0, fontSize: 14, color: colors["text-muted"] }}
                         >
                           {t("Organization settings")}
                         </Label>
@@ -682,15 +707,15 @@ export function WorkspaceHeader({ title }: { title: string }) {
                   borderTopWidth: 1,
                   borderColor: colors.border,
                   padding: 12,
-                  flexDirection: "row",
-                  gap: 12,
-                  justifyContent: "center",
+                  gap: 4,
+                  alignItems: "stretch",
                 }}
               >
                 {(["terms", "privacy"] as const).map((kind) => (
                   <Pressable
                     key={kind}
                     accessibilityRole="link"
+                    style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 4 }}
                     onPress={() =>
                       go({
                         pathname: "/legal/[document]",
@@ -699,7 +724,7 @@ export function WorkspaceHeader({ title }: { title: string }) {
                     }
                   >
                     <Label
-                      style={{ fontSize: 11, color: colors["text-muted"] }}
+                      style={{ fontSize: 11, color: colors["text-muted"], textAlign: "center", flexShrink: 1 }}
                     >
                       {t(kind === "terms" ? "Terms of Use" : "Privacy Policy")}
                     </Label>

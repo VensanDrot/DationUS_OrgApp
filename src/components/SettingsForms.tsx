@@ -666,7 +666,7 @@ export function BookingDefaults({ org }: { org: OrgSettings }) {
             <OptionPicker
               disabled={save.isPending}
               label={t("Booking guarantee")}
-              value={policy.booking_guarantee}
+              value={policy.booking_guarantee ?? "NONE"}
               onChange={(v) =>
                 setPolicy({
                   ...policy,
@@ -692,13 +692,14 @@ export function BookingDefaults({ org }: { org: OrgSettings }) {
               disabled={save.isPending}
               onChange={(v) => setPolicy({ ...policy, allow_tips: v })}
             />
+            <Muted>{t("The customer chooses the amount. Service and worker tip settings still apply.")}</Muted>
           </>
         ) : (
           <>
             <Label>
               {t("Current customer experience: book without paying")}
             </Label>
-            <Muted>{t(modeLabels[policy.mode])}</Muted>
+            <Muted>{t("Saved payment rule: {{rule}}. It will apply again when online payment is enabled.", {rule:t(modeLabels[policy.mode])})}</Muted>
           </>
         )}
         {!enabled && (

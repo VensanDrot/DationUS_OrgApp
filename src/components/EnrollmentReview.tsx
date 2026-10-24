@@ -57,13 +57,13 @@ export function EnrollmentReview({
     >{dismiss=><>
       {closeRequest?<View style={{gap:12}}><Label accessibilityRole="alert">{t("Discard changes?")}</Label><Button label={t("Keep editing")} onPress={()=>setCloseRequest(null)}/><Button variant="danger" label={t("Discard changes")} disabled={action.busy} onPress={closeRequest}/></View>:null}
       <Muted>
+        {t("Session")}: {enrollmentSessionLabel(e,sessionId,locale)}
+      </Muted>
+      <Muted>
         {t(
           "Review the original sale and audit history. This corrects accounting only; refunds must be issued separately.",
         )}
       </Muted>
-      <Label>
-        {t("Session")}: {enrollmentSessionLabel(e,sessionId,locale)}
-      </Label>
       <Label>
         {t("Visits already removed")}: {e.refunded_visits}
       </Label>
@@ -76,6 +76,7 @@ export function EnrollmentReview({
       {eligible ? (
         <>
           <Field
+            required
             label={`${t("Original session share")} (${e.currency})`}
             editable={!locked}
             value={amount}

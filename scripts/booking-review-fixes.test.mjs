@@ -213,6 +213,7 @@ for (const mode of ["charge", "refund"])
     };
     deps["../lib/money"] = money;
     deps["../lib/cashCollection"] = load("src/lib/cashCollection.ts");
+    deps["../lib/refundValidation"] = load("src/lib/refundValidation.ts");
     const { BookingFinancialActions } = load(
       "src/components/BookingFinancialActions.tsx",
       deps,
@@ -626,6 +627,7 @@ test("financial actions hide unavailable charges without hiding recovery or refu
   ]) {
     const h = hooks(), deps = common(h);
     deps["../lib/cashCollection"] = load("src/lib/cashCollection.ts");
+    deps["../lib/refundValidation"] = load("src/lib/refundValidation.ts");
     deps["../lib/money"] = money;
     deps["@tanstack/react-query"] = { useQuery: () => ({data: {
       items: scenario.refundable ? [{type:"PAYMENT",settlement_status:"SUCCEEDED",refundable_amount_cents:500}] : [],

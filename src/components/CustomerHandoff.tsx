@@ -39,7 +39,7 @@ export function CustomerHandoff({ kind }: { kind: CustomerFlow }) {
       <Muted>
         {t(
           path
-            ? "This customer flow continues on the secure website, just as it does on the Org platform."
+            ? "Continue on the secure customer website to complete this step."
             : "This link is unavailable. Contact the business for a new link.",
         )}
       </Muted>

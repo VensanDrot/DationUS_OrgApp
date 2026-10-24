@@ -1,3 +1,6 @@
+import { View } from "react-native";
+import { parseISO } from "date-fns";
+import { localDate } from "../lib/bookingCalendar";
 import { CalendarDays } from "lucide-react-native";
 import { useTheme } from "../design/theme";
 import { SheetPresence } from "../components/SheetPresence";
@@ -314,6 +317,7 @@ function Replacement({
     t = useT(),
     locale = usePreferences((s) => s.locale),
     cache = useQueryClient();
+  const { colors } = useTheme();
   const [day, setDay] = useState(date),
     [worker, setWorker] = useState(""),
     [start, setStart] = useState(""),
@@ -336,7 +340,7 @@ function Replacement({
       ).values(),
     ),
     slots = (q.data?.slots ?? []).filter((s) => s.worker.id === worker),
-    slot = slots.find((s) => s.starts_at === start);
+    slot = q.isError ? undefined : slots.find((s) => s.starts_at === start);
   const change = useMutation({
     mutationFn: async (mode: "offer" | "move") => {
       if (
@@ -379,23 +383,25 @@ function Replacement({
       timeStyle: "short",
       timeZone: booking.branch_timezone_snapshot,
     }).format(new Date(v));
+  const appointment = (v: string) => new Intl.DateTimeFormat(locale, {
+    dateStyle: "medium", timeStyle: "short", timeZone: booking.branch_timezone_snapshot,
+  }).format(new Date(v));
   return (
     <Sheet
       title={t("Find replacement")}
       onClose={onClose}
       busy={change.isPending}
     >
-      <Card>
-        <Label>
-          {booking.customer_name_snapshot} · {booking.service_name_snapshot}
-        </Label>
-        <Muted>
-          {t("Current appointment")}: {time(booking.starts_at)} ·{" "}
-          {booking.worker_name_snapshot}
-        </Muted>
-      </Card>
+      <Muted>{booking.customer_name_snapshot} · {booking.service_name_snapshot}</Muted>
+      <View style={{ backgroundColor: colors["surface-soft"], borderRadius: 12, padding: 12, gap: 4 }}>
+        <Muted>{t("Current appointment")}</Muted>
+        <Label style={{ fontWeight: "600" }}>{appointment(booking.starts_at)}</Label>
+        <Muted>{booking.worker_name_snapshot}</Muted>
+      </View>
       <DateField
         label={t("Replacement date")}
+        minimumDate={parseISO(localDate(new Date(), booking.branch_timezone_snapshot))}
+        disabled={change.isPending}
         value={day}
         onChange={(v) => {
           setDay(v);
@@ -419,6 +425,8 @@ function Replacement({
         <>
           <OptionPicker
             label={t("Replacement worker")}
+            placeholder={t("Choose worker")}
+            disabled={change.isPending}
             value={worker}
             onChange={(v) => {
               setWorker(v);
@@ -430,6 +438,8 @@ function Replacement({
           {worker ? (
             <OptionPicker
               label={t("Proposed time")}
+              placeholder={t("Choose an available time")}
+              disabled={change.isPending}
               initialValue={
                 slots.reduce<Slot | null>(
                   (best, s) =>
@@ -487,7 +497,8 @@ function Replacement({
         </Label>
       ) : null}
       {slot ? (
-        <>
+        <View style={{ borderTopWidth: 1, borderColor: colors.border, paddingTop: 16, gap: 16 }}>
+          <Label style={{ fontWeight: "600" }}>{slot.worker.name} · {appointment(slot.starts_at)}</Label>
           <Muted>
             {t(
               "Suggestions are not reservations. Confirm with the customer before rescheduling.",
@@ -512,7 +523,7 @@ function Replacement({
             loading={change.isPending}
             onPress={() => change.mutate("move")}
           />
-        </>
+        </View>
       ) : null}
     </Sheet>
   );

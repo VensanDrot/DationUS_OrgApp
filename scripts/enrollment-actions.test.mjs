@@ -95,6 +95,7 @@ function fixture({ stripe = false, pack = false, compact = false } = {}) {
     "../lib/i18n": { useT: () => (s) => s },
     "../hooks/useWorkspaceAction": {
       useWorkspaceAction: () => ({
+        clearError() {},
         org: { id: "org" },
         allowed: true,
         busy: false,
@@ -252,4 +253,14 @@ test("inline refund opens the selected transaction but still requires session an
   f.change("Cancelled session","s"); f.change("Reason","Cancelled session");
   await f.submit();
   assert.equal(f.posts.length,1); assert.equal(f.posts[0].body.payment_id,"p2");
+});
+
+test("starting another enrollment action clears the previous success feedback", async () => {
+  const f = fixture();
+  f.start();
+  f.change("Cancelled session", "s");
+  await f.submit();
+  assert.ok(f.render().some(n => typeof n.props?.children === "string" && n.props.children.startsWith("Payment updated")));
+  f.field("Manage refunds").props.onPress();
+  assert.equal(f.render().some(n => typeof n.props?.children === "string" && n.props.children.startsWith("Payment updated")), false);
 });

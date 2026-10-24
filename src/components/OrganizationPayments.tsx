@@ -3,6 +3,8 @@ import { router } from "expo-router";
 import { permits, useOrganization } from "../lib/organizations";
 import { LoadingState } from "./LoadingState";
 import { useState } from "react";
+import { View } from "react-native";
+import { useTheme } from "../design/theme";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import * as Linking from "expo-linking";
 import { Card, Title, Muted, Button, Label } from "./ui";
@@ -12,6 +14,7 @@ import { ErrorState } from "./PageElements";
 import { Sheet } from "./Sheet";
 import { api, errorText } from "../lib/session";
 import { useT } from "../lib/i18n";
+import { usePreferences } from "../lib/preferences";
 import { parseUsd } from "../lib/money";
 import { useUnsavedChanges } from "../hooks/useUnsavedChanges";
 import { useSettingsSave, SaveFeedback } from "./SettingsForms";
@@ -100,7 +103,7 @@ export function OrganizationPayments({ org }: { org: OrgSettings }) {
               onPress={() => void query.refetch()}
             />
             <Title>{t("Payment fees")}</Title>
-            <Muted>{data.fee_disclosure.stripe_notice}</Muted>
+            <Muted>{t(data.fee_disclosure.stripe_notice)}</Muted>
             <Button
               variant="ghost"
               label={t("Review Stripe pricing")}
@@ -312,6 +315,8 @@ function TaxSettings({
   orgId: string;
   tax: StripeStatus["tax"];
 }) {
+  const locale = usePreferences((s) => s.locale);
+  const { colors } = useTheme();
   const t = useT(),
     client = useQueryClient(),
     original = {
@@ -417,8 +422,8 @@ function TaxSettings({
       </Muted>
       {tax.active_registrations.map((r) => (
         <Card key={r.id}>
-          <Label>{r.state ?? r.country}</Label>
-          <Muted>{new Date(r.active_from * 1000).toLocaleDateString()}</Muted>
+          <Label>{r.state ? t("{{state}} sales tax", { state: r.state }) : r.country}</Label>
+          <Muted>{t("Active since {{date}}", { date: new Date(r.active_from * 1000).toLocaleDateString(locale) })}</Muted>
           <Button
             variant="ghost"
             label={t("End registration")}
@@ -443,15 +448,18 @@ function TaxSettings({
       />
       <CheckField
         label={t(
-          "I confirm this business is registered to collect sales tax in the selected state.",
+          tax.livemode === false
+            ? "I understand this is a sandbox-only registration and does not register the business with a tax authority."
+            : "I confirm this business is legally registered to collect sales tax in this jurisdiction.",
         )}
         value={confirmed}
         disabled={busy}
         onChange={setConfirmed}
       />
+      {tax.settings_status !== "active" && <Muted>{t("Save the tax head office before adding a registration.")}</Muted>}
       <Button
-        label={t("Add tax registration")}
-        disabled={!state || !confirmed || busy}
+        label={t(tax.livemode === false ? "Add sandbox registration" : "Add registration")}
+        disabled={!state || !confirmed || busy || tax.settings_status !== "active"}
         loading={add.isPending}
         onPress={() => add.mutate()}
       />
@@ -462,7 +470,7 @@ function TaxSettings({
       )}
       <SheetPresence>{!!ending && (
         <Sheet
-          title={t("End registration")}
+          title={t("End {{state}} registration?", { state: tax.active_registrations.find((registration) => registration.id === ending)?.state ?? tax.active_registrations.find((registration) => registration.id === ending)?.country ?? t("Tax") })}
           busy={end.isPending}
           onClose={() => {
             setEnding(null);
@@ -470,13 +478,19 @@ function TaxSettings({
             setEndConfirmed(false);
           }}
         >
-          <Muted>
+          <Muted>{t("Stripe keeps the registration record but stops using it for tax calculations after it expires.")}</Muted>
+          <View style={{ padding: 12, borderRadius: 8, borderWidth: 1, borderColor: colors.warning, backgroundColor: colors["warning-subtle"] }}>
+          <Label style={{ fontSize: 12, lineHeight: 20, color: colors.warning }}>
             {t(
-              "Ending this registration affects future tax calculations. Existing transactions are unchanged.",
+              "This affects future calculations only. Existing payments, tax transactions, refunds, reports, and audit history are not changed. Ending it in Dation does not deregister the business with a government authority.",
             )}
-          </Muted>
+          </Label>
+          </View>
           <Field
-            label={t("Reason")}
+            label={t("Reason for ending registration")}
+            required
+            placeholder={t("For example: registration closed with the state")}
+            style={{ minHeight: 80, textAlignVertical: "top" }}
             value={reason}
             maxLength={500}
             multiline
@@ -484,7 +498,7 @@ function TaxSettings({
             onChangeText={setReason}
           />
           <CheckField
-            label={t("I confirm this tax registration should end.")}
+            label={t(tax.livemode === false ? "I understand this changes Stripe sandbox calculations only." : "I confirm the business has separately handled any required deregistration or tax-authority obligations.")}
             value={endConfirmed}
             disabled={end.isPending}
             onChange={setEndConfirmed}
@@ -494,6 +508,12 @@ function TaxSettings({
               {errorText(end.error, t("Unable to load. Try again."))}
             </Label>
           )}
+          <Button
+            variant="ghost"
+            label={t("Cancel")}
+            disabled={end.isPending}
+            onPress={() => { setEnding(null); setReason(""); setEndConfirmed(false); }}
+          />
           <Button
             variant="danger"
             label={t("End registration")}

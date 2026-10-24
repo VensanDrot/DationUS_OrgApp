@@ -22,6 +22,7 @@ export type ChoiceItem = { id: string; label: string; detail?: string };
 type Props = {
   label: string;
   placeholder?: string;
+  emptyMessage?: string;
   value: ChoiceItem | null;
   onChange: (value: ChoiceItem) => void;
   load: (
@@ -31,6 +32,7 @@ type Props = {
   queryKey: unknown[];
   disabled?: boolean;
   minSearchLength?: number;
+  searchable?: boolean;
 };
 export function Choice(props: Props) {
   const [open, setOpen] = useState(false);
@@ -155,6 +157,8 @@ function Choices({
   onChange,
   close,
   minSearchLength = 0,
+  searchable = true,
+  emptyMessage,
 }: Props & { close: (after?: () => void) => void }) {
   const t = useT();
   const { colors } = useTheme();
@@ -164,13 +168,14 @@ function Choices({
   const q = useQuery({
     queryKey: [...queryKey, search, page],
     queryFn: () => load(search, page),
-    enabled: search.trim().length >= minSearchLength,
+    enabled: !searchable || search.trim().length >= minSearchLength,
   });
   return (
     <SafeAreaView
       style={{ flex: 1, backgroundColor: colors.surface, padding: 20, gap: 12 }}
     >
       <Label style={{ fontSize: 20, fontWeight: "700" }}>{label}</Label>
+      {searchable && <>
       <Field label={t("Search")} value={draft} onChangeText={setDraft} />
       <Button
         label={t("Search")}
@@ -179,6 +184,7 @@ function Choices({
           setPage(1);
         }}
       />
+      </>}
       {q.isFetching ? <LoadingState /> : null}
       {q.error ? (
         <>
@@ -230,9 +236,9 @@ function Choices({
           !q.isFetching && !q.error ? (
             <Muted>
               {t(
-                search.trim().length < minSearchLength
+                searchable && search.trim().length < minSearchLength
                   ? "Enter at least two characters to search."
-                  : "No results found.",
+                  : page === 1 && !q.data?.has_more ? emptyMessage ?? "No results found." : "No results found.",
               )}
             </Muted>
           ) : null

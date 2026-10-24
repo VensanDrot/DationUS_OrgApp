@@ -4,6 +4,7 @@ import { DashboardConfirm } from "../components/DashboardConfirm";
 import { LoadingState } from "../components/LoadingState";
 import { Pressable, View, useWindowDimensions } from "react-native";
 import {
+  AlertTriangle,
   CalendarClock,
   ArrowRight,
   XCircle,
@@ -463,7 +464,7 @@ function Dashboard() {
           />
         )}
       </View>
-      {branchData.error && (
+      {branchData.error && !failed && (
         <Label accessibilityRole="alert">
           {errorText(branchData.error, t("Unable to load. Try again."))}
         </Label>
@@ -483,11 +484,13 @@ function Dashboard() {
               {t("Choose a date range of up to one year.")}
             </Label>
           ) : failed ? (
-            <Card>
-              <Label accessibilityRole="alert">
-                {errorText(failed, t("Unable to load. Try again."))}
+            <Card style={{ alignItems: "center", borderColor: colors.danger, backgroundColor: colors["danger-subtle"], paddingVertical: 32 }}>
+              <AlertTriangle size={24} color={colors.danger} />
+              <Label accessibilityRole="alert" style={{ textAlign: "center", fontFamily: fonts.semibold }}>
+                {t("Dashboard data couldn't be loaded")}
               </Label>
-              <Button label={t("Try again")} onPress={refresh} />
+              <Muted style={{ textAlign: "center" }}>{t("Check your connection and try again.")}</Muted>
+              <Button secondary label={t("Try again")} onPress={refresh} />
             </Card>
           ) : loading ? (
             <LoadingState />
@@ -551,14 +554,14 @@ function Dashboard() {
                       0 && (
                       <Card>
                         <Label>
-                          {t("Stripe dispute activity is included")}
+                          {t("Disputes already reflected in business earnings")}
                         </Label>
                         <Muted>
                           {t(
-                            "Business earnings include {{amount}} of dispute withdrawals, fees, and reinstatements during this period.",
+                            (selected?.totals.dispute_adjustments_cents ?? 0) < 0 ? "Business earnings shown below already have {{amount}} deducted for net dispute activity this period. This includes withdrawals, fees and any funds returned. Do not subtract this amount again." : "Business earnings shown below already include {{amount}} added back from net dispute activity this period. This includes funds returned, withdrawals and fees. Do not add this amount again.",
                             {
                               amount: money(
-                                selected?.totals.dispute_adjustments_cents ?? 0,
+                                Math.abs(selected?.totals.dispute_adjustments_cents ?? 0),
                               ),
                             },
                           )}
@@ -731,10 +734,12 @@ function Dashboard() {
               )}
               {tab === "operations" && (
                 <>
-                  <Card>
+                  <Card style={{ padding: 0, gap: 0, overflow: "hidden" }}>
+                    <View style={{ padding: 20, gap: 4, borderBottomWidth: 1, borderColor: colors.border }}>
                     {heading("Today’s booking status")}
                     <Muted>{t("Each branch uses its own local date.")}</Muted>
-                    <ResponsiveGrid minWidth={150} max={7}>
+                    </View>
+                    <ResponsiveGrid minWidth={150} max={widePanels ? 7 : 3} dividers={colors.border} fullWidthLast={!widePanels}>
                       {([
                         ["PENDING", "Pending", "warning", "Created bookings that still need staff confirmation."],
                         ["CONFIRMED", "Confirmed", "info", "Accepted bookings that have not started yet."],
@@ -743,7 +748,7 @@ function Dashboard() {
                         ["CANCELLED", "Cancelled", "danger", "Appointments cancelled by the customer or business."],
                         ["NO_SHOW", "No show", "text-subtle", "Confirmed customers who did not attend."],
                       ] as const).map(([status, label, tone, description]) => (
-                        <View key={status} style={{ paddingVertical: 12, gap: 8 }}>
+                        <View key={status} style={{ paddingVertical: 12, paddingHorizontal: 16, gap: 8 }}>
                           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                             <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors[tone] }} />
                             <Muted style={{ fontSize: 12, flex: 1 }}>{t(label)}</Muted>
@@ -754,7 +759,7 @@ function Dashboard() {
                           <Label style={{ fontSize: 20, fontFamily: fonts.semibold }}>{today.data?.status_counts[status] ?? 0}</Label>
                         </View>
                       ))}
-                      <View style={{ paddingVertical: 12, gap: 8 }}>
+                      <View style={{ paddingVertical: 12, paddingHorizontal: 16, gap: 8 }}>
                         <Muted style={{ fontSize: 12 }}>{t("Booked value today")}</Muted>
                         <Label style={{ fontSize: 20, fontFamily: fonts.semibold }}>{today.data?.booked_value_by_currency.length ? values(today.data.booked_value_by_currency) : money(0, "USD")}</Label>
                       </View>
@@ -789,7 +794,7 @@ function Dashboard() {
               {tab === "performance" && (
                 <>
                   <Card>
-                    <ResponsiveGrid max={4} minWidth={220}>
+                    <ResponsiveGrid max={widePanels ? 4 : 2} minWidth={220}>
                       {[
                         { label: "Booked value", Icon: CircleDollarSign, description: "Value of non-cancelled bookings in {{range}}.", amounts: summary.data?.current.booked_value_by_currency ?? [], change: summary.data?.changes.booked_value_percent_by_currency.find(r => r.currency === performanceCurrency)?.percent ?? null, active: Boolean(summary.data?.current.booked_value_by_currency.length) },
                         { label: "Completed value", Icon: CheckCircle2, description: "Value of completed appointments in {{range}}.", amounts: summary.data?.current.completed_value_by_currency ?? [], change: summary.data?.changes.completed_count_percent ?? null, active: Boolean(summary.data?.current.completed_count) },
@@ -810,7 +815,7 @@ function Dashboard() {
                       })}
                     </ResponsiveGrid>
                   </Card>
-                  <ResponsiveGrid max={2} minWidth={380}>
+                  <ResponsiveGrid max={widePanels ? 2 : 1} minWidth={380}>
                     <Card>
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
                         <View style={{ flex: 1 }}>{heading("Worker utilization")}</View>

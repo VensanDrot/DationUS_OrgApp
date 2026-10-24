@@ -13,6 +13,7 @@ import { Field } from "../../components/Field";
 import { api, useSession, errorText } from "../../lib/session";
 import { rememberInvite, validInviteToken } from "../../lib/pendingInvite";
 import { refreshTeamAccess } from "../../lib/team/refreshAccess";
+import { usePreferences } from "../../lib/preferences";
 import { useT } from "../../lib/i18n";
 import type { InvitePreview } from "../../types/team.types";
 export default function Page() {
@@ -21,6 +22,7 @@ export default function Page() {
 }
 function Invite({ token }: { token: string }) {
   const { colors } = useTheme();
+  const locale = usePreferences((state) => state.locale);
   const t = useT(),
     user = useSession((s) => s.user),
     cache = useQueryClient();
@@ -176,7 +178,7 @@ function Invite({ token }: { token: string }) {
               </View>
             </View>
             <Label>
-              {t("{inviter} has invited you to join {organization}.", {
+              {t("{{inviter}} has invited you to join {{organization}}.", {
                 inviter: q.data.inviter_name,
                 organization: q.data.organization.name,
               })}
@@ -193,7 +195,7 @@ function Invite({ token }: { token: string }) {
                   </Label>
                   {q.data.staff.branches.length ? (
                     <Muted style={{ fontSize: 12 }}>
-                      {t("Access to {branches}", {
+                      {t("Access to {{branches}}", {
                         branches: q.data.staff.branches
                           .map((b) => b.name)
                           .join(", "),
@@ -213,7 +215,7 @@ function Invite({ token }: { token: string }) {
                   </Label>
                   {q.data.worker.branches.length ? (
                     <Muted style={{ fontSize: 12 }}>
-                      {t("Takes bookings at {branches}", {
+                      {t("Takes bookings at {{branches}}", {
                         branches: q.data.worker.branches
                           .map((b) => b.name)
                           .join(", "),
@@ -244,7 +246,7 @@ function Invite({ token }: { token: string }) {
                     textTransform: "uppercase",
                   }}
                 >
-                  {t("Message from {name}", { name: q.data.inviter_name })}
+                  {t("Message from {{name}}", { name: q.data.inviter_name })}
                 </Muted>
                 <Label style={{ fontStyle: "italic" }}>{q.data.message}</Label>
               </View>
@@ -302,8 +304,8 @@ function Invite({ token }: { token: string }) {
               </View>
             )}
             <Muted style={{ fontSize: 11, textAlign: "center" }}>
-              {t("This invitation expires on {date}", {
-                date: new Date(q.data.expires_at).toLocaleDateString(),
+              {t("This invitation expires on {{date}}", {
+                date: new Date(q.data.expires_at).toLocaleDateString(locale),
               })}
             </Muted>
           </View>

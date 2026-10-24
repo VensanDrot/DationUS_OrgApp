@@ -1,6 +1,7 @@
-import { Plus, UsersRound } from "lucide-react-native";
+import { Plus, UsersRound, ChevronDown, ChevronRight } from "lucide-react-native";
 import { useTheme } from "../design/theme";
-import { View } from "react-native";
+import { View, Pressable } from "react-native";
+import { CollapsibleContent } from "./CollapsibleContent";
 import { ResponsiveFields } from "./ResponsiveFields";
 import { LoadingState } from "./LoadingState";
 import { useState } from "react";
@@ -206,6 +207,7 @@ function Content({ creating }: { creating: boolean }) {
           ) : null}
           {branch && service?.kind === "CLASS" ? (
             <Choice
+              searchable={false}
               label={t("Class session")}
               value={session}
               onChange={(v) => {
@@ -362,8 +364,9 @@ function Content({ creating }: { creating: boolean }) {
               description={t("Requests matching your filters will appear here in arrival order.")}
             >{permits(org,["CREATE_BOOKING"]) ? <Button label={t("Add to waitlist")} leading={<Plus size={16} color="#fff"/>} onPress={()=>router.push("/waitlist/new")} /> : null}</EmptyState></Card>
           ) : (
-            q.data.items.map((e) => (
-              <Card key={e.id}>
+            <Card style={{padding:20}}>
+            {q.data.items.map((e) => (
+              <Card key={e.id} style={{padding:16,gap:16}}>
                 <Label style={{ fontWeight: "700" }}>
                   {e.customer.first_name} {e.customer.last_name} ·{" "}
                   {e.service.name}
@@ -379,6 +382,7 @@ function Content({ creating }: { creating: boolean }) {
                     <Button
                       variant="outline"
                       label={t("Remove from waitlist")}
+                      style={{alignSelf:"flex-start"}}
                       loading={remove.isPending}
                       onPress={() => remove.mutate(e.id)}
                     />
@@ -398,7 +402,8 @@ function Content({ creating }: { creating: boolean }) {
                   />
                 ) : null}
               </Card>
-            ))
+            ))}
+            </Card>
           )}
           <Pagination
         total={q.data?.total ?? 0}
@@ -417,6 +422,7 @@ function Content({ creating }: { creating: boolean }) {
   );
 }
 function MatchBooking({ entryId }: { entryId: string }) {
+  const {colors} = useTheme();
   const org = useOrganization((s) => s.organization)!,
     t = useT(),
     locale = usePreferences((s) => s.locale),
@@ -434,19 +440,22 @@ function MatchBooking({ entryId }: { entryId: string }) {
   });
   return (
     <>
-      <Button
-        variant="ghost"
-        label={t("Link an existing matching booking")}
-        onPress={() => setOpen(!open)}
-      />
-      {open ? (
-        <>
+      <View style={{borderTopWidth:1,borderColor:colors.border,paddingTop:12,gap:12}}>
+      <Pressable accessibilityRole="button" accessibilityState={{expanded:open}}
+        onPress={() => setOpen(!open)} style={{flexDirection:"row",alignItems:"center",gap:6,minHeight:44}}>
+        {open ? <ChevronDown size={14} color={colors.brand}/> : <ChevronRight size={14} color={colors.brand}/>}
+        <Label style={{color:colors.brand,flexShrink:1}}>{t("Link an existing matching booking")}</Label>
+      </Pressable>
+      <CollapsibleContent open={open} lazy>
+        <View style={{gap:12}}>
           <Muted>
             {t(
               "Already booked? Link the matching booking to close this request.",
             )}
           </Muted>
           <Choice
+            searchable={false}
+            disabled={save.isPending}
             label={t("Link an existing matching booking")}
             value={selected}
             onChange={setSelected}
@@ -486,8 +495,9 @@ function MatchBooking({ entryId }: { entryId: string }) {
             loading={save.isPending}
             onPress={() => save.mutate()}
           />
-        </>
-      ) : null}
+        </View>
+      </CollapsibleContent>
+      </View>
     </>
   );
 }

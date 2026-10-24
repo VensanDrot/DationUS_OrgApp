@@ -317,32 +317,41 @@
       {
         "heading": false,
         "text": "Select the organization from the sidebar.",
-        "kind": "bullet",
-        "href": ""
+        "kind": "numbered",
+        "href": "",
+        "ordinal": 1
       },
       {
         "heading": false,
         "text": "Open Settings, then the Booking tab.",
-        "kind": "paragraph",
-        "href": ""
+        "kind": "numbered",
+        "href": "",
+        "ordinal": 2,
+        "emphasis": [
+          "Settings",
+          "Booking"
+        ]
       },
       {
         "heading": false,
         "text": "Choose whether the future public website may accept bookings.",
-        "kind": "bullet",
-        "href": ""
+        "kind": "numbered",
+        "href": "",
+        "ordinal": 3
       },
       {
         "heading": false,
         "text": "If Stripe is connected, choose whether online payment is offered during booking.",
-        "kind": "bullet",
-        "href": ""
+        "kind": "numbered",
+        "href": "",
+        "ordinal": 4
       },
       {
         "heading": false,
         "text": "Select how customers normally pay, configure any deposit terms, and save the booking defaults.",
-        "kind": "bullet",
-        "href": ""
+        "kind": "numbered",
+        "href": "",
+        "ordinal": 5
       },
       {
         "heading": true,
@@ -353,32 +362,40 @@
       {
         "heading": false,
         "text": "Open the branch or service that should behave differently.",
-        "kind": "bullet",
-        "href": ""
+        "kind": "numbered",
+        "href": "",
+        "ordinal": 1
       },
       {
         "heading": false,
         "text": "Find Online booking overrides (advanced).",
-        "kind": "paragraph",
-        "href": ""
+        "kind": "numbered",
+        "href": "",
+        "ordinal": 2,
+        "emphasis": [
+          "Online booking overrides (advanced)"
+        ]
       },
       {
         "heading": false,
         "text": "Turn on only the override you need. Leaving it off continues to inherit the broader default.",
-        "kind": "bullet",
-        "href": ""
+        "kind": "numbered",
+        "href": "",
+        "ordinal": 3
       },
       {
         "heading": false,
         "text": "For one service at one branch, edit that service from the branch Services tab. This is the highest-priority payment rule.",
-        "kind": "bullet",
-        "href": ""
+        "kind": "numbered",
+        "href": "",
+        "ordinal": 4
       },
       {
         "heading": false,
         "text": "Save, then check the effective source shown on a newly created booking or policy preview.",
-        "kind": "bullet",
-        "href": ""
+        "kind": "numbered",
+        "href": "",
+        "ordinal": 5
       },
       {
         "heading": true,
@@ -389,32 +406,40 @@
       {
         "heading": false,
         "text": "Open the booking and find its Payment section.",
-        "kind": "bullet",
-        "href": ""
+        "kind": "numbered",
+        "href": "",
+        "ordinal": 1
       },
       {
         "heading": false,
         "text": "Select Request online payment.",
-        "kind": "paragraph",
-        "href": ""
+        "kind": "numbered",
+        "href": "",
+        "ordinal": 2,
+        "emphasis": [
+          "Request online payment"
+        ]
       },
       {
         "heading": false,
         "text": "Confirm the amount and whether the customer may choose a tip.",
-        "kind": "bullet",
-        "href": ""
+        "kind": "numbered",
+        "href": "",
+        "ordinal": 3
       },
       {
         "heading": false,
         "text": "Create the request. The QR code and checkout link use the same payment request.",
-        "kind": "bullet",
-        "href": ""
+        "kind": "numbered",
+        "href": "",
+        "ordinal": 4
       },
       {
         "heading": false,
         "text": "Email delivery is selected by default when the customer has an email address. The payment ledger updates after Stripe confirms payment.",
-        "kind": "bullet",
-        "href": ""
+        "kind": "numbered",
+        "href": "",
+        "ordinal": 5
       },
       {
         "heading": true,
@@ -425,26 +450,34 @@
       {
         "heading": false,
         "text": "Open the booking and choose the No-show status action.",
-        "kind": "bullet",
-        "href": ""
+        "kind": "numbered",
+        "href": "",
+        "ordinal": 1
       },
       {
         "heading": false,
         "text": "Review the snapshotted fee and where it came from.",
-        "kind": "bullet",
-        "href": ""
+        "kind": "numbered",
+        "href": "",
+        "ordinal": 2
       },
       {
         "heading": false,
         "text": "Choose Apply fee or Waive fee. A waiver requires a reason.",
-        "kind": "paragraph",
-        "href": ""
+        "kind": "numbered",
+        "href": "",
+        "ordinal": 3,
+        "emphasis": [
+          "Apply fee",
+          "Waive fee"
+        ]
       },
       {
         "heading": false,
         "text": "Confirm the action. Applying a fee records the amount owed; charging a saved card still requires an eligible card and the server-generated charge preview.",
-        "kind": "bullet",
-        "href": ""
+        "kind": "numbered",
+        "href": "",
+        "ordinal": 4
       },
       {
         "heading": true,
@@ -455,26 +488,30 @@
       {
         "heading": false,
         "text": "For a refund, open the booking payment activity and choose the eligible payment to refund.",
-        "kind": "bullet",
-        "href": ""
+        "kind": "numbered",
+        "href": "",
+        "ordinal": 1
       },
       {
         "heading": false,
         "text": "Enter the permitted amount and reason. Partial refunds preserve the remaining paid balance; full refunds block another online checkout for that allocation.",
-        "kind": "bullet",
-        "href": ""
+        "kind": "numbered",
+        "href": "",
+        "ordinal": 2
       },
       {
         "heading": false,
         "text": "For rebooking, use the booking's Rebook action, choose the new worker and time, then confirm.",
-        "kind": "bullet",
-        "href": ""
+        "kind": "numbered",
+        "href": "",
+        "ordinal": 3
       },
       {
         "heading": false,
         "text": "The new booking remains linked to the original so the history is traceable in both directions.",
-        "kind": "bullet",
-        "href": ""
+        "kind": "numbered",
+        "href": "",
+        "ordinal": 4
       }
     ],
     "icon": "ListChecks"
@@ -534,13 +571,19 @@
         "heading": false,
         "text": "Restore previous setup — bring back the branches, workers, and prices exactly as they were before.",
         "kind": "bullet",
-        "href": ""
+        "href": "",
+        "emphasis": [
+          "Restore previous setup"
+        ]
       },
       {
         "heading": false,
         "text": "Start fresh — clear out the old branch/worker attachments and scoped prices so you can reconfigure from scratch. Past bookings and the audit history for this service are never affected either way.",
         "kind": "bullet",
-        "href": ""
+        "href": "",
+        "emphasis": [
+          "Start fresh"
+        ]
       },
       {
         "heading": false,
@@ -572,32 +615,53 @@
       {
         "heading": false,
         "text": "Open Services, choose a service, then open its Add-ons tab.",
-        "kind": "paragraph",
-        "href": ""
+        "kind": "numbered",
+        "href": "",
+        "ordinal": 1,
+        "emphasis": [
+          "Services",
+          "Add-ons"
+        ]
       },
       {
         "heading": false,
         "text": "Use Add-ons to create the service defaults: name, description, additional time, and additional price.",
-        "kind": "bullet",
-        "href": ""
+        "kind": "numbered",
+        "href": "",
+        "ordinal": 2,
+        "emphasis": [
+          "Add-ons"
+        ]
       },
       {
         "heading": false,
         "text": "Open Exceptions and choose a branch or worker assignment.",
-        "kind": "bullet",
-        "href": ""
+        "kind": "numbered",
+        "href": "",
+        "ordinal": 3,
+        "emphasis": [
+          "Exceptions"
+        ]
       },
       {
         "heading": false,
         "text": "Turn Offered off when that location or worker cannot provide the add-on. Choose Edit to set a different time or price.",
-        "kind": "paragraph",
-        "href": ""
+        "kind": "numbered",
+        "href": "",
+        "ordinal": 4,
+        "emphasis": [
+          "Offered"
+        ]
       },
       {
         "heading": false,
         "text": "Use Restore inherited defaults to clear a specific setting.",
-        "kind": "bullet",
-        "href": ""
+        "kind": "numbered",
+        "href": "",
+        "ordinal": 5,
+        "emphasis": [
+          "Restore inherited defaults"
+        ]
       },
       {
         "heading": false,
@@ -689,14 +753,21 @@
       {
         "heading": false,
         "text": "Open Team, then choose Roles & permissions.",
-        "kind": "paragraph",
-        "href": ""
+        "kind": "bullet",
+        "href": "",
+        "emphasis": [
+          "Team",
+          "Roles & permissions"
+        ]
       },
       {
         "heading": false,
         "text": "Select Custom role, enter a clear name and description, and choose its access.",
-        "kind": "paragraph",
-        "href": ""
+        "kind": "bullet",
+        "href": "",
+        "emphasis": [
+          "Custom role"
+        ]
       },
       {
         "heading": false,
@@ -756,7 +827,10 @@
         "heading": false,
         "text": "Card and payment details on a booking are billing information. A team member needs effective View billing access to see them, even if they can otherwise view bookings.",
         "kind": "note",
-        "href": ""
+        "href": "",
+        "emphasis": [
+          "View billing"
+        ]
       }
     ],
     "icon": "Users"
@@ -801,25 +875,37 @@
         "heading": false,
         "text": "CONFIRMED — upcoming, nothing has happened yet.",
         "kind": "bullet",
-        "href": ""
+        "href": "",
+        "emphasis": [
+          "CONFIRMED"
+        ]
       },
       {
         "heading": false,
         "text": "COMPLETED — the appointment happened; any remaining balance can now be collected.",
         "kind": "bullet",
-        "href": ""
+        "href": "",
+        "emphasis": [
+          "COMPLETED"
+        ]
       },
       {
         "heading": false,
         "text": "CANCELLED — called off before the appointment; a cancellation fee may apply depending on how much notice was given.",
         "kind": "bullet",
-        "href": ""
+        "href": "",
+        "emphasis": [
+          "CANCELLED"
+        ]
       },
       {
         "heading": false,
         "text": "NO_SHOW — the customer didn't show up; a no-show fee may apply.",
         "kind": "bullet",
-        "href": ""
+        "href": "",
+        "emphasis": [
+          "NO_SHOW"
+        ]
       },
       {
         "heading": true,
@@ -885,13 +971,19 @@
         "heading": false,
         "text": "Accept bookings on your public website controls whether customers can create bookings online. Staff booking is unaffected.",
         "kind": "bullet",
-        "href": ""
+        "href": "",
+        "emphasis": [
+          "Accept bookings on your public website"
+        ]
       },
       {
         "heading": false,
         "text": "Offer online payment during booking controls payment at public checkout. When off, customers can still book without paying and your saved payment rule is preserved.",
         "kind": "bullet",
-        "href": ""
+        "href": "",
+        "emphasis": [
+          "Offer online payment during booking"
+        ]
       },
       {
         "heading": true,
@@ -902,32 +994,47 @@
       {
         "heading": false,
         "text": "Book without online payment - confirm immediately and collect later outside the public checkout.",
-        "kind": "paragraph",
-        "href": ""
+        "kind": "bullet",
+        "href": "",
+        "emphasis": [
+          "Book without online payment"
+        ]
       },
       {
         "heading": false,
         "text": "Customer chooses - offer Pay now for the full total or Book and pay later. Neither choice is forced.",
         "kind": "bullet",
-        "href": ""
+        "href": "",
+        "emphasis": [
+          "Customer chooses"
+        ]
       },
       {
         "heading": false,
         "text": "Payment due later - confirm first, with payment becoming due after booking, before the appointment, or after completion.",
         "kind": "bullet",
-        "href": ""
+        "href": "",
+        "emphasis": [
+          "Payment due later"
+        ]
       },
       {
         "heading": false,
         "text": "Deposit required - require a fixed amount or percentage before confirmation.",
         "kind": "bullet",
-        "href": ""
+        "href": "",
+        "emphasis": [
+          "Deposit required"
+        ]
       },
       {
         "heading": false,
         "text": "Full payment required - require the full service price before confirmation.",
         "kind": "bullet",
-        "href": ""
+        "href": "",
+        "emphasis": [
+          "Full payment required"
+        ]
       },
       {
         "heading": false,
@@ -1008,31 +1115,46 @@
         "heading": false,
         "text": "Tax head office identifies the business location Stripe uses for tax settings. It can differ from service branches.",
         "kind": "bullet",
-        "href": ""
+        "href": "",
+        "emphasis": [
+          "Tax head office"
+        ]
       },
       {
         "heading": false,
         "text": "Branch address identifies where an in-person appointment is fulfilled and is supplied to each tax calculation.",
         "kind": "bullet",
-        "href": ""
+        "href": "",
+        "emphasis": [
+          "Branch address"
+        ]
       },
       {
         "heading": false,
         "text": "Tax registration tells Stripe the jurisdiction where the business is registered and authorized to collect tax. Stripe uses applicable active registrations when calculating tax.",
         "kind": "bullet",
-        "href": ""
+        "href": "",
+        "emphasis": [
+          "Tax registration"
+        ]
       },
       {
         "heading": false,
         "text": "State coverage must match the appointment branch. For example, a New York branch without an active New York registration will not collect New York tax through Stripe Tax. Do not add a registration until the business is registered or required to collect there.",
         "kind": "bullet",
-        "href": ""
+        "href": "",
+        "emphasis": [
+          "State coverage"
+        ]
       },
       {
         "heading": false,
         "text": "Service tax category tells Stripe what is being sold. The category, branch location, and active registrations work together to calculate tax.",
         "kind": "bullet",
-        "href": ""
+        "href": "",
+        "emphasis": [
+          "Service tax category"
+        ]
       },
       {
         "heading": true,
@@ -1043,26 +1165,30 @@
       {
         "heading": false,
         "text": "Complete the business registration with the appropriate tax authority outside Dation.",
-        "kind": "bullet",
-        "href": ""
+        "kind": "numbered",
+        "href": "",
+        "ordinal": 1
       },
       {
         "heading": false,
         "text": "Open Organization settings, Payments, and save the tax head office.",
-        "kind": "bullet",
-        "href": ""
+        "kind": "numbered",
+        "href": "",
+        "ordinal": 2
       },
       {
         "heading": false,
         "text": "Select the registered state, read the confirmation, and add the registration.",
-        "kind": "bullet",
-        "href": ""
+        "kind": "numbered",
+        "href": "",
+        "ordinal": 3
       },
       {
         "heading": false,
         "text": "Verify each branch has a complete address and every paid service has the correct Stripe Tax category.",
-        "kind": "bullet",
-        "href": ""
+        "kind": "numbered",
+        "href": "",
+        "ordinal": 4
       },
       {
         "heading": true,
@@ -1141,25 +1267,25 @@
       },
       {
         "heading": true,
-        "text": "Foundation built, customer flow still planned",
+        "text": "Customer checkout",
         "kind": "heading",
         "href": ""
       },
       {
         "heading": false,
-        "text": "The public customer booking website and its final Pay now or Book and pay later screen.",
+        "text": "The customer website supports online booking with Pay now or Pay later when allowed by the booking policy.",
         "kind": "bullet",
         "href": ""
       },
       {
         "heading": false,
-        "text": "Automatic collection or reminders for every pay-later due trigger.",
+        "text": "Payment options depend on the current booking policy and payment setup.",
         "kind": "bullet",
         "href": ""
       },
       {
         "heading": false,
-        "text": "Checkout holds are enforced by the backend today. A future customer website must acquire a hold when Pay now checkout starts, pass its token when creating the booking, and release it when the customer chooses Pay later or leaves checkout. Holds last 5 to 20 minutes, never extend when reopened, block staff and customer availability, and expire without creating a booking.",
+        "text": "The customer website temporarily holds the selected time during checkout. The server checks the hold when confirming the booking. An expired hold does not create a booking; the customer must select an available time again.",
         "kind": "note",
         "href": ""
       }

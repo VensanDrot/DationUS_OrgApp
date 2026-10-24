@@ -470,7 +470,7 @@ function BookingsContent() {
       {view === "list" && (
         <View style={{ gap: 12 }}>
           <BookingFiltersPanel open={filtersOpen} onToggle={() => setFiltersOpen(value => !value)} title={t("Filters")}
-            summary={activeFilters ? t("{count} active", { count: activeFilters }) : t("All bookings")}>
+            summary={activeFilters ? t("{{count}} active", { count: activeFilters }) : t("All bookings")}>
               <ResponsiveFields columns={5}>
                 <OptionPicker
                   label={t("Branch")}
@@ -486,11 +486,13 @@ function BookingsContent() {
                 />
                 <DateField
                   label={t("From")}
+                  placeholder={t("Any start date")}
                   value={from}
                   onChange={(value) => update({ from: value })}
                 />
                 <DateField
                   label={t("To")}
+                  placeholder={t("Any end date")}
                   value={to}
                   onChange={(value) => update({ to: value })}
                 />

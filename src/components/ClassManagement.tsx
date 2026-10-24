@@ -4,7 +4,7 @@ import { ClassActivity } from "./ClassActivity";
 import { StatusBadge } from "./StatusBadge";
 import { EnrollmentDirectoryRow } from "./EnrollmentDirectoryRow";
 import { useTheme } from "../design/theme";
-import { Ellipsis, Plus, CalendarClock, XCircle, UsersRound } from "lucide-react-native";
+import { AlertTriangle, Ellipsis, Plus, CalendarClock, XCircle, UsersRound } from "lucide-react-native";
 import { SheetPresence } from "./SheetPresence";
 import { View, useWindowDimensions } from "react-native";
 import { ResponsiveFields } from "./ResponsiveFields";
@@ -354,6 +354,7 @@ function ReserveAttendee({
   session: ClassSessionDetail;
   onClose: () => void;
 }) {
+  const { dark, colors } = useTheme();
   const t = useT(),
     action = useWorkspaceAction(["CREATE_BOOKING"]),
     [customer, setCustomer] = useState<ChoiceItem | null>(null),
@@ -372,7 +373,7 @@ function ReserveAttendee({
       return data;
     }, { branchId: s.branch_id, serviceId: s.service_id, courseId: s.series?.billing_mode === "COURSE" ? s.series.id : undefined }),
   });
-  const noEnrollments = covered && eligible.isSuccess && eligible.data.length === 0;
+  const noEnrollments = covered && eligible.isSuccess && !eligible.isFetching && eligible.data.length === 0;
   return (
     <Sheet title={t("Reserve attendee")} busy={action.busy} onClose={onClose}>
       <Muted>
@@ -423,9 +424,16 @@ function ReserveAttendee({
           disabled={locked}
         />
       )}
-      {covered && eligible.isPending ? <LoadingState /> : null}
-      {covered && eligible.error ? <ErrorState message={errorText(eligible.error, t("Unable to load. Try again."))} onRetry={() => void eligible.refetch()} /> : null}
-      {noEnrollments ? <Muted>{t("Enroll and activate the customer for this")} {t(s.series?.billing_mode === "COURSE" ? "course" : "membership")} {t("before reserving a visit.")}</Muted> : null}
+      {covered && eligible.isFetching ? <LoadingState /> : null}
+      {covered && eligible.error && !eligible.isFetching ? (
+        <Card style={{ alignItems: "center", borderColor: colors.danger, backgroundColor: colors["danger-subtle"], paddingVertical: 32 }}>
+          <AlertTriangle size={24} color={colors.danger} />
+          <Label accessibilityRole="alert" style={{ textAlign: "center", fontWeight: "600" }}>{t("Unable to load. Try again.")}</Label>
+          <Muted style={{ textAlign: "center" }}>{t("Check your connection and try again.")}</Muted>
+          <Button secondary label={t("Try again")} onPress={() => void eligible.refetch()} />
+        </Card>
+      ) : null}
+      {noEnrollments ? <View style={{ borderWidth: 1, borderColor: dark ? "#78350f" : "#fcd34d", backgroundColor: dark ? "rgba(69, 26, 3, 0.3)" : "#fffbeb", borderRadius: 12, padding: 12 }}><Label style={{ color: dark ? "#fde68a" : "#78350f" }}>{t(s.series?.billing_mode === "COURSE" ? "Enroll and activate the customer for this course before reserving a visit." : "Enroll and activate the customer for this membership before reserving a visit.")}</Label></View> : null}
       {covered && enrollment ? (
         <Card>
           <Label style={{ fontWeight: "600" }}>{`${enrollment.customer.first_name} ${enrollment.customer.last_name ?? ""}`.trim()}</Label>
@@ -1085,7 +1093,7 @@ function EnrollmentCreate() {
         <ResponsiveFields phoneColumns={2}><DateField label={t("Date")} value={date} disabled={locked} onChange={v=>{setDate(v);setNotice("");}} /><TimeField label={t("Time")} value={time} disabled={locked} onChange={v=>{setTime(v);setNotice("");}} /></ResponsiveFields>
         <Muted style={{fontSize:12,lineHeight:16}}>{t("Unpaid reservations are released at this deadline. Partial payments remain available for refund review.")}</Muted>
       </View> : null}
-      {course && branch && service ? <Choice label={t("Course series")} value={series} disabled={locked} onChange={v=>{setSeries(v);setNotice("");}}
+      {course && branch && service ? <Choice label={t("Course series")} placeholder={t("Choose series")} searchable={false} emptyMessage="Schedule the complete course first" value={series} disabled={locked} onChange={v=>{setSeries(v);setNotice("");}}
         queryKey={["org",action.org.id,"series",branch.id,service.id]} load={async (_,page)=>{
           const {data} = await api.get<ClassSessionList>(`${base}/class-sessions`,{params:{branch_id:branch.id,service_id:service.id,status:"SCHEDULED",page,page_size:100}});
           return {items:[...new Map(data.items.filter(s=>s.series).map(s=>[s.series!.id,{id:s.series!.id,label:s.series!.name}])).values()],has_more:page*data.page_size<data.total};
