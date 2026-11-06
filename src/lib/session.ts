@@ -1,3 +1,4 @@
+import { readDeviceTrust, writeDeviceTrust } from "./trustedDeviceVault";
 import { create } from "zustand";
 import { hasBiometricSession, readRefreshToken, writeRefreshToken, clearSavedSession,
   enableBiometricSession, disableBiometricSession, forgetUnlockedKey, clearActiveSession, savedBiometricDevice, readBiometricCredential } from "./sessionVault";
@@ -93,12 +94,24 @@ export async function signIn(body: LoginRequest) {
   nativeOnly();
   if (signingOut) throw new CanceledError();
   const version = ++generation;
+  const trust = await serial(() => readDeviceTrust({ email: body.email }));
+  if (version !== generation) throw new CanceledError();
   const { data } = await transport.post<NativeSession>(
     apiUrl() + "/auth/native/login",
-    body,
+    {...body, ...(trust?.email === body.email.trim().toLowerCase() ? {trusted_device_token:trust.token} : {})},
     { headers: headers() },
   );
+  let trustSaved = false;
+  await serial(async()=>{
+    if(version===generation && body.trust_device && data.trusted_device && data.trusted_device_token) {
+      try { await writeDeviceTrust(body.email,data.user.id,data.trusted_device_token); trustSaved = true; }
+      catch { /* Optional trust storage must not prevent sign-in. */ }
+    }
+  });
   await save(data, version, true);
+  if (version !== generation) throw new CanceledError();
+  return { trustSaved };
+
 }
 export async function verifyRegistration(
   registration_token: string,

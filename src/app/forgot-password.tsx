@@ -1,3 +1,4 @@
+import {OtpInput} from "../components/OtpInput";
 import { View } from "react-native";
 import { AuthLayout } from "../components/AuthLayout";
 import { PasswordField } from "../components/PasswordField";
@@ -95,7 +96,7 @@ export default function ForgotPassword() {
               editable={!busy}
             />
           ) : !resetToken ? (
-            <Field
+            <OtpInput
               label={t("Reset code")}
               value={code}
               onChangeText={setCode}

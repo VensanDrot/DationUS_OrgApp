@@ -339,6 +339,7 @@ function Dashboard() {
           </Sheet>
         )}
       </SheetPresence>
+      {wideControls ? (
       <PageHeader
         dashboard
         title={t("Dashboard")}
@@ -356,6 +357,14 @@ function Dashboard() {
           </>
         }
       />
+      ) : (
+        <View style={{ alignItems: "flex-end" }}>
+          <Button secondary label={t("Bookings")}
+            leading={<CalendarClock size={16} color={colors.text} />}
+            onPress={() => router.push("/bookings")}
+            style={{ maxWidth: "100%" }} />
+        </View>
+      )}
       <View style={{gap: 16, borderBottomWidth: 1, borderColor: colors.border, flexDirection: wideControls ? "row" : "column", alignItems: wideControls ? "flex-end" : "stretch"}}>
       <View style={wideControls ? {flex: 1, minWidth: 0} : undefined}><Tabs bordered={false}
         value={tab}

@@ -1,3 +1,4 @@
+import {OtpInput} from "../components/OtpInput";
 import { useNow } from "../hooks/useNow";
 import { Check, MailCheck } from "lucide-react-native";
 import { useTheme } from "../design/theme";
@@ -131,19 +132,12 @@ export default function Register() {
                   "If you receive a code, enter it below. Already registered? Sign in instead.",
                 )}
               </Muted>
-              <Field
+              <OtpInput
                 label={t("Verification code")}
                 value={code}
                 onChangeText={(value) => setCode(value.replace(/\D/g, ""))}
                 keyboardType="number-pad"
                 maxLength={6}
-                style={{
-                  textAlign: "center",
-                  letterSpacing: 10,
-                  fontSize: 24,
-                  fontFamily: "Inter_600SemiBold",
-                  minHeight: 56,
-                }}
                 autoComplete="one-time-code"
                 editable={!busy}
               />

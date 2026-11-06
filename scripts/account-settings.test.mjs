@@ -23,7 +23,7 @@ test('password validation checks UTF-8 bytes, not just character count',()=>{
  assert.equal(valid('A1'+'a'.repeat(71)),false); assert.equal(valid('A1'+'😀'.repeat(18)),false);
  for(const p of ['short1A','alllowercase1','NO_NUMBERS'])assert.equal(valid(p),false);
 });
-function fixture(kind) {
+function fixture(kind, {trustCleanupFails=false}={}) {
  let slots=[],cursor=0,user={id:'user-1'},calls=[],cleared=0,routes=[],pendingRequests=[];
  let reply=async()=>({data:{}}), refreshError=null,refetches=0;
  let data=[{id:'phone-1',phone:'+1 555-123-4567',is_primary:false}];
@@ -32,6 +32,9 @@ function fixture(kind) {
  const invoke=(method,url,body)=>{calls.push({method,url,body});const p=Promise.resolve().then(()=>reply(method,url,body));pendingRequests.push(p);return p;};
  const session={useSession:{getState:()=>({user})},api:Object.fromEntries(['get','post','patch','delete'].map(m=>[m,(url,body)=>invoke(m,url,body)])),errorText:e=>e.message,discardRestoredSession:async()=>{cleared++;user=null;}};
  const deps={react,'react/jsx-runtime':{jsx,jsxs:jsx},'react-native':{View:'View',Pressable:'Pressable'},'@tanstack/react-query':{useQuery:()=>({data,isPending:false,error:null,refetch:async()=>{refetches++;return {error:refreshError};}})},'lucide-react-native':Object.fromEntries(['Eye','EyeOff','Check','Phone','Plus','Star','Trash2'].map(v=>[v,v])),'expo-router':{router:{replace:v=>routes.push(v)}},'./ui':Object.fromEntries(['Card','Label','Muted','Button'].map(v=>[v,v])),'./Field':{Field:'Field'},'./Sheet':{Sheet:'Sheet'},'./SheetPresence':{SheetPresence:'SheetPresence'},'./BiometricSettings':{BiometricSettings:'BiometricSettings'},'./PushNotifications':{PushNotificationSettings:'PushNotificationSettings'},'../lib/session':session,'../hooks/useUnsavedChanges':{useUnsavedChanges(){}},'../lib/i18n':{useT:()=>s=>s},'../design/theme':{useTheme:()=>({colors:{}}),fonts:{}},'../lib/accountSettings':helpers};
+ deps['../lib/trustedDeviceVault']={clearDeviceTrust:async id=>{assert.equal(id,'user-1');if(trustCleanupFails)throw Error('Secure storage unavailable');}};
+ deps['./OtpInput']={OtpInput:'OtpInput'};
+ deps['./TrustedDevices']={TrustedDevices:'TrustedDevices'};
  const module=load('src/components/AccountSettingsForms.tsx',deps);
  function flatten(n){if(!n||typeof n!=='object')return [];if(Array.isArray(n))return n.flatMap(flatten);return [n,...flatten(n.props?.children)];}
  const render=()=>{cursor=0;return flatten(module[kind]({userId:'user-1',email:'old@example.com'}));};
@@ -106,4 +109,12 @@ test('full US number paste submits the intended digits; invalid input never beco
  for (const input of ['+44 1234567890','555123456789','+33 12345678']) {
   const f=fixture('AccountPhones'); await f.press('Add number'); f.field('US phone number (+1)',input); assert.equal(f.button('Add').disabled,true); await f.press('Add'); assert.equal(f.calls.length,0);
  }
+});
+
+
+test('completed password change clears the obsolete session even if optional trust cleanup fails',async()=>{
+ const f=fixture('AccountSecurity',{trustCleanupFails:true});
+ f.field('Current password','Oldpass1');f.field('New password','Newpass1');f.field('Confirm new password','Newpass1');
+ await f.press('Update password');await f.settle();
+ assert.equal(f.cleared(),1);assert.equal(f.routes[0].pathname,'/login');assert.equal(f.routes[0].params.notice,'password');
 });

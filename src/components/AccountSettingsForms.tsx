@@ -1,3 +1,6 @@
+import {OtpInput} from "./OtpInput";
+import { clearDeviceTrust } from "../lib/trustedDeviceVault";
+import { TrustedDevices } from "./TrustedDevices";
 import { SheetPresence } from "./SheetPresence";
 import { useRef, useState } from "react";
 import { View, Pressable } from "react-native";
@@ -29,6 +32,10 @@ function Feedback({ message }: {
 async function returnToLogin(actor: string, notice: "email" | "password" | "sessions") {
     if (useSession.getState().user?.id !== actor)
         return;
+    // The backend already revoked trust. Optional local cleanup must not retain
+    // an obsolete session if secure storage is temporarily unavailable.
+    await clearDeviceTrust(actor).catch(() => undefined);
+    if (useSession.getState().user?.id !== actor) return;
     await discardRestoredSession();
     if (!useSession.getState().user)
         router.replace({ pathname: "/login", params: { notice } });
@@ -102,7 +109,7 @@ export function EmailChange({ userId, email, disabled = false }: {
     <SheetPresence>{open ? <Sheet busy={busy} title={t(!pending ? "Change email address" : pending.stage === "old" ? "Confirm your current email" : "Verify your new email")} onClose={() => setOpen(false)}>
       {completed ? <Muted>{t("Email updated. Sign in again with your new email address.")}</Muted> : <>
         <Muted>{t(pending ? "Enter the six-digit code sent to the email below. Your current email stays active until both steps are complete." : "First confirm the request with a code sent to your current email. Then verify the new address with a second code.")}</Muted>
-        {pending ? <><Label>{pending.email}</Label><Field label={t("Verification code")} value={code} onChangeText={v => setCode(v.replace(/\D/g, "").slice(0, 6))} keyboardType="number-pad" autoComplete="one-time-code" maxLength={6} editable={!busy && !uncertain}/></> : <Field label={t("New email address")} value={newEmail} onChangeText={setNewEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} maxLength={255} editable={!busy}/>}
+        {pending ? <><Label>{pending.email}</Label><OtpInput label={t("Verification code")} value={code} onChangeText={v => setCode(v.replace(/\D/g, "").slice(0, 6))} keyboardType="number-pad" autoComplete="one-time-code" maxLength={6} editable={!busy && !uncertain}/></> : <Field label={t("New email address")} value={newEmail} onChangeText={setNewEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} maxLength={255} editable={!busy}/>}
       </>}
       <Feedback message={message}/>
       {uncertain ? <><Muted>{t("The update could not be confirmed. Sign in again to check your account before trying another change.")}</Muted><Button label={t("Back to sign in")} disabled={busy} onPress={() => void returnToLogin(userId, "email").catch(e => setMessage(errorText(e, t("Unable to save. Try again."))))}/></> : <Button label={t(completed ? "Back to sign in" : !pending ? "Send code to current email" : pending.stage === "old" ? "Confirm current email" : "Verify & update")} loading={busy} disabled={!completed && (pending ? code.length !== 6 : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail.trim()))} onPress={() => void submit()}/>}
@@ -269,7 +276,7 @@ export function AccountSecurity({ userId }: {
     <Feedback message={message}/>
     {completed || uncertain ? <><Muted>{t(completed ? "The account change is complete. Sign in again to continue." : "The update could not be confirmed. Sign in again to check your account before trying another change.")}</Muted><Button label={t("Back to sign in")} disabled={busy} onPress={() => void returnToLogin(userId, completed ?? "sessions").catch(e => setMessage(errorText(e, t("Unable to save. Try again."))))}/></> : <Button style={{alignSelf:"flex-start"}} label={t("Update password")} loading={busy} disabled={!currentPassword || !rules.every(r => r.ok) || next !== confirm} onPress={() => void run("password")}/>}
     <Card><AccountSectionTitle>{t("Active sessions")}</AccountSectionTitle><Label>{t("Sign out of all devices")}</Label><Muted>{t("This ends every session, including this one, and revokes saved biometric sign-in on all devices.")}</Muted><Button variant="danger" label={t("Sign out everywhere")} disabled={locked} onPress={() => setConfirmLogout(true)}/></Card>
-    {!locked ? <><BiometricSettings /><PushNotificationSettings /></> : null}
+    {!locked ? <><TrustedDevices key={userId} userId={userId}/><BiometricSettings /><PushNotificationSettings /></> : null}
     <SheetPresence>{confirmLogout ? <Sheet title={t("Sign out everywhere?")} busy={busy} onClose={() => setConfirmLogout(false)}><Muted>{t("This ends every session, including this one, and revokes saved biometric sign-in on all devices.")}</Muted><Feedback message={message}/><Button variant="danger" label={t("Sign out")} loading={busy} onPress={() => void run("sessions")}/><Button variant="outline" label={t("Cancel")} disabled={busy} onPress={() => setConfirmLogout(false)}/></Sheet> : null}</SheetPresence>
   </View>;
 }

@@ -1,5 +1,7 @@
 # App parity — current acceptance checklist
 
+Cross-platform route/state audit: [full worklist](design-review/README.md) and [current evidence and pending checks](design-review/EVIDENCE.md).
+
 Updated 2026-11-05. **Full parity is not yet certified. The checklist implementation is committed; the unchecked acceptance and device gates below remain open.**
 
 The website is the reference. This document is the working checklist; [PARITY_HISTORY.md](PARITY_HISTORY.md) preserves the previous log verbatim. Historical “remaining” lists are not a current backlog: later entries supersede many of them. The [route inventory](WEB_ROUTE_INVENTORY.json) records 55 mapped website routes, including three intentional browser handoffs. Mapping is not visual acceptance.
@@ -521,3 +523,28 @@ Release/security status is separate from visual parity. [DEPENDENCIES.md](DEPEND
 
 - Updated to Expo SDK 57-compatible patch versions after CI detected newer required packages. ExpoModulesJSI 57.1.3 now handles Swift 6.4 ObjC selectors upstream; removed the obsolete local postinstall patch. Source-build configuration remains enabled.
 - App TypeScript, lint, all 597 tests and Expo dependency compatibility checks pass. This does not close physical-device, native rebuild or live Tap to Pay acceptance gates.
+
+### Trusted-device sign-in — 2026-11-06
+
+Implemented optional 30-day trust in native, organization web and customer web sign-in; security-settings device list/revoke; localized OTP and sign-in emails; restart-safe challenge aliases. Native trust is account-bound and cleared when the installation marker is missing. Automated checks: app 599 tests plus TypeScript/lint; backend 488 unit tests and 173 targeted integration tests; all web builds/test scripts passed. Simulator module resolution repaired and Russian sign-in rendered at normal text size. Full delivered-email/trust/revoke UI acceptance and physical secure-storage lifecycle remain open; do not count those as verified. See backend `docs/TRUSTED_DEVICES.md`. No commit.
+
+### Trusted-device sign-in interaction regressions
+
+Both website sign-in forms lock controls during requests, guard duplicate submissions synchronously, and discard callbacks after unmount. Organization trust-failure feedback uses submitted consent rather than mutable screen state. Native trust renders an empty box when unchecked and a checkmark only when checked. Added 18 component-harness tests across the three clients: trust availability, reset, submitted consent, pending controls, stale success/error callbacks and native checkmark behavior. Both new web suites are wired into CI. App check: 604 passing tests plus TypeScript/lint; all web builds/scripts and backend unit suite passed. This does not replace real browser/device acceptance or email delivery checks. Nothing committed.
+
+### Trusted-device follow-up: native completion races
+
+A superseded password sign-in now rejects after session-save coordination instead of resolving successfully for the old caller. Regression reproduced before the fix, then passed with the newer identity intact and no old trust token persisted. Completed account-security changes continue clearing the obsolete session if optional local trusted-device cleanup fails; server-side trust has already been revoked. App TypeScript/lint and all 606 tests pass. No backend/client-web changes in this follow-up; their suites were not rerun. Real browser/device acceptance remains open. Nothing committed.
+
+
+### OTP verification presentation — November 6, 2026
+- Sign-in verification is now a dedicated step in native, org web and customer web; credentials are hidden until Start again. Superadmin already uses a separate six-cell verification step.
+- Native sign-in, registration, password recovery and email change reuse a six-cell OTP control with a single accessible autofill/paste input. Websites retain their shared six-input controls.
+- Persistent OTP presentation requirements added to all four client AGENTS.md files. Regression coverage checks separate steps, restart consent, withdrawn trust offers and native code normalization/accessibility.
+- Native simulator currently displays an older bundle with no Metro listener on 8081; this new layout has not yet been visually verified there.
+
+### Compact OTP presentation follow-up — November 6, 2026
+- Reordered sign-in verification around the six cells and primary Verify & continue action, followed by optional trust, shared-device warning, Use another email and collapsed troubleshooting. Updated en/es/ru copy; customer trust retains its cross-business explanation.
+- Organization/customer websites visually inspected at 320px Russian, 430px English and 1280px Spanish dark mode using intercepted dummy challenges (no email or sign-in). Fixed Russian action overflow and customer browser-default back-button styling.
+- Superadmin challenge uses the same concise title/action language; its existing resend/2FA behavior remains. Native adopts the compact hierarchy and expandable help; updated native bundle still needs simulator visual acceptance.
+- All five repository check scripts pass (including 611 native tests/typecheck/lint, all website builds/test scripts and 492 backend unit tests).

@@ -178,7 +178,11 @@ for (const billing of [true, false])
       await new Promise(setImmediate);
       calls.length = 0;
       const header = nodes(dashboard).find((n) => n.type === "Header");
-      const refreshButton = nodes(header.props.actions).find(
+      assert.equal(header, undefined, "phone dashboard does not repeat the workspace title");
+      const shortcut = nodes(dashboard).find((n) => n.type === "Button" && n.props.label === "Bookings");
+      assert.ok(shortcut, "phone retains a direct Bookings shortcut");
+      assert.equal(shortcut.props.secondary, true, "navigation does not compete with dashboard content");
+      const refreshButton = nodes(dashboard).find(
         (n) => n.props.label === "Refresh",
       );
       assert.equal(refreshButton, undefined, "the website uses pull-to-refresh without a second header action");

@@ -52,6 +52,10 @@ function fixture(secrets = new Map()) {
       setItemAsync: async (k, v) => secrets.set(k, v),
       deleteItemAsync: async (k) => secrets.delete(k),
     },
+    "expo-file-system": { Paths: {document: "document"}, File: class {
+      get exists() {return secrets.has("installation-marker");}
+      create() {secrets.set("installation-marker", "1");}
+    } },
     "expo-crypto": cryptoAdapter,
     "./i18n": { translate: (s) => s },
     "react-native": { Platform: { OS: "ios" } },
@@ -95,6 +99,7 @@ function fixture(secrets = new Map()) {
     });
     return exports;
   }
+  deps["./trustedDeviceVault"] = load("trustedDeviceVault");
   deps["./sessionVault"] = load("sessionVault");
   const exports = load("session");
   const session = (n) => ({
@@ -106,6 +111,7 @@ function fixture(secrets = new Map()) {
     exports,
     enrollRespond: f => { enrollResponse = f; },
     vault: deps["./sessionVault"],
+    trustVault: deps["./trustedDeviceVault"],
     secureStore: deps["expo-secure-store"],
     secrets,
     calls,
@@ -131,7 +137,7 @@ test("sign-in stores refresh securely, keeps access in memory and never saves th
 test("concurrent refresh callers share one rotation", async () => {
   const f = fixture();
   f.respond(async () => ({ data: f.session(1) }));
-  await f.exports.signIn({});
+  await f.exports.signIn({email:"u@example.test",password:"secret"});
   let finish;
   f.respond(
     () =>
@@ -150,7 +156,7 @@ test("concurrent refresh callers share one rotation", async () => {
 test("logout waits for refresh and revokes the newly rotated token", async () => {
   const f = fixture();
   f.respond(async () => ({ data: f.session(1) }));
-  await f.exports.signIn({});
+  await f.exports.signIn({email:"u@example.test",password:"secret"});
   let finish;
   f.respond((url) =>
     url.endsWith("/refresh")
@@ -171,7 +177,7 @@ test("logout waits for refresh and revokes the newly rotated token", async () =>
 test("network failure preserves recoverable session; revoked session clears it", async () => {
   const f = fixture();
   f.respond(async () => ({ data: f.session(1) }));
-  await f.exports.signIn({});
+  await f.exports.signIn({email:"u@example.test",password:"secret"});
   f.respond(async () => {
     throw { isAxiosError: true };
   });
@@ -187,7 +193,7 @@ test("network failure preserves recoverable session; revoked session clears it",
 test("API refuses external URLs and drops results from a previous account session", async () => {
   const f = fixture();
   f.respond(async () => ({ data: f.session(1) }));
-  await f.exports.signIn({});
+  await f.exports.signIn({email:"u@example.test",password:"secret"});
   const client = f.clients[0];
   assert.throws(() =>
     client.requestHook({ url: "https://evil.test", headers: {} }),
@@ -199,7 +205,7 @@ test("API refuses external URLs and drops results from a previous account sessio
 test("explicit startup recovery clears this device offline without calling remote logout", async () => {
   const f = fixture();
   f.respond(async () => ({ data: f.session(1) }));
-  await f.exports.signIn({});
+  await f.exports.signIn({email:"u@example.test",password:"secret"});
   f.respond(async () => {
     throw Error("offline");
   });
@@ -215,14 +221,14 @@ test("explicit startup recovery clears this device offline without calling remot
 test("late startup refresh cannot restore a discarded session or clear a newer refresh flight", async () => {
   const f = fixture();
   f.respond(async () => ({ data: f.session(1) }));
-  await f.exports.signIn({});
+  await f.exports.signIn({email:"u@example.test",password:"secret"});
   const finishes = [];
   f.respond(() => new Promise((resolve) => finishes.push(resolve)));
   const old = f.exports.refreshSession();
   await new Promise((r) => setImmediate(r));
   await f.exports.discardRestoredSession();
   f.respond(async () => ({ data: f.session(3) }));
-  await f.exports.signIn({});
+  await f.exports.signIn({email:"u@example.test",password:"secret"});
   f.respond(() => new Promise((resolve) => finishes.push(resolve)));
   const fresh = f.exports.refreshSession();
   await new Promise((r) => setImmediate(r));
@@ -240,7 +246,7 @@ test("late startup refresh cannot restore a discarded session or clear a newer r
 test("failed secure-storage removal does not report recovery as complete", async () => {
   const f = fixture();
   f.respond(async () => ({ data: f.session(1) }));
-  await f.exports.signIn({});
+  await f.exports.signIn({email:"u@example.test",password:"secret"});
   f.secrets.delete = () => {
     throw Error("storage unavailable");
   };
@@ -259,7 +265,7 @@ test("secure-storage failure never publishes a signed-in session or exposes a na
       "KeyChainException at SecureStoreModule.swift:123: required entitlement missing",
     );
   };
-  await assert.rejects(f.exports.signIn({}), (e) => {
+  await assert.rejects(f.exports.signIn({email:"u@example.test",password:"secret"}), (e) => {
     assert.match(e.message, /Unable to securely save/);
     assert.doesNotMatch(e.message, /KeyChainException|swift|entitlement/);
     return true;
@@ -275,14 +281,14 @@ const deviceKey = "dation.staff.biometric-device.v1";
 async function enabledFixture() {
   const f = fixture();
   f.respond(async () => ({ data: f.session(1) }));
-  await f.exports.signIn({});
+  await f.exports.signIn({email:"u@example.test",password:"secret"});
   await f.exports.setBiometricSignIn(true);
   return f;
 }
 test("biometric opt-in confirms protected read and atomically replaces the original token", async () => {
   const f = fixture();
   f.respond(async () => ({ data: f.session(1) }));
-  await f.exports.signIn({});
+  await f.exports.signIn({email:"u@example.test",password:"secret"});
   const reads = [], writes = [];
   const originalGet = f.secureStore.getItemAsync, originalSet = f.secureStore.setItemAsync;
   f.secureStore.getItemAsync = async (k, options) => { reads.push({k, options}); return originalGet(k); };
@@ -347,7 +353,7 @@ test("cancelled, missing, or invalidated biometric key never sends a refresh or 
 test("cancelled opt-in preserves current non-biometric sign-in", async () => {
   const f = fixture();
   f.respond(async () => ({ data: f.session(1) }));
-  await f.exports.signIn({});
+  await f.exports.signIn({email:"u@example.test",password:"secret"});
   const get = f.secureStore.getItemAsync;
   f.secureStore.getItemAsync = async (k) => { if (k === biometricKey) throw Error("cancel"); return get(k); };
   await assert.rejects(f.exports.setBiometricSignIn(true));
@@ -368,7 +374,7 @@ test("password fallback can replace an inaccessible biometric session without in
   f.secureStore.canUseBiometricAuthentication = () => false;
   await assert.rejects(f.exports.unlockWithBiometrics());
   f.respond(async () => ({ data: { ...f.session(2), user: {id: "another-account"} } }));
-  await f.exports.signIn({});
+  await f.exports.signIn({email:"u@example.test",password:"secret"});
   assert.equal(f.state().user.id, "another-account");
   assert.equal(f.state().biometrics, false);
   assert.equal(f.secrets.has(biometricKey), false);
@@ -418,7 +424,7 @@ test("logout preserves biometric device but offline forget removes it", async ()
 test("late biometric confirmation cannot enable a discarded session", async () => {
   const f = fixture();
   f.respond(async () => ({ data: f.session(1) }));
-  await f.exports.signIn({});
+  await f.exports.signIn({email:"u@example.test",password:"secret"});
   let confirm;
   const get = f.secureStore.getItemAsync;
   f.secureStore.getItemAsync = async (k) => k === biometricKey
@@ -467,7 +473,7 @@ test("a damaged ciphertext fails closed before contacting the backend", async ()
 test("a refresh already in flight during opt-in persists the rotated token encrypted", async () => {
   const f = fixture();
   f.respond(async () => ({ data: f.session(1) }));
-  await f.exports.signIn({});
+  await f.exports.signIn({email:"u@example.test",password:"secret"});
   let finish;
   f.respond(() => new Promise(resolve => { finish = resolve; }));
   const refreshing = f.exports.refreshSession();
@@ -486,7 +492,7 @@ test("a refresh already in flight during opt-in persists the rotated token encry
 test("failed opt-in storage replacement never reports biometrics enabled", async () => {
   const f = fixture();
   f.respond(async () => ({data: f.session(1)}));
-  await f.exports.signIn({});
+  await f.exports.signIn({email:"u@example.test",password:"secret"});
   const set = f.secureStore.setItemAsync;
   f.secureStore.setItemAsync = async (k, v) => { if (k === sessionKey) throw Error("disk failure"); return set(k, v); };
   await assert.rejects(f.exports.setBiometricSignIn(true));
@@ -510,7 +516,7 @@ test("password fallback for same account preserves device without unprotected re
   const device = f.secrets.get(deviceKey);
   await f.exports.restoreSession();
   f.respond(async () => ({data: f.session(2)}));
-  await f.exports.signIn({});
+  await f.exports.signIn({email:"u@example.test",password:"secret"});
   assert.equal(f.state().biometrics, true);
   assert.equal(f.secrets.get(deviceKey), device);
   assert.equal(f.secrets.has(sessionKey), false);
@@ -533,7 +539,7 @@ test("failed remote disable preserves biometric credential", async () => {
 
 test("uncertain enrollment retries the same protected device credential", async () => {
   const f = fixture(); f.respond(async()=>({data:f.session(1)}));
-  await f.exports.signIn({});
+  await f.exports.signIn({email:"u@example.test",password:"secret"});
   let attempted;
   f.enrollRespond(async body=>{attempted=body.device_token; throw Error("lost response");});
   await assert.rejects(f.exports.setBiometricSignIn(true));
@@ -555,7 +561,7 @@ test("late biometric rejection cannot clear a new password session", async () =>
   const old=f.exports.unlockWithBiometrics();
   await new Promise(r=>setImmediate(r));
   f.respond(async()=>({data:{...f.session(2),user:{id:"new-account"}}}));
-  await f.exports.signIn({});
+  await f.exports.signIn({email:"u@example.test",password:"secret"});
   reject({isAxiosError:true,response:{status:401}});
   await assert.rejects(old);
   assert.equal(f.state().user.id,"new-account");
@@ -578,7 +584,108 @@ test("session expiry offers exactly one automatic attempt and rejection removes 
 test("manual biometric retry and password fallback consume any pending automatic prompt",async()=>{
  for(const method of ['unlockWithBiometrics','signIn']){
   const first=await enabledFixture(),f=fixture(first.secrets);await f.exports.restoreSession();
-  f.respond(async()=>({data:f.session(2)}));await f.exports[method]({});
+  f.respond(async()=>({data:f.session(2)}));await f.exports[method]({email:"u@example.test",password:"secret"});
   assert.equal(f.state().biometricAutoPrompt,false);assert.equal(f.exports.takeAutomaticBiometricSignIn(),false);
  }
+});
+
+
+test("trusted-device token is sent only for its account and discarded after reinstall", async()=>{
+ const f=fixture();
+ const token="a".repeat(43);
+ f.respond(async()=>({data:{...f.session(1),trusted_device:true,trusted_device_token:token}}));
+ const saved = await f.exports.signIn({email:"u@example.test",password:"secret",trust_device:true});
+ assert.equal(saved.trustSaved,true);
+ assert.ok(f.secrets.has("dation.staff.trust.v1"));
+ f.respond(async()=>({data:f.session(2)}));
+ await f.exports.signIn({email:"other@example.test",password:"secret"});
+ assert.equal(f.calls.at(-1).body.trusted_device_token,undefined);
+ await f.exports.signIn({email:"u@example.test",password:"secret"});
+ assert.equal(f.calls.at(-1).body.trusted_device_token,token);
+ f.secrets.delete("installation-marker");
+ await f.exports.signIn({email:"u@example.test",password:"secret"});
+ assert.equal(f.calls.at(-1).body.trusted_device_token,undefined);
+ assert.equal(f.secrets.has("dation.staff.trust.v1"),false);
+});
+
+test("optional trusted-device storage failure does not block login", async()=>{
+ const f=fixture(), original=f.secureStore.setItemAsync;
+ f.secureStore.setItemAsync=async(k,v)=>{if(k==="dation.staff.trust.v1")throw new Error("Storage unavailable");return original(k,v);};
+ f.respond(async()=>({data:{...f.session(1),trusted_device:true,trusted_device_token:"a".repeat(43)}}));
+ const result = await f.exports.signIn({email:"u@example.test",password:"secret",trust_device:true});
+ assert.equal(result.trustSaved,false);
+ assert.equal(f.state().token,"access-1");
+});
+
+
+test("server declining optional trust still signs in and reports the failed preference", async()=>{
+ const f=fixture();f.respond(async()=>({data:{...f.session(1),trusted_device:false}}));
+ const result=await f.exports.signIn({email:"u@example.test",password:"secret",trust_device:true});
+ assert.equal(result.trustSaved,false);assert.equal(f.state().token,"access-1");
+ assert.equal(f.secrets.has("dation.staff.trust.v1"),false);
+});
+
+
+test("superseded password sign-in rejects rather than reporting success for the newer account", async()=>{
+ const f=fixture();let finish;
+ f.respond(async(_url,body)=>body.email==="old@example.test"?new Promise(resolve=>{finish=resolve;}):{data:{...f.session(2),user:{id:"new-user"}}});
+ const old=f.exports.signIn({email:"old@example.test",password:"secret",trust_device:true});
+ const rejected=assert.rejects(old,{name:"Error"});
+ await new Promise(resolve=>setImmediate(resolve));
+ await f.exports.signIn({email:"new@example.test",password:"secret"});
+ finish({data:{...f.session(1),user:{id:"old-user"},trusted_device:true,trusted_device_token:"a".repeat(43)}});
+ await rejected;
+ assert.equal(f.state().user.id,"new-user");assert.equal(f.state().token,"access-2");
+ assert.equal(f.secrets.has("dation.staff.trust.v1"),false);
+});
+
+test("trusting a second account preserves the first account token", async () => {
+ const f=fixture();
+ f.respond(async(_url,body)=>({data:{...f.session(1),user:{id:body.email},trusted_device:true,trusted_device_token:(body.email.startsWith('first')?'a':'b').repeat(43)}}));
+ await f.exports.signIn({email:'first@example.test',password:'secret',trust_device:true});
+ await f.exports.signIn({email:'second@example.test',password:'secret',trust_device:true});
+ f.respond(async()=>({data:f.session(2)}));
+ await f.exports.signIn({email:'FIRST@example.test',password:'secret'});
+ assert.equal(f.calls.at(-1).body.trusted_device_token,'a'.repeat(43));
+ await f.exports.signIn({email:'second@example.test',password:'secret'});
+ assert.equal(f.calls.at(-1).body.trusted_device_token,'b'.repeat(43));
+ f.secrets.delete('installation-marker');
+ await f.exports.signIn({email:'first@example.test',password:'secret'});
+ assert.equal(f.calls.at(-1).body.trusted_device_token,undefined);
+ await f.exports.signIn({email:'second@example.test',password:'secret'});
+ assert.equal(f.calls.at(-1).body.trusted_device_token,undefined);
+});
+
+
+test("legacy trust migrates and revoking one account preserves the others", async () => {
+ const f=fixture(); const a="a".repeat(43), b="b".repeat(43);
+ f.secrets.set("installation-marker","1");
+ f.secrets.set("dation.staff.trust.v1",JSON.stringify({email:"a@example.test",userId:"a",token:a}));
+ assert.equal((await f.trustVault.readDeviceTrust({email:"a@example.test"})).token,a);
+ await f.trustVault.writeDeviceTrust("b@example.test","b",b);
+ await f.trustVault.clearDeviceTrust("a");
+ assert.equal(await f.trustVault.readDeviceTrust({userId:"a"}),null);
+ assert.equal((await f.trustVault.readDeviceTrust({userId:"b"})).token,b);
+ await f.trustVault.clearDeviceTrust("b");
+ assert.equal(f.secrets.has("dation.staff.trust.v1"),false);
+});
+
+
+test("malformed trust storage can be replaced by a new grant", async () => {
+ const f=fixture();
+ f.secrets.set("installation-marker","1");
+ f.secrets.set("dation.staff.trust.v1","{broken");
+ assert.equal(await f.trustVault.readDeviceTrust({email:"a@example.test"}),null);
+ await f.trustVault.writeDeviceTrust("a@example.test","a","a".repeat(43));
+ assert.equal((await f.trustVault.readDeviceTrust({userId:"a"})).token,"a".repeat(43));
+});
+
+test("unreadable keychain is not overwritten when granting another account trust", async () => {
+ const f=fixture();
+ f.secrets.set("installation-marker","1");
+ const original=JSON.stringify({email:"a@example.test",userId:"a",token:"a".repeat(43)});
+ f.secrets.set("dation.staff.trust.v1",original);
+ f.secureStore.getItemAsync=async()=>{throw new Error("Keychain locked")};
+ await assert.rejects(f.trustVault.writeDeviceTrust("b@example.test","b","b".repeat(43)),/Keychain locked/);
+ assert.equal(f.secrets.get("dation.staff.trust.v1"),original);
 });

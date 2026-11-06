@@ -301,11 +301,11 @@ export default function RootLayout() {
           />
           <Stack.Screen
             name="forgot-password"
-            options={{ title: t("Reset password") }}
+            options={{ title: t("Reset password"), headerShown: false }}
           />
           <Stack.Screen
             name="register"
-            options={{ title: t("Create account") }}
+            options={{ title: t("Create account"), headerShown: false }}
           />
           <Stack.Screen
             name="legal/[document]"

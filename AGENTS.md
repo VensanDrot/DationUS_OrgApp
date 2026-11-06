@@ -43,3 +43,9 @@ Docs: https://docs.expo.dev/eas/index.md
 ## Dation design and product rules
 
 The Org website is the reference: ../DationUS_OrgPlatform/src/index.css and src/components/ui. Preserve exact semantic colors, Inter, the original logo, and Lucide icon language. Reuse pure TypeScript libraries/contracts, not DOM components. The goal is full feature parity; update docs/PARITY.md and the route inventory as native screens land. Never label a preview or browser handoff as a completed native feature. Keep preview data separate from authenticated data. Do not introduce auth bypasses or simulate payment success. All payment and scheduling rules remain backend-authoritative. No production app-store submission, signing setup, or Terminal enablement without explicit authorization.
+
+## Verification-code UI
+
+- Every OTP flow uses a dedicated verification step or a product-styled dialog, never a code field appended to the credentials form. Hide credential inputs during verification and provide an explicit Back/Start again action.
+- Use the shared six-cell OTP component for sign-in, registration, password recovery and email changes. Support full-code paste/autofill, numeric entry, keyboard/screen-reader access, pending/error states, normal and large text, and light/dark themes. A single accessible native input may drive six visual cells for reliable autofill.
+- Trust-device consent is optional and unchecked initially and after restart. Do not change authentication, expiry, throttling or enumeration protections for presentation. Never use browser-native alerts for these flows.

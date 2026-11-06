@@ -42,6 +42,7 @@ export interface RegisterResponse {
 
 /* ── Login ── */
 export interface LoginRequest {
+  trust_device?: boolean;
   login_challenge?: string;
   login_code?: string;
   email: string;
@@ -50,6 +51,8 @@ export interface LoginRequest {
 }
 
 export interface LoginResponse {
+  trusted_device?: boolean;
+  trusted_device_token?: string;
   token: string;
   user: UserProfile;
 }
