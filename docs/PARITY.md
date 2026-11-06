@@ -1,6 +1,6 @@
 # App parity — current acceptance checklist
 
-Updated 2026-10-24. **Full parity is not yet certified. The previous implementation was committed on October 23; this checklist follow-up is uncommitted.**
+Updated 2026-11-05. **Full parity is not yet certified. The checklist implementation is committed; the unchecked acceptance and device gates below remain open.**
 
 The website is the reference. This document is the working checklist; [PARITY_HISTORY.md](PARITY_HISTORY.md) preserves the previous log verbatim. Historical “remaining” lists are not a current backlog: later entries supersede many of them. The [route inventory](WEB_ROUTE_INVENTORY.json) records 55 mapped website routes, including three intentional browser handoffs. Mapping is not visual acceptance.
 
@@ -74,7 +74,7 @@ Detailed dates, screenshots, fixture IDs and limits are in the history. Temporar
 | E04 | Real push delivery and rollout | Booking notification queue/inbox implementation tested; actual APNs/FCM credentials, device delivery and migration/runtime rollout need verification. See [PUSH_NOTIFICATIONS_SETUP.md](PUSH_NOTIFICATIONS_SETUP.md). |
 | E05 | Tap to Pay live readiness/provider-dependent acceptance | Apple entitlement/membership, supported devices, pricing/SDK decision and genuine Stripe test flows required. Keep live enablement off. Tax test quota previously blocked some cases; recheck availability rather than bypass tax. |
 
-Release/security status is separate from visual parity. [DEPENDENCIES.md](DEPENDENCIES.md) tracks dependency constraints; historical CI/deployment results do not certify the current uncommitted working tree. No production deployment is claimed.
+Release/security status is separate from visual parity. [DEPENDENCIES.md](DEPENDENCIES.md) tracks dependency constraints; CI and deployment results certify only the revision they checked. No production deployment is claimed.
 
 ## Latest validation and fixture
 
@@ -516,3 +516,8 @@ Release/security status is separate from visual parity. [DEPENDENCIES.md](DEPEND
 - Verified in the browser using a temporary one-shot pre-submit rejection for exactly the reason “QA recovery Nov5”. The error retained both dates and reason. Retry created one real local OFF exception on Sunday February 28, 2027 (already a day off), then closed the form and displayed the saved row. This was controlled pre-submit failure, not real network loss or an accepted-write response loss. Removed the fault source afterward. Evidence: /tmp/worker-save-failure-web-nov5.png and /tmp/worker-save-recovered-web-nov5.png.
 - Removed both labelled QA exceptions and restored the dedicated role. No recurring weekly schedules, bookings or payments changed. Website TypeScript and 50 localization tests plus the new recovery test pass; diff check clean. No staging or commits.
 - Still open: native editor save/recovery runtime, weekly schedule save/recovery on both clients, and accepted-write interruption checks. The native future-date calendar check is now verified and should not be repeated as a blocker. Broader device/theme cells remain open.
+
+## Merge validation — 2026-11-05
+
+- Updated to Expo SDK 57-compatible patch versions after CI detected newer required packages. ExpoModulesJSI 57.1.3 now handles Swift 6.4 ObjC selectors upstream; removed the obsolete local postinstall patch. Source-build configuration remains enabled.
+- App TypeScript, lint, all 597 tests and Expo dependency compatibility checks pass. This does not close physical-device, native rebuild or live Tap to Pay acceptance gates.
