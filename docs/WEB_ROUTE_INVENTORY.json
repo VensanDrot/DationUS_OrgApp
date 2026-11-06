@@ -1,337 +1,667 @@
 {
-  "source_commit": "cf6bb80dd5db4aaa72e763290761c66c44cb0dea",
+  "source_commit": "4e827ca0b8ab531593008b569ce236e6caa7aafa",
   "routes": [
     {
       "path": "/forgot-password",
       "native_status": "partial — connected native screens; device acceptance pending",
       "native_route": "/forgot-password",
-      "visual_status": "2026-10-09 — auth/setup: source-aligned layout changes implemented; full side-by-side runtime review pending; all-device and nested-state visual acceptance not complete"
+      "visual_status": "Needs verification — see P10 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — auth/setup: source-aligned layout changes implemented; full side-by-side runtime review pending; all-device and nested-state visual acceptance not complete",
+      "acceptance_items": [
+        "P10",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/login",
       "native_status": "partial — connected native screens; device acceptance pending",
       "native_route": "/login",
-      "visual_status": "2026-10-09 — auth/setup: source-aligned layout changes implemented; full side-by-side runtime review pending; all-device and nested-state visual acceptance not complete"
+      "visual_status": "Needs verification — see P10 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — auth/setup: source-aligned layout changes implemented; full side-by-side runtime review pending; all-device and nested-state visual acceptance not complete",
+      "acceptance_items": [
+        "P10",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/register",
       "native_status": "partial — connected native screens; device acceptance pending",
       "native_route": "/register",
-      "visual_status": "2026-10-09 — auth/setup: source-aligned layout changes implemented; full side-by-side runtime review pending; all-device and nested-state visual acceptance not complete"
+      "visual_status": "Needs verification — see P10 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — auth/setup: source-aligned layout changes implemented; full side-by-side runtime review pending; all-device and nested-state visual acceptance not complete",
+      "acceptance_items": [
+        "P10",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/verify-otp",
-      "native_status": "partial — registration OTP is embedded in /register; standalone OTP route and device acceptance pending",
+      "native_status": "native adaptation — registration OTP is embedded in /register; runtime/device acceptance pending (P10/P13)",
       "native_route": "/register",
-      "visual_status": "2026-10-09 — auth/setup: source-aligned layout changes implemented; full side-by-side runtime review pending; all-device and nested-state visual acceptance not complete"
+      "visual_status": "Needs verification — see P10 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — auth/setup: source-aligned layout changes implemented; full side-by-side runtime review pending; all-device and nested-state visual acceptance not complete",
+      "acceptance_items": [
+        "P10",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/invite/:token",
       "native_status": "partial — invitation preview and accept/decline connected; verified email links and device acceptance pending",
       "native_route": "/invite/[token]",
-      "visual_status": "2026-10-09 — source comparison and layout/filter corrections implemented; final simulator review blocked by locked Mac; all-device and nested-state acceptance not complete"
+      "visual_status": "Needs verification — see P10 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — source comparison and layout/filter corrections implemented; final simulator review blocked by locked Mac; all-device and nested-state acceptance not complete",
+      "acceptance_items": [
+        "P10",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/customer-invite/:token",
       "native_status": "browser handoff — matches website customer-storefront boundary; not a native customer payment/card/invitation implementation; verified OS links pending",
       "native_route": "/customer-invite/[token]",
-      "visual_status": "2026-10-09 — centered native handoff layout; customer flow remains on website, not a native visual clone; device acceptance pending"
+      "visual_status": "Needs verification — see P10 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — centered native handoff layout; customer flow remains on website, not a native visual clone; device acceptance pending",
+      "acceptance_items": [
+        "P10",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/terms",
       "native_status": "partial — legal document reader; device acceptance pending",
       "native_route": "/legal/terms",
-      "visual_status": "2026-10-09 — source comparison and layout/filter corrections implemented; final simulator review blocked by locked Mac; all-device and nested-state acceptance not complete"
+      "visual_status": "Needs verification — see P10 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — source comparison and layout/filter corrections implemented; final simulator review blocked by locked Mac; all-device and nested-state acceptance not complete",
+      "acceptance_items": [
+        "P10",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/privacy",
       "native_status": "partial — legal document reader; device acceptance pending",
       "native_route": "/legal/privacy",
-      "visual_status": "2026-10-09 — source comparison and layout/filter corrections implemented; final simulator review blocked by locked Mac; all-device and nested-state acceptance not complete"
+      "visual_status": "Needs verification — see P10 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — source comparison and layout/filter corrections implemented; final simulator review blocked by locked Mac; all-device and nested-state acceptance not complete",
+      "acceptance_items": [
+        "P10",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/pay/:token",
       "native_status": "browser handoff — matches website customer-storefront boundary; not a native customer payment/card/invitation implementation; verified OS links pending",
       "native_route": "/pay/[token]",
-      "visual_status": "2026-10-09 — centered native handoff layout; customer flow remains on website, not a native visual clone; device acceptance pending"
+      "visual_status": "Needs verification — see P02 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — centered native handoff layout; customer flow remains on website, not a native visual clone; device acceptance pending",
+      "acceptance_items": [
+        "P02",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/save-card/:token",
       "native_status": "browser handoff — matches website customer-storefront boundary; not a native customer payment/card/invitation implementation; verified OS links pending",
       "native_route": "/save-card/[token]",
-      "visual_status": "2026-10-09 — centered native handoff layout; customer flow remains on website, not a native visual clone; device acceptance pending"
+      "visual_status": "Needs verification — see P03 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — centered native handoff layout; customer flow remains on website, not a native visual clone; device acceptance pending",
+      "acceptance_items": [
+        "P03",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/profile/setup",
       "native_status": "native optional avatar setup and continue/skip flow; physical-device acceptance pending",
       "native_route": "/profile/setup",
-      "visual_status": "2026-10-09 — auth/setup: source-aligned layout changes implemented; full side-by-side runtime review pending; all-device and nested-state visual acceptance not complete"
+      "visual_status": "Needs verification — see P10 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — auth/setup: source-aligned layout changes implemented; full side-by-side runtime review pending; all-device and nested-state visual acceptance not complete",
+      "acceptance_items": [
+        "P10",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/",
       "native_status": "partial — session-aware native entry and automatic workspace selection; device acceptance pending",
       "native_route": "/",
-      "visual_status": "2026-10-09 — redirect/entry route; no independent visual page"
+      "visual_status": "Needs verification — see P12 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — redirect/entry route; no independent visual page",
+      "acceptance_items": [
+        "P12",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/dashboard",
       "native_status": "connected — analytics/activity/cumulative/service-mix charts, three tabs, branch/date/currency filters, previous-period comparisons and inline pending-booking confirmation; end-to-end/device acceptance pending",
       "native_route": "/dashboard",
-      "visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; final after-change, tablet, dark-mode and secondary-state sweep incomplete (Mac locked); 2026-10-09 range-selector label/highlight alignment corrected and Month/Lifetime verified on iPhone"
+      "visual_status": "Needs verification — see P12 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; final after-change, tablet, dark-mode and secondary-state sweep incomplete (Mac locked); 2026-10-09 range-selector label/highlight alignment corrected and Month/Lifetime verified on iPhone",
+      "acceptance_items": [
+        "P12",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/my-day",
       "native_status": "partial — worker-scoped appointments, attendance/no-show actions and payments connected; device acceptance pending",
       "native_route": "/my-day",
-      "visual_status": "2026-10-09 — responsive website reference and updated iPhone simulator states inspected; account/organization/worker refinements and navigation fixes verified; full tablet, Android, dark-theme and secondary-state acceptance remains open"
+      "visual_status": "Needs verification — see P08 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — responsive website reference and updated iPhone simulator states inspected; account/organization/worker refinements and navigation fixes verified; full tablet, Android, dark-theme and secondary-state acceptance remains open",
+      "acceptance_items": [
+        "P08",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/my-calendar",
       "native_status": "connected — day agenda and weekly time grid, branch schedule shading, exceptions/time off, overlapping event lanes and class attendee actions; end-to-end/device acceptance pending",
       "native_route": "/my-calendar",
-      "visual_status": "2026-10-09 — responsive website reference and updated iPhone simulator states inspected; account/organization/worker refinements and navigation fixes verified; full tablet, Android, dark-theme and secondary-state acceptance remains open"
+      "visual_status": "Needs verification — see P08 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — responsive website reference and updated iPhone simulator states inspected; account/organization/worker refinements and navigation fixes verified; full tablet, Android, dark-theme and secondary-state acceptance remains open",
+      "acceptance_items": [
+        "P08",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/bookings",
       "native_status": "connected — Calendar/List, filters, CSV export; appointment creation with inline customer, service add-ons, availability, reasoned management overrides and deposit/full-payment handoff; end-to-end/device acceptance pending; list rebooking actions open linked fresh appointment form",
       "native_route": "/bookings",
-      "visual_status": "2026-10-09 — Bookings/New booking compared at 402px and in iPhone simulator; appointment/payment sections, footer, calendar branch/date context and guarded exits verified. Full dark-mode, tablet, Android and secondary-state acceptance remains open."
+      "visual_status": "Needs verification — see P09 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — Bookings/New booking compared at 402px and in iPhone simulator; appointment/payment sections, footer, calendar branch/date context and guarded exits verified. Full dark-mode, tablet, Android and secondary-state acceptance remains open.",
+      "acceptance_items": [
+        "P09",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/bookings/:bookingId",
       "native_status": "connected — booking lifecycle, rescheduling, add-ons, pre-visit answers/review, history, manual payments, partial payment requests/email/QR, saved-card charge preview and refunds with persisted operation recovery; end-to-end/device acceptance pending; linked appointment rebooking with fresh availability/payment choices and related-visit navigation",
       "native_route": "/booking/[id]",
-      "visual_status": "2026-10-09 — cancelled and unpaid booking details compared against the responsive website in iPhone simulator; appointment/add-on sections, payment breakdown/tax fallback and action availability corrected. Populated payment history/dialogs, tablet, Android and native dark-theme acceptance remain open."
+      "visual_status": "Needs verification — see P09 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — cancelled and unpaid booking details compared against the responsive website in iPhone simulator; appointment/add-on sections, payment breakdown/tax fallback and action availability corrected. Populated payment history/dialogs, tablet, Android and native dark-theme acceptance remain open.",
+      "acceptance_items": [
+        "P09",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/intake-forms",
       "native_status": "partial — service form list; device acceptance pending",
       "native_route": "/intake-forms",
-      "visual_status": "2026-10-09 — responsive website reference and updated iPhone simulator states inspected; account/organization/worker refinements and navigation fixes verified; full tablet, Android, dark-theme and secondary-state acceptance remains open"
+      "visual_status": "Needs verification — see P11 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — responsive website reference and updated iPhone simulator states inspected; account/organization/worker refinements and navigation fixes verified; full tablet, Android, dark-theme and secondary-state acceptance remains open",
+      "acceptance_items": [
+        "P11",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/intake-forms/:serviceId",
       "native_status": "partial — revision-aware editing, preview and publication; device acceptance pending",
       "native_route": "/intake-forms/[id]",
-      "visual_status": "2026-10-09 — intake forms: source-aligned layout changes implemented; full side-by-side runtime review pending; all-device and nested-state visual acceptance not complete"
+      "visual_status": "Needs verification — see P11 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — intake forms: source-aligned layout changes implemented; full side-by-side runtime review pending; all-device and nested-state visual acceptance not complete",
+      "acceptance_items": [
+        "P11",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/action-inbox",
       "native_status": "partial — attention list, categories and known native action destinations; device acceptance pending",
       "native_route": "/action-inbox",
-      "visual_status": "2026-10-09 — workflow lists: source-aligned layout changes implemented; full side-by-side runtime review pending; all-device and nested-state visual acceptance not complete"
+      "visual_status": "Needs verification — see P06 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — workflow lists: source-aligned layout changes implemented; full side-by-side runtime review pending; all-device and nested-state visual acceptance not complete; 2026-10-16: iPad all/refund filters and counts compared; selected accessibility state and tablet action alignment fixed/verified; empty-state styling aligned in source but empty runtime pending.",
+      "acceptance_items": [
+        "P06",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/customer-follow-up",
       "native_status": "partial — follow-up list; device acceptance pending",
       "native_route": "/customer-follow-up",
-      "visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; final after-change, tablet, dark-mode and secondary-state sweep incomplete (Mac locked)"
+      "visual_status": "Needs verification — see P06 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; final after-change, tablet, dark-mode and secondary-state sweep incomplete (Mac locked); 2026-10-16: populated not-opted-in QA follow-up verified on iPhone light/dark, fields and badge aligned, customer navigation checked; iPad landscape paired fields fixed/verified at text size 3, portrait max-text 11 badge/action checked; other delivery states and broader cross-device coverage remain open; 2026-10-16: Already booked populated state, exclusion from due list, branch-empty result and All branches reset verified on website/iPad with isolated QA fixture.",
+      "acceptance_items": [
+        "P06",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/customer-follow-up/settings",
       "native_status": "partial — service reminder intervals; device acceptance pending",
       "native_route": "/customer-follow-up/settings",
-      "visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; final after-change, tablet, dark-mode and secondary-state sweep incomplete (Mac locked)"
+      "visual_status": "Needs verification — see P06 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; final after-change, tablet, dark-mode and secondary-state sweep incomplete (Mac locked); 2026-10-16: populated iPhone settings and invalid/valid/empty interval input compared; native validation and saved feedback aligned; submitted save feedback verified 2026-10-16 on private QA service, restored Off; cross-device states remain open",
+      "acceptance_items": [
+        "P06",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/recovery-report",
       "native_status": "partial — period/branch filters and offer breakdown; device acceptance pending",
       "native_route": "/recovery-report",
-      "visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; final after-change, tablet, dark-mode and secondary-state sweep incomplete (Mac locked)"
+      "visual_status": "Needs verification — see P05 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; 2026-10-16: iPhone/website 30- and 90-day empty report states compared; populated charts, tablet, dark-mode and secondary states remain open",
+      "acceptance_items": [
+        "P05",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/worker-earnings",
       "native_status": "connected — branch/worker/date filters, all activity/collection metrics, report warnings and CSV sharing; end-to-end/device acceptance pending",
       "native_route": "/worker-earnings",
-      "visual_status": "2026-10-09 — populated website/simulator earnings tabs, totals and help compared; stale error rows fixed, visit order and guidance aligned. Sticky worker column and constrained date selection remain different; full visual acceptance open."
+      "visual_status": "Needs verification — see P12 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — populated website/simulator earnings tabs, totals and help compared; stale error rows fixed, visit order and guidance aligned. 2026-10-16: iPhone sticky worker column verified by horizontal drag; website date bounds aligned with native, 366-inclusive-day boundary verified; both report tabs and populated row totals agree. Full cross-device/state acceptance remains open.",
+      "acceptance_items": [
+        "P12",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/waitlist",
       "native_status": "partial — filtered list, removal and booking links; device acceptance pending",
       "native_route": "/waitlist",
-      "visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; final after-change, tablet, dark-mode and secondary-state sweep incomplete (Mac locked)"
+      "visual_status": "Needs verification — see P04 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; final after-change, tablet, dark-mode and secondary-state sweep incomplete (Mac locked); 2026-10-16: iPhone empty list compared with website",
+      "acceptance_items": [
+        "P04",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/waitlist/new",
       "native_status": "partial — waitlist request form; device acceptance pending",
       "native_route": "/waitlist/new",
-      "visual_status": "2026-10-09 — workflow lists: source-aligned layout changes implemented; full side-by-side runtime review pending; all-device and nested-state visual acceptance not complete"
+      "visual_status": "Needs verification — see P04 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — workflow lists: source-aligned layout changes implemented; full side-by-side runtime review pending; all-device and nested-state visual acceptance not complete; 2026-10-16: iPhone branch form and constrained start/end calendars verified; populated customer/service/submission states remain open",
+      "acceptance_items": [
+        "P04",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/day-closures",
       "native_status": "partial — preview, creation, history and cancel-remaining confirmation; device acceptance pending",
       "native_route": "/day-closures",
-      "visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; final after-change, tablet, dark-mode and secondary-state sweep incomplete (Mac locked)"
+      "visual_status": "Needs verification — see P05 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; final after-change, tablet, dark-mode and secondary-state sweep incomplete (Mac locked); 2026-10-16: iPhone populated closure history and cancellation review compared; warning order aligned; no cancellation submitted",
+      "acceptance_items": [
+        "P05",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/booking-recovery",
       "native_status": "partial — affected visits, backend availability, offers and rescheduling; device acceptance pending",
       "native_route": "/booking-recovery",
-      "visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; final after-change, tablet, dark-mode and secondary-state sweep incomplete (Mac locked)"
+      "visual_status": "Needs verification — see P05 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; final after-change, tablet, dark-mode and secondary-state sweep incomplete (Mac locked); 2026-10-16: closure-scoped branch/worker/date and empty result compared on iPhone; populated replacement remains open",
+      "acceptance_items": [
+        "P05",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/classes",
       "native_status": "connected — month calendar and list, program/enrollment tabs, single/repeated/custom/weekly-pattern scheduling, instructor eligibility, session edit/reschedule/cancel, enrollment creation and attendee reservation; end-to-end/device acceptance pending",
       "native_route": "/classes",
-      "visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; final after-change, tablet, dark-mode and secondary-state sweep incomplete (Mac locked)"
+      "visual_status": "Needs verification — see P01 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; final after-change, tablet, dark-mode and secondary-state sweep incomplete (Mac locked); 2026-10-16: iPad per-class reservation portrait/landscape and covered course reservation compared with website; contact detail, spots wording, cancellation and coverage copy aligned; broader states/devices remain pending; 2026-10-16: fixed enrollment search and filter-before-pagination; iPad filtered/no-match search and iPhone selected membership summary verified; genuine no-eligible state remains unverified",
+      "acceptance_items": [
+        "P01",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/classes/programs/new",
       "native_status": "connected — creation with pricing, tax category, billing, booking rules; media, assignments, add-ons and payment policies available after creation in program detail; end-to-end/device acceptance pending",
       "native_route": "/class-program/new",
-      "visual_status": "2026-10-09 — services: source-aligned layout changes implemented; full side-by-side runtime review pending; all-device and nested-state visual acceptance not complete"
+      "visual_status": "Needs verification — see P01 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — services: source-aligned layout changes implemented; full side-by-side runtime review pending; all-device and nested-state visual acceptance not complete",
+      "acceptance_items": [
+        "P01",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/classes/programs/:serviceId",
       "native_status": "connected — core editing, photos/gallery, assignments, add-ons and overrides, base/branch/worker prices, history, translations and payment policies; end-to-end/device acceptance pending",
       "native_route": "/record/services/[id]",
-      "visual_status": "2026-10-09 — services: source-aligned layout changes implemented; full side-by-side runtime review pending; all-device and nested-state visual acceptance not complete"
+      "visual_status": "Needs verification — see P01 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — services: source-aligned layout changes implemented; full side-by-side runtime review pending; all-device and nested-state visual acceptance not complete",
+      "acceptance_items": [
+        "P01",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/transactions",
       "native_status": "connected — branch/date/type/channel/settlement filters, booking/enrollment links and Stripe reconciliation scan/events/refunds/disputes; end-to-end/device acceptance pending",
       "native_route": "/transactions",
-      "visual_status": "2026-10-09 — live website and iPhone simulator comparison; enrollment transactions expand associated visits inline, matching three demo visits and collapse; appointment navigation retained and regression-tested; same-theme/width, all secondary states and tablet/Android acceptance incomplete"
+      "visual_status": "Needs verification — see P12 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — live website and iPhone simulator comparison; enrollment transactions expand associated visits inline, matching three demo visits and collapse; appointment navigation retained and regression-tested; same-theme/width, all secondary states and tablet/Android acceptance incomplete",
+      "acceptance_items": [
+        "P12",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/orgs/create",
       "native_status": "connected — legal-aware creation followed by logo/settings/payment setup and first-branch shortcut; end-to-end/device acceptance pending",
       "native_route": "/create-organization",
-      "visual_status": "2026-10-09 — auth/setup: source-aligned layout changes implemented; full side-by-side runtime review pending; all-device and nested-state visual acceptance not complete"
+      "visual_status": "Needs verification — see P10 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — auth/setup: source-aligned layout changes implemented; full side-by-side runtime review pending; all-device and nested-state visual acceptance not complete",
+      "acceptance_items": [
+        "P10",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/orgs/:org_id/settings",
       "native_status": "connected — seven settings tabs, logo upload/removal, payment/tax settings and missing-tax-category warning; end-to-end/device acceptance pending",
       "native_route": "/organization-settings",
-      "visual_status": "2026-10-09 — responsive website reference and updated iPhone simulator states inspected; account/organization/worker refinements and navigation fixes verified; full tablet, Android, dark-theme and secondary-state acceptance remains open; shared translation content tabs, source-language control and populated inline editor inspected on iPhone; language confirmation regression-tested"
+      "visual_status": "Needs verification — see P11 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — responsive website reference and updated iPhone simulator states inspected; account/organization/worker refinements and navigation fixes verified; full tablet, Android, dark-theme and secondary-state acceptance remains open; shared translation content tabs, source-language control and populated inline editor inspected on iPhone; language confirmation regression-tested",
+      "acceptance_items": [
+        "P11",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/settings",
       "native_status": "implemented account controls — Profile/Phone numbers/Security tabs, avatar, names, two-step email replacement, phone CRUD/primary, password change, logout-all, native biometrics/push; physical-device and live email delivery acceptance pending",
       "native_route": "/profile",
-      "visual_status": "2026-10-09 — responsive website reference and updated iPhone simulator states inspected; account/organization/worker refinements and navigation fixes verified; full tablet, Android, dark-theme and secondary-state acceptance remains open"
+      "visual_status": "Needs verification — see P10 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — responsive website reference and updated iPhone simulator states inspected; account/organization/worker refinements and navigation fixes verified; full tablet, Android, dark-theme and secondary-state acceptance remains open",
+      "acceptance_items": [
+        "P10",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/notifications",
       "native_status": "partial — All/Unread route tabs, animated feed, mark read and allowlisted record actions; invitations, customer-link consent and device acceptance pending; header bell opens an unread/attention preview with read controls and a full-inbox link",
       "native_route": "/notifications",
-      "visual_status": "2026-10-09 — retained previously aligned notification/404 components; fresh all-state visual acceptance not performed"
+      "visual_status": "Needs verification — see P11 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — retained previously aligned notification/404 components; fresh all-state visual acceptance not performed",
+      "acceptance_items": [
+        "P11",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/docs",
       "native_status": "partial — 24 native documentation sections with search; existing web translation gaps retained",
       "native_route": "/docs",
-      "visual_status": "2026-10-09 — responsive website reference and updated iPhone simulator states inspected; account/organization/worker refinements and navigation fixes verified; full tablet, Android, dark-theme and secondary-state acceptance remains open"
+      "visual_status": "Needs verification — see P11 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — responsive website reference and updated iPhone simulator states inspected; account/organization/worker refinements and navigation fixes verified; full tablet, Android, dark-theme and secondary-state acceptance remains open",
+      "acceptance_items": [
+        "P11",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/branches",
       "native_status": "connected — active/inactive filters, scope-aware row actions, creation/editing, photos/gallery, detail tabs for workers/services, hours/exceptions, reviews and translations; end-to-end/device acceptance pending",
       "native_route": "/branches",
-      "visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; final after-change, tablet, dark-mode and secondary-state sweep incomplete (Mac locked)"
+      "visual_status": "Needs verification — see P07 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; final after-change, tablet, dark-mode and secondary-state sweep incomplete (Mac locked)",
+      "acceptance_items": [
+        "P07",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/branches/new",
       "native_status": "connected — address/contact/timezone, autocomplete/manual fallback, weekly hours and policies; photos and dated exceptions available after creation; end-to-end/device acceptance pending",
       "native_route": "/branch/new",
-      "visual_status": "2026-10-09 — branches: source-aligned layout changes implemented; full side-by-side runtime review pending; all-device and nested-state visual acceptance not complete"
+      "visual_status": "Needs verification — see P07 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — branches: source-aligned layout changes implemented; full side-by-side runtime review pending; all-device and nested-state visual acceptance not complete",
+      "acceptance_items": [
+        "P07",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/branches/:branchId/edit",
       "native_status": "connected — address/contact/timezone, autocomplete/manual fallback, weekly hours and policies; photos and dated exceptions through branch detail; end-to-end/device acceptance pending",
       "native_route": "/branch/edit/[id]",
-      "visual_status": "2026-10-09 — branches: source-aligned layout changes implemented; representative iPhone simulator states inspected; all-device and nested-state visual acceptance not complete; 2026-10-09 shared reviews now include website rating summary/distribution and feedback; populated branch review runtime acceptance pending; live Details/Hours/calendar exception form and embedded map checked; calendar date reselection preserves reason and cancelled draft discarded; same-theme/width and populated exception/review acceptance still pending",
-      "gallery_review": "Touch drag reorder, grip handles, native scroll lock, cover update and immediate save verified in iOS simulator; original demo order restored. Native photo picker remains; desktop file-drop and multi-file selection differ."
+      "visual_status": "Needs verification — see P07 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "gallery_review": "Touch drag reorder, grip handles, native scroll lock, cover update and immediate save verified in iOS simulator; original demo order restored. Native photo picker remains; desktop file-drop and multi-file selection differ.",
+      "previous_visual_status": "2026-10-09 — branches: source-aligned layout changes implemented; representative iPhone simulator states inspected; all-device and nested-state visual acceptance not complete; 2026-10-09 shared reviews now include website rating summary/distribution and feedback; populated branch review runtime acceptance pending; live Details/Hours/calendar exception form and embedded map checked; calendar date reselection preserves reason and cancelled draft discarded; same-theme/width and populated exception/review acceptance still pending",
+      "acceptance_items": [
+        "P07",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/services",
       "native_status": "connected — active/inactive/category filters, scoped row actions, create/edit, assignments, photos/gallery, add-ons, prices/history, translations and payment policies; end-to-end/device acceptance pending",
       "native_route": "/services",
-      "visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; final after-change, tablet, dark-mode and secondary-state sweep incomplete (Mac locked)"
+      "visual_status": "Needs verification — see P07 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; final after-change, tablet, dark-mode and secondary-state sweep incomplete (Mac locked)",
+      "acceptance_items": [
+        "P07",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/categories",
       "native_status": "connected — category CRUD/order, images and translations; end-to-end/device acceptance pending",
       "native_route": "/categories",
-      "visual_status": "2026-10-09 — responsive website reference and updated iPhone simulator states inspected; account/organization/worker refinements and navigation fixes verified; full tablet, Android, dark-theme and secondary-state acceptance remains open"
+      "visual_status": "Needs verification — see P07 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — responsive website reference and updated iPhone simulator states inspected; account/organization/worker refinements and navigation fixes verified; full tablet, Android, dark-theme and secondary-state acceptance remains open",
+      "acceptance_items": [
+        "P07",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/services/categories",
       "native_status": "connected — category CRUD/order, images and translations; end-to-end/device acceptance pending",
       "native_route": "/categories",
-      "visual_status": "2026-10-09 — responsive website reference and updated iPhone simulator states inspected; account/organization/worker refinements and navigation fixes verified; full tablet, Android, dark-theme and secondary-state acceptance remains open"
+      "visual_status": "Needs verification — see P07 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — responsive website reference and updated iPhone simulator states inspected; account/organization/worker refinements and navigation fixes verified; full tablet, Android, dark-theme and secondary-state acceptance remains open",
+      "acceptance_items": [
+        "P07",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/services/new",
       "native_status": "connected — pricing/tax/billing/booking rules; media, assignment prices, add-ons and payment policies available after creation; end-to-end/device acceptance pending",
       "native_route": "/service/new",
-      "visual_status": "2026-10-09 — services: source-aligned layout changes implemented; full side-by-side runtime review pending; all-device and nested-state visual acceptance not complete"
+      "visual_status": "Needs verification — see P07 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — services: source-aligned layout changes implemented; full side-by-side runtime review pending; all-device and nested-state visual acceptance not complete",
+      "acceptance_items": [
+        "P07",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/services/:serviceId",
       "native_status": "connected — core editing, photos/gallery, assignments, add-ons and overrides, base/branch/worker prices, readable audit history, translations and payment policies; end-to-end/device acceptance pending",
       "native_route": "/record/services/[id]",
-      "visual_status": "2026-10-09 — catalog/availability, specialized add-on editor, named tax search and Offered confirmation aligned in source; empty catalog, copy and editor discard/tax-search inspected on iPhone; populated edit/translation/inheritance/reset covered by regressions; full visual acceptance remains open; shared translation cards/inline edits and add-on status notices aligned, populated organization translation drafts verified on iPhone; 2026-10-09 populated Branches replaced generic assignments with website lifecycle rows; simulator Assign/Deactivate/Remove cancellation verified; Audit history aligned and legacy reasons restored, same 42 live events verified; full same-theme/tablet/Android and populated addon/translation acceptance pending",
-      "gallery_review": "Touch drag reorder, grip handles, native scroll lock, cover update and immediate save verified in iOS simulator; original demo order restored. Native photo picker remains; desktop file-drop and multi-file selection differ."
+      "visual_status": "Needs verification — see P07 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "gallery_review": "Touch drag reorder, grip handles, native scroll lock, cover update and immediate save verified in iOS simulator; original demo order restored. Native photo picker remains; desktop file-drop and multi-file selection differ.",
+      "previous_visual_status": "2026-10-09 — catalog/availability, specialized add-on editor, named tax search and Offered confirmation aligned in source; empty catalog, copy and editor discard/tax-search inspected on iPhone; populated edit/translation/inheritance/reset covered by regressions; full visual acceptance remains open; shared translation cards/inline edits and add-on status notices aligned, populated organization translation drafts verified on iPhone; 2026-10-09 populated Branches replaced generic assignments with website lifecycle rows; simulator Assign/Deactivate/Remove cancellation verified; Audit history aligned and legacy reasons restored, same 42 live events verified; full same-theme/tablet/Android and populated addon/translation acceptance pending",
+      "acceptance_items": [
+        "P07",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/customers",
       "native_status": "connected — account/guest tabs, search/page size, create/edit/remove and scoped history; end-to-end/device acceptance pending",
       "native_route": "/customers",
-      "visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; final after-change, tablet, dark-mode and secondary-state sweep incomplete (Mac locked)"
+      "visual_status": "Needs verification — see P03 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; final after-change, tablet, dark-mode and secondary-state sweep incomplete (Mac locked)",
+      "acceptance_items": [
+        "P03",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/customers/:customerId",
       "native_status": "connected — contact editing, booking/history tabs, saved card default/removal, card-save requests/cancel/QR/share and customer invitations; end-to-end/device acceptance pending; customer booking history offers linked rebooking and customer-prefilled Add booking",
       "native_route": "/record/customers/[id]",
-      "visual_status": "2026-10-09 — customer contact inset cards/edit transitions, bounded profile, responsive account panels and compact priced booking rows aligned with source; iPhone contact draft/cancel and populated booking navigation verified. Same-theme, populated shared/card/invite states, tablet/Android and card-save form alignment pending; not exact visual parity."
+      "visual_status": "Needs verification — see P03 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — customer contact inset cards/edit transitions, bounded profile, responsive account panels and compact priced booking rows aligned with source; iPhone contact draft/cancel and populated booking navigation verified. Same-theme, populated shared/card/invite states, tablet/Android and card-save form alignment pending; not exact visual parity.",
+      "acceptance_items": [
+        "P03",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/team",
       "native_status": "partial — All/Staff/Workers/Pending views, filters and scoped controls; device acceptance pending",
       "native_route": "/team",
-      "visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; final after-change, tablet, dark-mode and secondary-state sweep incomplete (Mac locked)"
+      "visual_status": "Needs verification — see P08 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — live responsive website/native phone comparison and layout corrections; selected updated states verified; final after-change, tablet, dark-mode and secondary-state sweep incomplete (Mac locked)",
+      "acceptance_items": [
+        "P08",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/team/invite",
       "native_status": "partial — staff/worker invitation and branch/role constraints; device acceptance pending",
       "native_route": "/team/invite",
-      "visual_status": "2026-10-09 — team: source-aligned layout changes implemented; representative iPhone simulator states inspected; all-device and nested-state visual acceptance not complete"
+      "visual_status": "Needs verification — see P08 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — team: source-aligned layout changes implemented; representative iPhone simulator states inspected; all-device and nested-state visual acceptance not complete",
+      "acceptance_items": [
+        "P08",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/team/roles",
       "native_status": "connected — role CRUD, dependency-aware permission groups, group selection/search and grouped/filterable audit events; end-to-end/device acceptance pending",
       "native_route": "/team/roles",
-      "visual_status": "2026-10-09 — responsive website reference and updated iPhone simulator states inspected; account/organization/worker refinements and navigation fixes verified; full tablet, Android, dark-theme and secondary-state acceptance remains open"
+      "visual_status": "Needs verification — see P08 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — responsive website reference and updated iPhone simulator states inspected; account/organization/worker refinements and navigation fixes verified; full tablet, Android, dark-theme and secondary-state acceptance remains open",
+      "acceptance_items": [
+        "P08",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/team/members/:memberId/edit",
       "native_status": "partial — role/branch editing, permission exceptions and history; full audit presentation pending; device acceptance pending",
       "native_route": "/team/staff/[id]",
-      "visual_status": "2026-10-09 — team: source-aligned layout changes implemented; full side-by-side runtime review pending; all-device and nested-state visual acceptance not complete"
+      "visual_status": "Needs verification — see P08 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — team: source-aligned layout changes implemented; full side-by-side runtime review pending; all-device and nested-state visual acceptance not complete",
+      "acceptance_items": [
+        "P08",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/team/workers/:workerId/edit",
       "native_status": "connected — profile/photos, branches, permissions/status, weekly split-shift schedules, dated exceptions/time off, reviews and translations; end-to-end/device acceptance pending",
       "native_route": "/team/worker/[id]",
-      "visual_status": "2026-10-09 — header actions, invitation banner, grouped worker access, branch tabs and exception rows aligned with website source; calendar exception wiring fixed; iPhone header/access/discard/tab/branch/calendar checked; live invitation/populated exception/review states, detailed schedule layout, same-theme side-by-side and tablet/Android acceptance remain open; shared inline exception form now uses website labels/grouping/Cancel-Add and no extra create confirmation; calendar draft reselection/locking regression-tested, live worker populated states remain pending"
+      "visual_status": "Needs verification — see P08 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — header actions, invitation banner, grouped worker access, branch tabs and exception rows aligned with website source; calendar exception wiring fixed; iPhone header/access/discard/tab/branch/calendar checked; live invitation/populated exception/review states, detailed schedule layout, same-theme side-by-side and tablet/Android acceptance remain open; shared inline exception form now uses website labels/grouping/Cancel-Add and no extra create confirmation; calendar draft reselection/locking regression-tested, live worker populated states remain pending",
+      "acceptance_items": [
+        "P08",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/workers",
       "native_status": "partial — compatibility alias for Team; device acceptance pending",
       "native_route": "/team",
-      "visual_status": "2026-10-09 — team: source-aligned layout changes implemented; full side-by-side runtime review pending; all-device and nested-state visual acceptance not complete"
+      "visual_status": "Needs verification — see P08 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — team: source-aligned layout changes implemented; full side-by-side runtime review pending; all-device and nested-state visual acceptance not complete",
+      "acceptance_items": [
+        "P08",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "*",
       "native_status": "partial — native not-found page and return-to-workspace action; device acceptance pending",
       "native_route": "/+not-found",
-      "visual_status": "2026-10-09 — retained previously aligned notification/404 components; fresh all-state visual acceptance not performed"
+      "visual_status": "Needs verification — see P10 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — retained previously aligned notification/404 components; fresh all-state visual acceptance not performed",
+      "acceptance_items": [
+        "P10",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     },
     {
       "path": "/my-bookings/new",
       "native_route": "/my-bookings/new",
       "native_status": "partial — connected worker walk-in/phone booking flow; device acceptance pending",
-      "visual_status": "2026-10-09 — responsive website reference and updated iPhone simulator states inspected; account/organization/worker refinements and navigation fixes verified; full tablet, Android, dark-theme and secondary-state acceptance remains open"
+      "visual_status": "Needs verification — see P09 for remaining route states and P13 for the device/locale matrix. Historical evidence is retained in previous_visual_status; mapping does not certify visual acceptance.",
+      "previous_visual_status": "2026-10-09 — responsive website reference and updated iPhone simulator states inspected; account/organization/worker refinements and navigation fixes verified; full tablet, Android, dark-theme and secondary-state acceptance remains open",
+      "acceptance_items": [
+        "P09",
+        "P13"
+      ],
+      "acceptance_reference": "PARITY.md#local-acceptance-queue--14-open-groups"
     }
   ],
   "shared_review": {
@@ -372,5 +702,6 @@
     "full_parity": false
   },
   "verification_note": "2026-10-06: route mapping plus implemented API-connected controls, not a certification of full functional/visual parity. iPhone simulator read-only checks and automated regression tests are separate from physical iOS/Android, production push and Stripe acceptance.",
-  "visual_review_note": "2026-10-08: route/action coverage is not visual parity. No complete visual sign-off yet; see PARITY.md visual parity correction."
+  "visual_review_note": "2026-10-08: route/action coverage is not visual parity. No complete visual sign-off yet; see PARITY.md visual parity correction.",
+  "acceptance_updated": "2026-10-24"
 }

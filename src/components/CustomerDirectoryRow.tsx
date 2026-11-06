@@ -10,11 +10,13 @@ export function CustomerDirectoryRow({
   onOpen,
   onRemove,
   last = false,
+  alternate = false,
 }: {
   customer: CustomerListItem;
   onOpen: () => void;
   onRemove?: () => void;
   last?: boolean;
+  alternate?: boolean;
 }) {
   const t = useT(),
     { colors } = useTheme(),
@@ -60,7 +62,7 @@ export function CustomerDirectoryRow({
           gap: 12,
           borderBottomWidth: last ? 0 : 1,
           borderColor: colors.border,
-          backgroundColor: pressed ? colors["surface-muted"] : colors.surface,
+          backgroundColor: pressed ? colors["surface-muted"] : alternate ? colors.page : colors.surface,
           opacity: c.is_active ? 1 : 0.65,
         })}
       >

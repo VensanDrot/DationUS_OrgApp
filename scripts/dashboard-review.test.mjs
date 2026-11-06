@@ -115,7 +115,7 @@ for (const billing of [true, false])
         isPending: !ready,
         isFetching: false,
         refetch: () => observer.refetch(),
-        data: ready ? { currencies: [], branches: [], upcoming: [], services: [], booking_count: 0 } : undefined,
+        data: ready ? { currencies: [], branches: [], upcoming: [], services: [], booking_count: 0, current: { booked_value_by_currency: [] } } : undefined,
         error: null,
       };
     };

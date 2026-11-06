@@ -12,7 +12,7 @@ function load(file, deps={}) {
  return exports;
 }
 const nodes = tree => !tree || typeof tree !== 'object' ? [] : [tree, ...[tree.props?.children].flat(Infinity).flatMap(nodes)];
-const rn = {View:'View',Pressable:'Pressable',Image:'Image',TextInput:'TextInput', useWindowDimensions:()=>({width:390,fontScale:1})};
+const rn = {Platform:{OS:'ios'},View:'View',Pressable:'Pressable',Image:'Image',TextInput:'TextInput', useWindowDimensions:()=>({width:390,fontScale:1})};
 test('customer remove is independently reachable and never opens the customer',()=>{
  let opens=0,removes=0;
  const {CustomerDirectoryRow} = load('src/components/CustomerDirectoryRow.tsx',{'react-native':rn});
@@ -93,7 +93,7 @@ test('system roles show only granted permissions while editable roles retain all
  const calls=[];
  const {RolePermissions}=load('src/components/RoleControls.tsx',{
   'react-native':rn,react:{useState:v=>[v,()=>{}]},'./Field':{Field:'Field'},
-  './WorkflowControls':{OptionPicker:'OptionPicker'},'./ToggleField':{ToggleField:'ToggleField'},
+  './WorkflowControls':{OptionPicker:'OptionPicker'},'./ToggleField':{ToggleField:'ToggleField'},'./CollapsibleContent':{CollapsibleContent:'CollapsibleContent'},'../lib/roleHistory':{},
   '../lib/permissionGraph':{
    setConnectedPermissionState:(...args)=>{calls.push(args);return ['VIEW_BOOKINGS','CREATE_BOOKING'];},
    setConnectedGroupState:()=>[],
@@ -134,3 +134,42 @@ test('policy comparison is independent of object-key order and empty-array seria
  assert.equal(policyFingerprint([],null),policyFingerprint(null,null));
  assert.notEqual(policyFingerprint([{label:'Standard',hours_before:1,refund_pct:100}],null),policyFingerprint([{label:'Standard',hours_before:2,refund_pct:100}],null));
 });
+
+test('booking summary opens details without nesting action controls',()=>{
+ const {BookingListRow}=load('src/components/bookings/BookingListRow.tsx',{'react-native':rn,'../../lib/preferences':{usePreferences:fn=>fn({locale:'en-US'})},'../ui':{Label:'Label',Muted:'Muted'},'../StatusBadge':{StatusBadge:'StatusBadge'}});
+ let opened=0,started=0;
+ const action=jsx('Pressable',{onPress:()=>started++,children:'Start'});
+ const booking={customer_name_snapshot:'Demo',branch_timezone_snapshot:'UTC',starts_at:'2026-10-10T12:00:00Z',currency:'USD',total_cents:4500,status:'CONFIRMED',payment_status:'UNPAID'};
+ const tree=BookingListRow({booking,actions:action,onOpen:()=>opened++});
+ const buttons=nodes(tree).filter(n=>n.type==='Pressable');assert.equal(buttons.length,2);
+ assert.ok(!nodes(buttons[0]).includes(action));buttons[0].props.onPress();assert.equal(opened,1);
+ action.props.onPress();assert.equal(started,1);assert.equal(opened,1);
+});
+test('browser payment view explains native Tap to Pay instead of silently omitting it',()=>{
+ const {TerminalPanel}=load('src/components/terminal/TerminalPanel.tsx',{'../ui':{Card:'Card',Label:'Label',Muted:'Muted'}});
+ const tree=TerminalPanel({});const copy=nodes(tree).flatMap(n=>[n.props?.children].flat().filter(x=>typeof x==='string')).join(' ');
+ assert.match(copy,/Tap to Pay/);assert.match(copy,/not available in the browser/);
+});
+
+
+test('accessible text scales glyphs and line metrics together and respects opt-out and caps',()=>{
+ const {Label}=load('src/components/ui.tsx',{'react-native':{...rn,useWindowDimensions:()=>({width:1024,fontScale:2}),Text:'Text',StyleSheet:{flatten:style=>style??{},create:style=>style}}});
+ const accessible=Label({style:{fontSize:24,lineHeight:32},children:'Large heading'});
+ assert.equal(accessible.props.allowFontScaling,false);
+ assert.equal(accessible.props.style.at(-1).fontSize,48);
+ assert.equal(accessible.props.style.at(-1).lineHeight,64);
+ const capped=Label({maxFontSizeMultiplier:1.5,style:{fontSize:24,lineHeight:32}});
+ assert.equal(capped.props.style.at(-1).fontSize,36);
+ assert.equal(capped.props.style.at(-1).lineHeight,48);
+ const uncapped=Label({maxFontSizeMultiplier:0,style:{fontSize:24}});
+ assert.equal(uncapped.props.style.at(-1).fontSize,48);
+ const fixed=Label({allowFontScaling:false,style:{fontSize:24,lineHeight:32},children:'Unscaled'});
+ assert.equal(fixed.props.style.at(-1),null);
+});
+
+ test('Android retains native font scaling instead of the iOS measurement workaround',()=>{
+ const {Label}=load('src/components/ui.tsx',{'react-native':{...rn,Platform:{OS:'android'},useWindowDimensions:()=>({width:400,fontScale:2}),Text:'Text',StyleSheet:{flatten:style=>style??{},create:style=>style}}});
+ const text=Label({style:{fontSize:24,lineHeight:32},children:'Heading'});
+ assert.equal(text.props.allowFontScaling,undefined);
+ assert.equal(text.props.style.at(-1),null);
+ });

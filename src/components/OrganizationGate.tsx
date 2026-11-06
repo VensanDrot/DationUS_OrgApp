@@ -18,11 +18,12 @@ export function OrganizationGate({
     return <Redirect href="/legal-acceptance" />;
   if (mode === "worker") return <Redirect href="/my-day" />;
   if (!org) return <Redirect href="/organizations" />;
+  const branchRestricted = organizationWide && org.branch_scope !== null;
   if (!permits(org, permissions, organizationWide))
     return (
       <Screen>
-        <Title>{t("Access denied")}</Title>
-        <Muted>{t("Your role does not have access to this page.")}</Muted>
+        <Title>{t(branchRestricted ? "Organization-wide access required" : "Access denied")}</Title>
+        <Muted>{t(branchRestricted ? "This page changes settings shared by every branch." : "Your role does not have access to this page.")}</Muted>
         <Button
           label={t("Back to workspace")}
           onPress={() => router.replace("/home")}

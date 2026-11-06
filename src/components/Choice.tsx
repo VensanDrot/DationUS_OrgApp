@@ -1,9 +1,11 @@
+import { Pagination } from "./ListControls";
 import { LoadingState } from "./LoadingState";
 import { ChevronDown, Check } from "lucide-react-native";
 import { useOverlayMotion, motion } from "../design/motion";
 import { useState } from "react";
 import {
   Modal,
+  Keyboard,
   FlatList,
   View,
   Animated,
@@ -21,6 +23,7 @@ export type ChoiceItem = { id: string; label: string; detail?: string };
 type Props = {
   label: string;
   placeholder?: string;
+  emptyMessage?: string;
   value: ChoiceItem | null;
   onChange: (value: ChoiceItem) => void;
   load: (
@@ -30,6 +33,7 @@ type Props = {
   queryKey: unknown[];
   disabled?: boolean;
   minSearchLength?: number;
+  searchable?: boolean;
 };
 export function Choice(props: Props) {
   const [open, setOpen] = useState(false);
@@ -71,9 +75,9 @@ export function Choice(props: Props) {
         }}
       >
         <Label
-          numberOfLines={1}
           style={{
             flex: 1,
+            minWidth: 0,
             color: props.value ? colors.text : colors["text-subtle"],
           }}
         >
@@ -82,6 +86,7 @@ export function Choice(props: Props) {
         <ChevronDown size={18} color={colors["text-subtle"]} />
       </Pressable>
       <Modal
+      supportedOrientations={["portrait", "portrait-upside-down", "landscape-left", "landscape-right"]}
         visible={open}
         transparent
         animationType="none"
@@ -154,6 +159,8 @@ function Choices({
   onChange,
   close,
   minSearchLength = 0,
+  searchable = true,
+  emptyMessage,
 }: Props & { close: (after?: () => void) => void }) {
   const t = useT();
   const { colors } = useTheme();
@@ -163,44 +170,55 @@ function Choices({
   const q = useQuery({
     queryKey: [...queryKey, search, page],
     queryFn: () => load(search, page),
-    enabled: search.trim().length >= minSearchLength,
+    enabled: !searchable || search.trim().length >= minSearchLength,
   });
+  const submitSearch = () => {
+    Keyboard.dismiss();
+    setSearch(draft.trim());
+    setPage(1);
+  };
   return (
     <SafeAreaView
       style={{ flex: 1, backgroundColor: colors.surface, padding: 20, gap: 12 }}
     >
-      <Label style={{ fontSize: 20, fontWeight: "700" }}>{label}</Label>
-      <Field label={t("Search")} value={draft} onChangeText={setDraft} />
-      <Button
-        label={t("Search")}
-        onPress={() => {
-          setSearch(draft.trim());
-          setPage(1);
-        }}
-      />
-      {q.isFetching ? <LoadingState /> : null}
-      {q.error ? (
-        <>
-          <Label accessibilityRole="alert">
-            {errorText(q.error, t("Unable to load. Try again."))}
-          </Label>
-          <Button
-            label={t("Retry")}
-            onPress={() => {
-              void q.refetch();
-            }}
-          />
-        </>
-      ) : null}
       <FlatList
+        style={{ flex: 1 }}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         data={q.data?.items ?? []}
         keyExtractor={(item) => item.id}
         contentContainerStyle={{ gap: 10 }}
+        ListHeaderComponent={
+          <View style={{ gap: 12, paddingBottom: 8 }}>
+            <Label style={{ fontSize: 20, fontWeight: "700" }}>{label}</Label>
+            {searchable && <>
+            <Field label={t("Search")} value={draft} onChangeText={setDraft} returnKeyType="search" onSubmitEditing={submitSearch} />
+            <Button
+              label={t("Search")}
+              onPress={submitSearch}
+            />
+            </>}
+            {q.isFetching ? <LoadingState /> : null}
+            {q.error ? (
+              <>
+                <Label accessibilityRole="alert">
+                  {errorText(q.error, t("Unable to load. Try again."))}
+                </Label>
+                <Button
+                  label={t("Retry")}
+                  onPress={() => {
+                    void q.refetch();
+                  }}
+                />
+              </>
+            ) : null}
+          </View>
+        }
         renderItem={({ item }) => (
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ selected: item.id === value?.id }}
-            onPress={() => close(() => onChange(item))}
+            onPress={() => { Keyboard.dismiss(); close(() => onChange(item)); }}
             style={({ pressed }) => ({
               minHeight: 44,
               padding: 12,
@@ -229,27 +247,16 @@ function Choices({
           !q.isFetching && !q.error ? (
             <Muted>
               {t(
-                search.trim().length < minSearchLength
+                searchable && search.trim().length < minSearchLength
                   ? "Enter at least two characters to search."
-                  : "No results found.",
+                  : page === 1 && !q.data?.has_more ? emptyMessage ?? "No results found." : "No results found.",
               )}
             </Muted>
           ) : null
         }
       />
-      <View style={{ gap: 10 }}>
-        <Button
-          secondary
-          label={t("Previous")}
-          disabled={page === 1 || q.isFetching}
-          onPress={() => setPage((p) => p - 1)}
-        />
-        <Button
-          secondary
-          label={t("Next")}
-          disabled={!q.data?.has_more || q.isFetching}
-          onPress={() => setPage((p) => p + 1)}
-        />
+      <View style={{ gap: 10, flexShrink: 0 }}>
+        <Pagination page={page} hasMore={!!q.data?.has_more} busy={q.isFetching} onChange={setPage}/>
         <Button secondary label={t("Close")} onPress={() => close()} />
       </View>
     </SafeAreaView>

@@ -185,7 +185,7 @@ function CustomerContent({ customer: c }: { customer: CustomerDetail }) {
                 style={{ width: 56, height: 56 }}
               />
             ) : (
-              <Label style={{ fontFamily: fonts.semibold, fontSize: 18 }}>
+              <Label allowFontScaling={false} style={{ fontFamily: fonts.semibold, fontSize: 18 }}>
                 {c.first_name.charAt(0).toUpperCase()}
               </Label>
             )}
@@ -305,7 +305,7 @@ function CustomerContent({ customer: c }: { customer: CustomerDetail }) {
             <Button
               key={candidate.id}
               variant="outline"
-              label={`${t("Compare with")} ${candidate.name || candidate.email || t("Customer")}`}
+              label={t("Compare with {{customer}}", { customer: candidate.name || candidate.email || t("Customer") })}
               onPress={() =>
                 requestLeave(() =>
                   router.push({

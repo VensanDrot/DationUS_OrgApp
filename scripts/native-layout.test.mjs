@@ -168,6 +168,7 @@ test("invalid invitations stay in the safe auth layout and cannot retry malforme
       Button: "Button",
     },
     "../../components/Field": { Field: "Field" },
+    "../../lib/preferences": { usePreferences: (select) => select({ locale: "en" }) },
     "../../design/theme": theme,
     "../../lib/session": {
       useSession: (select) => select({ user: null }),

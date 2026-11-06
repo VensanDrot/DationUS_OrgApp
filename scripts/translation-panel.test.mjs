@@ -86,3 +86,33 @@ test('source language selection requires explicit confirmation and Cancel does n
  n.find(x=>x.type==='Button'&&x.props.label==='Change language and regenerate').props.onPress();await Promise.resolve();await Promise.resolve();
  assert.equal(f.calls[0][0],'/orgs/org/settings');assert.equal(f.calls[0][1].language,'ru');
 });
+
+test('outdated translation has one warning and compact regeneration stays accessible',()=>{
+ const f=fixture();f.item.status='STALE';
+ const props={orgId:'org',item:f.item};let n=f.render(f.module.TranslationTarget,props);
+ const warning='The original content changed after this translation was created. A fresh translation is queued; the previous wording below is not shown to customers.';
+ assert.equal(n.filter(x=>x.props.children===warning).length,1);
+ const regenerate=n.find(x=>x.type==='Button'&&x.props.accessibilityLabel==='Regenerate');
+ assert.equal(regenerate.props.label,'');assert.equal(regenerate.props.disabled,false);
+ n.find(x=>x.type==='Button'&&x.props.label==='Edit').props.onPress();n=f.render(f.module.TranslationTarget,props);
+ assert.equal(n.find(x=>x.type==='Button'&&x.props.accessibilityLabel==='Regenerate').props.disabled,true);
+ assert.equal(n.find(x=>x.type==='Field').props.label,'Translation');
+ assert.equal(n.find(x=>x.type==='Field').props.hideLabel,true);
+ assert.equal(f.calls.length,0);
+});
+test('activation choices preserve safe default and block disabled destructive selection',()=>{
+ const component=load('src/components/ServiceActivationChoices.tsx',{
+ 'react/jsx-runtime':{jsx,jsxs:jsx},'react-native':{View:'View',Pressable:'Pressable',Animated:{View:'AnimatedView'}},
+ '../design/theme':{useTheme:()=>({colors:{}})},'../lib/i18n':{useT:()=>s=>s},
+ '../design/motion':{usePressMotion:()=>({style:{}})},
+ }).ServiceActivationChoices;
+ const render=props=>{const tree=nodes(component(props));return [...tree,...tree.filter(x=>typeof x.type==='function').flatMap(x=>nodes(x.type(x.props)))];};
+ let selected='RESTORE';const props={value:selected,onChange:v=>selected=v,disabled:true,branch:true};
+ let n=render(props),radios=n.filter(x=>x.props.accessibilityRole==='radio');
+ assert.equal(radios.length,2);assert.equal(radios[0].props.accessibilityState.checked,true);
+ radios[1].props.onPress();assert.equal(selected,'RESTORE');
+ n=render({...props,disabled:false});n.find(x=>x.props.accessibilityLabel==='Start fresh').props.onPress();
+ assert.equal(selected,'START_FRESH');n=render({...props,value:selected,disabled:false});
+ assert.equal(n.filter(x=>x.props.accessibilityRole==='alert').length,1);
+ assert.ok(n.some(x=>x.props.accessibilityHint==="Clear this branch's worker assignments, price overrides, and service overrides."));
+});

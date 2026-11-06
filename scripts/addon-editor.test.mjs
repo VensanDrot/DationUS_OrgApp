@@ -25,12 +25,13 @@ function fixture(){
  '../hooks/useUnsavedChanges':{useUnsavedChanges:v=>drafts.push(v)},
  '../lib/addonEditor':{addonEditorPayload:payload},
  '../lib/i18n':{useT:()=>s=>s},
+ '../design/theme':{useTheme:()=>({colors:{border:'#ddd'}})},
  '../lib/organizations':{permits:()=>true},
  '../lib/session':{api:{patch:async(...args)=>calls.push(args),post:async(...args)=>calls.push(args)}},
  };
  const {ServiceAddonEditor}=load('src/components/ServiceAddonEditor.tsx',deps);
  const props={service:{id:'s',base_currency:'USD'},addon:{id:'a',name:'Extra',description:'',duration_minutes:10,price_cents:1234,currency:'EUR',is_active:false,sort_order:7},onClose:()=>closed=true};
- return {render:()=>{index=0;return nodes(ServiceAddonEditor(props));},calls,drafts,isClosed:()=>closed};
+ return {render:()=>{index=0;const tree=ServiceAddonEditor(props);return [...nodes(tree),...nodes(tree.props.children(after=>{assert.equal(after,undefined);closed=true;}))];},calls,drafts,isClosed:()=>closed};
 }
 test('editing an addon keeps its currency and requires renewed confirmation after changing values',async()=>{
  const f=fixture();let n=f.render();
@@ -56,6 +57,7 @@ test('shared modal forms confirm discard inside the same sheet before dismissal'
  'react/jsx-runtime':{jsx,jsxs:jsx},
  react:{useState:initial=>{let i=index++;if(!(i in states))states[i]=typeof initial==='function'?initial():initial;return [states[i],v=>states[i]=typeof v==='function'?v(states[i]):v];}},
  '../hooks/useWorkspaceAction':{useWorkspaceAction:()=>({busy:false,uncertain:false})},
+ '../design/theme':{useTheme:()=>({colors:{}})},
  '../hooks/useUnsavedChanges':{useUnsavedChanges:()=> 'draft'},
  '../lib/i18n':{useT:()=>s=>s},
  '../lib/unsavedChanges':{requestLeave:()=>{throw Error('Global modal confirmation must not be used for a modal form');}},
@@ -74,4 +76,40 @@ test('add-on editor guards unsaved inline translation when returning to Details'
  assert.equal(n.find(x=>x.type==='Tabs').props.value,'translations');
  n.find(x=>x.type==='Button'&&x.props.label==='Keep editing').props.onPress();n=f.render();assert.equal(n.find(x=>x.type==='Tabs').props.value,'translations');
  n.find(x=>x.type==='Tabs').props.onChange('details');n=f.render();n.find(x=>x.type==='Button'&&x.props.label==='Discard changes').props.onPress();n=f.render();assert.equal(n.find(x=>x.type==='Tabs').props.value,'details');
+});
+
+test('add-on footer Cancel preserves dirty fields until explicit discard without writing',()=>{
+ const f=fixture();let n=f.render();
+ assert.equal(n.find(x=>x.type==='Field'&&x.props.label==='Name').props.required,true);
+ n.find(x=>x.type==='Field'&&x.props.label==='Name').props.onChangeText('Unsaved extra');
+ n=f.render();n.find(x=>x.type==='Button'&&x.props.label==='Cancel').props.onPress();n=f.render();
+ assert.equal(f.isClosed(),false);assert.equal(f.calls.length,0);
+ n.find(x=>x.type==='Button'&&x.props.label==='Keep editing').props.onPress();n=f.render();
+ assert.equal(n.find(x=>x.type==='Field'&&x.props.label==='Name').props.value,'Unsaved extra');
+ n.find(x=>x.type==='Button'&&x.props.label==='Cancel').props.onPress();n=f.render();
+ n.find(x=>x.type==='Button'&&x.props.label==='Discard changes').props.onPress({nativeEvent:{}});
+ assert.equal(f.isClosed(),true);assert.equal(f.calls.length,0);
+});
+
+test('restore defaults changes draft terms only and clears confirmation while keeping the audit reason',()=>{
+ let index=0,states=[],writes=0,locked=false;
+ const deps={
+ 'react/jsx-runtime':{jsx,jsxs:jsx},
+ react:{useState:initial=>{const i=index++;if(!(i in states))states[i]=typeof initial==='function'?initial():initial;return[states[i],v=>states[i]=typeof v==='function'?v(states[i]):v];}},
+ '../hooks/useWorkspaceAction':{useWorkspaceAction:()=>({busy:locked,uncertain:false})},
+ '../design/theme':{useTheme:()=>({colors:{}})},
+ '../hooks/useUnsavedChanges':{useUnsavedChanges:()=> 'draft'},
+ '../lib/i18n':{useT:()=>s=>s},
+ };
+ const {FormSheet}=load('src/components/FormSheet.tsx',deps);
+ const props={title:'Edit Extra',fields:[{key:'price',label:'Price',initial:'12'},{key:'reason',label:'Reason',initial:'Audited reason'}],permissions:['UPDATE_SERVICE'],onClose(){},write:async()=>{writes++;},resetAction:{label:'Restore inherited defaults',values:{price:''}}};
+ const render=()=>{index=0;return nodes(FormSheet(props));};
+ let n=render();n.find(x=>x.type==='CheckField').props.onChange(true);n=render();
+ n.find(x=>x.type==='Button'&&x.props.label==='Restore inherited defaults').props.onPress();n=render();
+ assert.equal(n.find(x=>x.type==='Field'&&x.props.label==='Price').props.value,'');
+ assert.equal(n.find(x=>x.type==='Field'&&x.props.label==='Reason').props.value,'Audited reason');
+ assert.equal(n.find(x=>x.type==='CheckField').props.value,false);assert.equal(writes,0);
+ n.find(x=>x.type==='Field'&&x.props.label==='Price').props.onChangeText('9');locked=true;n=render();
+ const reset=n.find(x=>x.type==='Button'&&x.props.label==='Restore inherited defaults');assert.equal(reset.props.disabled,true);reset.props.onPress();n=render();
+ assert.equal(n.find(x=>x.type==='Field'&&x.props.label==='Price').props.value,'9');
 });

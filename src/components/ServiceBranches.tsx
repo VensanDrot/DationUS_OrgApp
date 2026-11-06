@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Image, View } from "react-native";
-import { MapPin } from "lucide-react-native";
+import { MapPin, AlertTriangle } from "lucide-react-native";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Card, Label, Muted, Button } from "./ui";
 import { ErrorState } from "./PageElements";
@@ -17,6 +17,7 @@ import type { BranchSummary } from "../types/branch.types";
 import type { Paginated } from "../types/pagination.types";
 
 type BranchRow = Pick<BranchSummary, "id" | "name" | "is_active"> & { logo_url?: string | null };
+export type BranchLifecycleTarget = { branch: BranchRow; action: Action; attachment: { id: string; is_active: boolean } | null };
 type Action = "assign" | "activate" | "deactivate" | "remove";
 const titles: Record<Action, string> = {
   assign: "Assign service to branch?", activate: "Activate service?",
@@ -27,7 +28,7 @@ const titles: Record<Action, string> = {
 export function ServiceBranches({ service }: { service: ServiceDetail }) {
   const t = useT(), { colors } = useTheme();
   const org = useOrganization(s => s.organization)!, user = useSession(s => s.user)!;
-  const [target, setTarget] = useState<{ branch: BranchRow; action: Action; attachment: { id: string; is_active: boolean } | null } | null>(null);
+  const [target, setTarget] = useState<BranchLifecycleTarget | null>(null);
   const canRead = permits(org, ["VIEW_BRANCHES"]);
   const q = useInfiniteQuery({
     queryKey: ["org", org.id, user.id, "service-branches", service.id, org.branch_scope],
@@ -79,23 +80,45 @@ export function ServiceBranches({ service }: { service: ServiceDetail }) {
         {q.hasNextPage ? <Button variant="outline" label={t("Load more")} loading={q.isFetchingNextPage} onPress={() => void q.fetchNextPage()}/> : null}
       </>}
     </Card>
-    <SheetPresence>{target ? <FormSheet
+    <SheetPresence>{target ? renderBranchLifecycle({ service, target, org, userId: user.id, t, colors, onClose: () => setTarget(null) }) : null}</SheetPresence>
+  </>;
+}
+
+/** Shared confirmation UI and stale-state safeguards for both entry points. */
+export function renderBranchLifecycle({ service, target, org, userId, t, colors, onClose }: {
+  service: ServiceDetail;
+  target: BranchLifecycleTarget;
+  org: NonNullable<ReturnType<typeof useOrganization.getState>["organization"]>;
+  userId: string;
+  t: ReturnType<typeof useT>;
+  colors: ReturnType<typeof useTheme>["colors"];
+  onClose: () => void;
+}) {
+  const titlesByAction: Record<Action, string> = { assign: "Assign service", activate: "Activate", deactivate: "Deactivate", remove: "Remove" };
+  return <FormSheet
       key={`${target.branch.id}:${target.action}`} title={titles[target.action]} submitLabel={titlesByAction[target.action]}
       requireConfirmation={false} cancelLabel={target.action === "deactivate" ? "Keep active" : "Cancel"}
       submitVariant={target.action === "remove" || target.action === "deactivate" ? "danger" : "primary"}
-      description={`${service.name} · ${target.branch.name}\n\n${t(target.action === "activate" ? "Restore previous setup keeps saved branch availability, worker assignments, prices, and overrides. Start fresh clears this branch’s worker assignments, price overrides, and service overrides. Existing bookings and audit history remain unchanged." : target.action === "assign" ? "This adds the service to the branch using inherited organization defaults. Branch-specific workers, prices, and overrides can be configured afterward." : target.action === "deactivate" ? "The service will stop being bookable. Its branch, worker, price, and override setup is preserved so it can be restored later." : target.action === "remove" ? "The service will be removed from this branch, along with its branch-scoped worker assignments. Existing bookings and audit history are kept." : `${service.name} · ${target.branch.name}`)}`}
-      permissions={["UPDATE_SERVICE"]} onClose={() => setTarget(null)}
-      fields={target.action === "deactivate" || target.action === "remove" ? [{ key:"reason",label:"Reason",required:true,maxLength:500 }] : target.action === "activate" ? [{ key:"activation_mode",label:"When reactivating",type:"select",initial:"RESTORE",options:[{value:"RESTORE",label:"Restore previous setup"},{value:"START_FRESH",label:"Start fresh"}] }] : []}
+      description={`${service.name} · ${target.branch.name}`}
+      summary={target.action === "deactivate" ? <View style={{ flexDirection: "row", gap: 12, borderWidth: 1, borderColor: colors.warning, backgroundColor: colors["warning-subtle"], padding: 12, borderRadius: 8 }}>
+        <AlertTriangle size={16} color={colors.warning} />
+        <Muted style={{ flex: 1, fontSize: 14 }}>{t("The service will stop being bookable. Its branch, worker, price, and override setup is preserved so it can be restored later.")}</Muted>
+      </View> : target.action === "assign" || target.action === "remove" ? <Muted>{t(target.action === "assign" ? "This adds the service to the branch using inherited organization defaults. Branch-specific workers, prices, and overrides can be configured afterward." : "The service will be removed from this branch, along with its branch-scoped worker assignments. Existing bookings and audit history are kept.")}</Muted> : undefined}
+      permissions={["UPDATE_SERVICE"]} onClose={onClose}
+      fields={target.action === "deactivate" || target.action === "remove" ? [{ key:"reason",label:"Reason",required:true,maxLength:500,multiline:true }] : target.action === "activate" ? [{ key:"activation_mode",label:"When reactivating",type:"service-activation",activationBranch:true,initial:"RESTORE",options:[{value:"RESTORE",label:"Restore previous setup"},{value:"START_FRESH",label:"Start fresh"}] }] : []}
       write={async values => {
         const authorize = () => {
           const current = useOrganization.getState();
-          if (useSession.getState().user?.id !== user.id || current.mode !== "management" || current.organization?.id !== org.id
+          if (useSession.getState().user?.id !== userId || current.mode !== "management" || current.organization?.id !== org.id
             || !permits(current.organization,["UPDATE_SERVICE"]) || (current.organization.branch_scope !== null && !current.organization.branch_scope.includes(target.branch.id)))
             throw new LocalValidationError(t("Access denied"));
         };
         authorize();
         const url = `/orgs/${org.id}/services/${service.id}`;
-        const latest = (await api.get<ServiceDetail>(url)).data;
+        const latest = (await api.get<ServiceDetail>(url).catch(error => {
+          // Only the preflight read failed, before any lifecycle mutation.
+          throw new LocalValidationError(errorText(error, t("Unable to load. Try again.")));
+        })).data;
         authorize();
         // Preserve what was reviewed when the dialog opened, even if the page refetches.
         const before = target.attachment;
@@ -111,6 +134,5 @@ export function ServiceBranches({ service }: { service: ServiceDetail }) {
           throw new LocalValidationError(t("Choose a valid option."));
         return api.patch(`${url}/branches/${target.branch.id}`,target.action === "deactivate" ? {is_active:false,reason} : {is_active:true,activation_mode:values.activation_mode});
       }}
-    /> : null}</SheetPresence>
-  </>;
+    />;
 }

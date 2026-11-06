@@ -52,17 +52,21 @@ test("pending save cannot be discarded and repeated navigation taps do not repla
   guard.requestLeave(() => (destination = "third"));
   assert.equal(destination, "third");
 });
-function dialogFixture() {
+function dialogFixture(platform = "web") {
+  const alerts = [];
+  const shown = { current: null };
   const guard = load(),
     exports = {};
   const jsx = (type, props) => ({ type, props });
   const deps = {
     "react/jsx-runtime": { jsx, jsxs: jsx },
+    react: { useEffect: (fn) => fn(), useState: () => [0, () => {}], useRef: () => shown },
+    "react-native": { Platform: { OS: platform }, Alert: { alert: (...args) => alerts.push(args) } },
     "./Sheet": { Sheet: "Sheet" },
     "./ui": { Button: "Button", Muted: "Muted" },
     "../lib/unsavedChanges": {
       ...guard,
-      useUnsavedStore: (selector) => selector(guard.useUnsavedStore.getState()),
+      useUnsavedStore: Object.assign((selector) => selector(guard.useUnsavedStore.getState()), { getState: guard.useUnsavedStore.getState }),
     },
     "../lib/i18n": { useT: () => (s) => s },
   };
@@ -91,7 +95,7 @@ function dialogFixture() {
       nodes: sheet ? all(sheet.props.children((after) => after?.())) : [],
     };
   };
-  return { guard, render };
+  return { guard, render, alerts };
 }
 test("a completed save changes the waiting dialog to a usable leave action", () => {
   const f = dialogFixture();
@@ -166,4 +170,55 @@ test("scoped discard dialog only describes the selected draft while still blocki
     f.guard.useUnsavedStore.getState().entries.booking.approved,
     undefined,
   );
+});
+
+test("iOS discard confirmation uses a native alert above sheets and keeps busy protection", () => {
+  const f = dialogFixture("ios");
+  let left = 0;
+  f.guard.registerDraft("form", true, false);
+  f.guard.requestLeave(() => left++);
+  assert.equal(f.render().sheet, null);
+  assert.equal(f.alerts[0][0], "Discard changes?");
+  f.render();
+  assert.equal(f.alerts.length, 1);
+  f.guard.registerDraft("form", true, true);
+  f.alerts[0][2][1].onPress();
+  assert.equal(left, 0);
+  f.alerts[0][2][0].onPress();
+  assert.equal(f.guard.useUnsavedStore.getState().pending, null);
+  f.render();
+  f.guard.registerDraft("form", true, false);
+  f.guard.requestLeave(() => left++);
+  f.render();
+  f.alerts[1][2][1].onPress();
+  assert.equal(left, 1);
+});
+
+ test("iOS busy feedback can be closed and leave retried after save settles", () => {
+  for (const dirty of [false, true]) {
+   const f = dialogFixture("ios"); let left = 0;
+   f.guard.registerDraft("form", true, true);
+   f.guard.requestLeave(() => left++);
+   f.render(); assert.equal(f.alerts.length, 1);
+   assert.equal(f.alerts[0][0], "Please wait");
+   assert.equal(f.alerts[0][2].length, 1);
+   f.alerts[0][2][0].onPress(); f.render();
+   assert.equal(f.guard.useUnsavedStore.getState().pending, null);
+   f.guard.registerDraft("form", dirty, false);
+   f.guard.requestLeave(() => left++);
+   f.render();
+   if (dirty) { assert.equal(f.alerts[1][0], "Discard changes?"); f.alerts[1][2][1].onPress(); }
+   assert.equal(left, 1);
+  }
+ });
+
+test("iOS rechecks changed drafts before confirming a stale ready-to-leave alert", () => {
+ const f = dialogFixture("ios"); let left = 0;
+ f.guard.registerDraft("form", true, true); f.guard.requestLeave(() => left++);
+ f.guard.registerDraft("form", false, false); f.render();
+ assert.equal(f.alerts[0][0], "Ready to leave");
+ f.guard.registerDraft("form", true, false); f.alerts[0][2][1].onPress();
+ assert.equal(left, 0); f.render();
+ assert.equal(f.alerts[1][0], "Discard changes?");
+ f.alerts[1][2][1].onPress(); assert.equal(left, 1);
 });

@@ -60,11 +60,13 @@ export function PaymentPolicyFields({
   onChange,
   disabled = false,
   label = "Override parent payment policy",
+  inheritDescription,
 }: {
   value: CustomerPaymentPolicy | null;
   onChange: (value: CustomerPaymentPolicy | null) => void;
   disabled?: boolean;
   label?: string;
+  inheritDescription?: string;
 }) {
   const t = useT();
   const policy = value ?? BOOK_ONLY_POLICY;
@@ -103,6 +105,7 @@ export function PaymentPolicyFields({
     <View style={{ gap: 16 }}>
       <ToggleField
         label={t(label)}
+        description={inheritDescription ? t(inheritDescription) : undefined}
         value={value !== null}
         onChange={(enabled) =>
           onChange(enabled ? { ...BOOK_ONLY_POLICY } : null)
@@ -110,9 +113,7 @@ export function PaymentPolicyFields({
         disabled={disabled}
       />
       {!value ? (
-        <Muted>
-          {t("Leave off to inherit the branch and organization policy.")}
-        </Muted>
+        inheritDescription ? null : <Muted>{t("Leave off to inherit the branch and organization policy.")}</Muted>
       ) : (
         <>
           <OptionPicker
@@ -230,7 +231,7 @@ export function PaymentPolicyFields({
           <OptionPicker
             label={t("Booking guarantee")}
             disabled={disabled}
-            value={policy.booking_guarantee}
+            value={policy.booking_guarantee ?? "NONE"}
             options={options([
               ["NONE", "No card guarantee"],
               ["CARD_ON_FILE_REQUIRED", "Require a card guarantee"],

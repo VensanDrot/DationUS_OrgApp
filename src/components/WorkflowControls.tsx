@@ -1,5 +1,5 @@
 import { SheetPresence } from "./SheetPresence";
-import { useState, useRef } from "react";
+import { useState, useRef, type ReactNode } from "react";
 import { Sheet } from "./Sheet";
 import { ChevronDown, Check } from "lucide-react-native";
 import { ScrollView, Pressable, View } from "react-native";
@@ -61,14 +61,16 @@ export function OptionPicker({
   onChange,
   options,
   initialValue,
+  placeholder,
   disabled = false,
   hideLabel = false,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
-  options: { value: string; label: string }[];
+  options: { value: string; label: string; leading?: ReactNode }[];
   initialValue?: string;
+  placeholder?: string;
   disabled?: boolean;
   hideLabel?: boolean;
 }) {
@@ -84,7 +86,7 @@ export function OptionPicker({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}
-        accessibilityValue={{text: selected?.label ?? label}}
+        accessibilityValue={{text: selected?.label ?? placeholder ?? label}}
         accessibilityState={{ expanded: open, disabled }}
         disabled={disabled}
         onPress={() => setOpen(true)}
@@ -102,7 +104,8 @@ export function OptionPicker({
           backgroundColor: colors.surface,
         }}
       >
-        <Label numberOfLines={1} style={{ flex: 1 }}>{selected?.label ?? label}</Label>
+        {selected?.leading}
+        <Label style={{ flex: 1, minWidth: 0 }}>{selected?.label ?? placeholder ?? label}</Label>
         <ChevronDown size={16} color={colors["text-muted"]} />
       </Pressable>
       <SheetPresence>
@@ -142,6 +145,7 @@ export function OptionPicker({
                           : "transparent",
                     }}
                   >
+                    {o.leading}
                     <Label style={{ flex: 1 }}>{o.label}</Label>
                     {o.value === value ? (
                       <Check size={16} color={colors.text} />
@@ -162,25 +166,27 @@ export function CheckField({
   onChange,
   disabled = false,
   hideLabel = false,
+  helperText,
 }: {
   label: string;
   value: boolean;
   onChange: (v: boolean) => void;
   disabled?: boolean;
   hideLabel?: boolean;
+  helperText?: string;
 }) {
   const { colors } = useTheme();
   return (
     <Pressable
       accessibilityRole="checkbox"
-      accessibilityLabel={label}
+      accessibilityLabel={helperText ? `${label}. ${helperText}` : label}
       accessibilityState={{ checked: value, disabled }}
       aria-checked={value}
       disabled={disabled}
       onPress={() => onChange(!value)}
       style={{
         flexDirection: "row",
-        alignItems: "center",
+        alignItems: helperText ? "flex-start" : "center",
         gap: 10,
         minHeight: 44,
         opacity: disabled ? 0.5 : 1,
@@ -200,7 +206,7 @@ export function CheckField({
       >
         {value ? <Check size={15} color="#fff" /> : null}
       </View>
-      <Label style={{ flex: 1 }}>{label}</Label>
+      <View style={{ flex: 1, gap: 4 }}><Label style={helperText ? { fontWeight: "600", fontSize: 14 } : undefined}>{label}</Label>{helperText ? <Label style={{ color: colors["text-muted"], fontSize: 12, lineHeight: 18 }}>{helperText}</Label> : null}</View>
     </Pressable>
   );
 }

@@ -1,4 +1,4 @@
-import { CalendarClock, RefreshCw, Settings2, ShieldCheck } from "lucide-react-native";
+import { CalendarClock, RefreshCw, Settings2, ShieldCheck, Mail, ArrowRight } from "lucide-react-native";
 import { useTheme } from "../design/theme";
 import { View } from "react-native";
 import { ResponsiveFields } from "./ResponsiveFields";
@@ -190,18 +190,21 @@ function Content({ settings }: { settings: boolean }) {
           {q.data.items.map((row) =>
             "rebooking_interval_days" in row ? (
               <ServiceRow
-                key={`${row.id}:${row.rebooking_interval_days}`}
+                key={row.id}
                 service={row}
               />
             ) : (
               <Card key={row.id}>
-                <Label style={{ fontWeight: "700", fontSize: 18 }}>
-                  {row.customer_name_snapshot}
-                </Label>
-                <Muted>
-                  {row.service_name_snapshot} · {row.branch_name}
-                </Muted>
-                <ResponsiveFields columns={2}>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}>
+                  <View style={{ flex: 1, gap: 4 }}>
+                    <Label style={{ fontWeight: "600", fontSize: 18 }}>
+                      {row.customer_name_snapshot}
+                    </Label>
+                    <Muted>{row.service_name_snapshot} · {row.branch_name}</Muted>
+                  </View>
+                  <CalendarClock size={24} color={colors.brand} />
+                </View>
+                <ResponsiveGrid minWidth={180} max={2}>
                   <View style={{ gap: 4 }}>
                     <Muted>{t("Last visit")}</Muted>
                     <Label>
@@ -221,13 +224,14 @@ function Content({ settings }: { settings: boolean }) {
                     </Label>
                   </View>
                   <View style={{ gap: 4 }}>
-                    <Muted>
-                      {t("Last worker")}: {row.worker_name_snapshot}
-                    </Muted>
+                    <Muted>{t("Last worker")}</Muted>
+                    <Label>{row.worker_name_snapshot}</Label>
                   </View>
                   <View style={{ gap: 4 }}>
-                    <Muted>
-                      {t("Reminder")}:{" "}
+                    <Muted>{t("Reminder")}</Muted>
+                    <View style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 8, borderRadius: 999, backgroundColor: colors.page, paddingHorizontal: 10, paddingVertical: 4 }}>
+                      <Mail size={14} color={colors.text} />
+                      <Label style={{ fontSize: 12, fontWeight: "500", flexShrink: 1 }}>
                       {t(
                         !row.opted_in
                           ? "Not opted in"
@@ -241,12 +245,15 @@ function Content({ settings }: { settings: boolean }) {
                               } as Record<string, string>
                             )[row.reminder_status ?? ""] ?? "Not queued"),
                       )}
-                    </Muted>
+                      </Label>
+                    </View>
                   </View>
-                </ResponsiveFields>
+                </ResponsiveGrid>
                 <Button
                   variant="outline"
                   label={t("View customer")}
+                  style={{ alignSelf: "flex-start" }}
+                  trailing={<ArrowRight size={16} color={colors.text} />}
                   onPress={() =>
                     router.push({
                       pathname: "/record/[kind]/[id]",
@@ -283,9 +290,13 @@ function ServiceRow({ service }: { service: Service }) {
   const org = useOrganization((s) => s.organization)!,
     t = useT(),
     cache = useQueryClient(),
-    [days, setDays] = useState(
-      service.rebooking_interval_days?.toString() ?? "",
-    );
+    [draft, setDraft] = useState({
+      baseline: service.rebooking_interval_days,
+      value: service.rebooking_interval_days?.toString() ?? "",
+    });
+  const days = draft.baseline === service.rebooking_interval_days
+    ? draft.value : service.rebooking_interval_days?.toString() ?? "";
+  const setDays = (value: string) => setDraft({ baseline: service.rebooking_interval_days, value });
   const canEdit = permits(org, ["UPDATE_SERVICE"], true),
     valid =
       days === "" ||
@@ -321,8 +332,9 @@ function ServiceRow({ service }: { service: Service }) {
       </View>
       <Muted>{t("Leave empty to turn reminders off.")}</Muted>
       {!valid ? (
-        <Muted>{t("Enter a whole number from 1 to 365.")}</Muted>
+        <Label accessibilityRole="alert" style={{ color: colors.danger }}>{t("Enter a whole number from 1 to 365.")}</Label>
       ) : null}
+      {save.isSuccess && !changed ? <Label accessibilityLiveRegion="polite">{t("Saved")}</Label> : null}
       {save.error ? (
         <Label accessibilityRole="alert">
           {errorText(save.error, t("Unable to save. Try again."))}

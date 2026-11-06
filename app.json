@@ -9,7 +9,18 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.dationus.orgapp",
-      "requireFullScreen": false
+      "requireFullScreen": false,
+      "infoPlist": {
+        "UISupportedInterfaceOrientations": [
+          "UIInterfaceOrientationPortrait"
+        ],
+        "UISupportedInterfaceOrientations~ipad": [
+          "UIInterfaceOrientationPortrait",
+          "UIInterfaceOrientationPortraitUpsideDown",
+          "UIInterfaceOrientationLandscapeLeft",
+          "UIInterfaceOrientationLandscapeRight"
+        ]
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -32,7 +43,11 @@
         "expo-build-properties",
         {
           "ios": {
-            "enableSceneSupport": true
+            "enableSceneSupport": true,
+            "usePrecompiledModules": false
+          },
+          "android": {
+            "minSdkVersion": 26
           }
         }
       ],
@@ -58,6 +73,15 @@
           "photosPermission": "Choose photos for your Dation profile and business.",
           "cameraPermission": "Take photos for your Dation profile and business.",
           "microphonePermission": false
+        }
+      ],
+      [
+        "@stripe/stripe-terminal-react-native",
+        {
+          "appDelegate": true,
+          "tapToPayCheck": true,
+          "locationWhenInUsePermission": "Dation uses your location to securely accept in-person card payments.",
+          "bluetoothAlwaysUsagePermission": "Dation uses Bluetooth to connect to supported card readers."
         }
       ]
     ],

@@ -1,5 +1,6 @@
-import { CustomerSection, CustomerAccountProfile } from "./CustomerPresentation";
-import { CreditCard, QrCode, Trash2, ExternalLink, Mail } from "lucide-react-native";
+import { CardBrandIcon } from "./CardBrandIcon";
+import { CustomerSection, CustomerAccountProfile, CustomerAccountAvatar } from "./CustomerPresentation";
+import { QrCode, Trash2, ExternalLink, Mail, Star } from "lucide-react-native";
 import { fonts, useTheme } from "../design/theme";
 import { usePreferences } from "../lib/preferences";
 import { SheetPresence } from "./SheetPresence";
@@ -27,10 +28,10 @@ import type {
   CardSaveRequest,
 } from "../types/customer.types";
 export function CustomerTools({ customer: c }: { customer: CustomerDetail }) {
-  const now = useNow(), { colors } = useTheme(), { width } = useWindowDimensions();
+  const now = useNow(), { colors } = useTheme(), { width, fontScale = 1 } = useWindowDimensions();
   const locale = usePreferences(s => s.locale);
   const [panelWidth, setPanelWidth] = useState(0);
-  const columnWidth = width >= 1024 && panelWidth > 0 ? (panelWidth - 16) / 2 : "100%";
+  const columnWidth = width / fontScale >= 1024 && panelWidth > 0 ? (panelWidth - 16) / 2 : "100%";
   const t = useT(),
     org = useOrganization((s) => s.organization)!,
     [invite, setInvite] = useState(false),
@@ -44,31 +45,28 @@ export function CustomerTools({ customer: c }: { customer: CustomerDetail }) {
         description={t("Customer self-serve connection.")}
       >
         {c.is_linked ? (
-          <>
-            <Label>
-              {c.user
-                ? [c.user.first_name, c.user.last_name]
-                    .filter(Boolean)
-                    .join(" ")
-                : t("Connected customer account")}
-            </Label>
-            <Muted>
-              {t(
-                c.shares_account_contacts
+          <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
+            <CustomerAccountAvatar customer={c} />
+            <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+              <Label style={{ fontFamily: fonts.semibold }}>
+                {c.user
+                  ? [c.user.first_name, c.user.last_name].filter(Boolean).join(" ")
+                  : t("Connected customer account")}
+              </Label>
+              <Muted style={{ fontSize: 12 }}>
+                {t(c.shares_account_contacts
                   ? "They share account contact details with this business."
-                  : "Connected, but account contact details are private.",
-              )}
-            </Muted>
-          </>
+                  : "Connected, but account contact details are private.")}
+              </Muted>
+            </View>
+          </View>
+        ) : c.pending_invite ? (
+          <View style={{ borderRadius: 12, backgroundColor: colors["warning-subtle"], paddingHorizontal: 12, paddingVertical: 8 }}>
+            <Label style={{ fontSize: 12, color: colors.warning }}>{t("Invitation sent to {{email}} and expires {{date}}.", { email: c.pending_invite.email || t("customer"), date: new Date(c.pending_invite.expires_at).toLocaleDateString(locale) })}</Label>
+          </View>
         ) : (
           <Muted>{t("No linked account yet.")}</Muted>
         )}
-        {c.pending_invite ? (
-          <Muted>
-            {t("Invitation pending")} ·{" "}
-            {new Date(c.pending_invite.expires_at).toLocaleString(locale)}
-          </Muted>
-        ) : null}
         {message ? <Label>{message}</Label> : null}
         {!c.is_linked && permits(org, ["UPDATE_CUSTOMER"]) ? (
           <Button
@@ -100,7 +98,7 @@ export function CustomerTools({ customer: c }: { customer: CustomerDetail }) {
                 }
               />
               </View><Muted style={{ fontSize: 12, color: colors["text-subtle"] }}>
-                {t("Sent")} {new Date(invite.created_at).toLocaleDateString(locale)}
+                {t("Sent {{date}}", { date: new Date(invite.created_at).toLocaleDateString(locale) })}
               </Muted>
             </View>
           ))
@@ -138,6 +136,8 @@ export function CustomerTools({ customer: c }: { customer: CustomerDetail }) {
 }
 function CustomerCards({ customerId }: { customerId: string }) {
   const now = useNow(), locale = usePreferences(s => s.locale), { colors } = useTheme();
+  const { width, fontScale = 1 } = useWindowDimensions();
+  const wideCards = width / fontScale >= 768;
   const t = useT(),
     org = useOrganization((s) => s.organization)!,
     base = `/orgs/${org.id}/customers/${customerId}`,
@@ -167,7 +167,12 @@ function CustomerCards({ customerId }: { customerId: string }) {
   async function requestCard() {
     const result = await create.run(async () => {
       // Refresh before creating so an already-open link is reused after another device acts.
-      const { data: current } = await api.get<CardSaveRequest[]>(`${base}/card-requests`);
+      const current = await api.get<CardSaveRequest[]>(`${base}/card-requests`)
+        .then(response => response.data)
+        .catch(error => {
+          // Only the read failed; no creation was sent, so retry is safe.
+          throw new LocalValidationError(errorText(error, t("Unable to load. Try again.")));
+        });
       const state = useOrganization.getState();
       if (useSession.getState().user?.id !== create.user.id || state.mode !== "management" ||
           state.organization?.id !== org.id || !permits(state.organization, ["MANAGE_BILLING"]))
@@ -195,15 +200,18 @@ function CustomerCards({ customerId }: { customerId: string }) {
           />
         ) : null}
         {cards.data?.map((c) => (
-          <View key={c.id} style={{ borderWidth: 1, borderColor: colors.border, backgroundColor: colors["surface-soft"], borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10, gap: 8 }}>
-            <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
-              <CreditCard size={16} color={colors["text-muted"]} />
+          <View key={c.id} style={{ borderWidth: 1, borderColor: colors.border, backgroundColor: colors["surface-soft"], borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10, gap: 8, flexDirection: wideCards ? "row" : "column", alignItems: wideCards ? "center" : undefined }}>
+            <View style={{ flexDirection: "row", gap: 12, alignItems: "center", flex: wideCards ? 1 : undefined, minWidth: 0 }}>
+              <CardBrandIcon brand={c.card_brand} />
               <View style={{ flex: 1, gap: 3 }}>
-                <Label style={{ fontSize: 14, fontFamily: fonts.medium }}>{c.card_brand} •••• {c.card_last4}</Label>
+                <Label style={{ fontSize: 14, fontFamily: fonts.medium, textTransform: "capitalize" }}>{c.card_brand} •••• {c.card_last4}</Label>
                 {c.consent_source === "DATION_WALLET" ? <Muted style={{ fontSize: 12 }}>{t("Authorized from Dation wallet for this business")}</Muted> : null}
                 <Muted style={{ fontSize: 12 }}>{c.authorized_booking_ids?.length ? t("Authorized only for a specific booking") : t("Saved {{date}}", { date: new Date(c.saved_at).toLocaleDateString(locale) })}</Muted>
               </View>
-              {c.authorized_booking_ids?.length || c.is_default ? <Label style={{ fontSize: 10, fontFamily: fonts.semibold, color: colors.brand }}>{t(c.authorized_booking_ids?.length ? "Booking only" : "Default")}</Label> : null}
+              {c.authorized_booking_ids?.length || c.is_default ? <View style={{ flexDirection: "row", flexShrink: 1, alignItems: "center", gap: 4, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2, backgroundColor: c.authorized_booking_ids?.length ? colors["warning-subtle"] : colors["brand-subtle"] }}>
+                {!c.authorized_booking_ids?.length ? <Star size={12} color={colors.brand} /> : null}
+                <Label style={{ flexShrink: 1, fontSize: 10, fontFamily: fonts.semibold, textTransform: "uppercase", color: c.authorized_booking_ids?.length ? colors.warning : colors.brand }}>{t(c.authorized_booking_ids?.length ? "Booking only" : "Default")}</Label>
+              </View> : null}
             </View>
             {canEdit ? <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 8 }}>
               {!c.is_default && !c.authorized_booking_ids?.length ? <Button size="sm" variant="ghost" label={t("Make default")} onPress={() => setMode({ kind: "default", id: c.id, label: `${c.card_brand} •••• ${c.card_last4}` })} /> : null}
@@ -275,14 +283,23 @@ function CustomerCards({ customerId }: { customerId: string }) {
             mode.kind === "default"
                 ? "Set as default"
                 : mode.kind === "remove"
-                  ? "Remove card"
+                  ? "Remove saved card?"
                   : "Cancel link"
           }
           description={
             mode.kind === "remove"
-              ? "Removing this card can invalidate booking guarantees. Payments already made are unchanged."
+              ? t("{{card}} will no longer be available for staff charges.", { card: mode.label })
               : mode.label
           }
+          summary={mode.kind === "remove" ? <View style={{ gap: 8 }}>
+            {cards.data?.find(card => card.id === mode.id)?.is_default ? <View style={{ padding: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 8, backgroundColor: colors["surface-muted"] }}>
+              <Muted>{t("The next most recently saved card, if available, becomes the default.")}</Muted>
+            </View> : null}
+            <Muted>{t("Removing this card can invalidate booking guarantees. Payments already made are unchanged.")}</Muted>
+          </View> : undefined}
+          cancelLabel="Cancel"
+          submitLabel={mode.kind === "remove" ? "Remove card" : mode.kind === "default" ? "Make default" : "Cancel link"}
+          submitVariant={mode.kind === "default" ? "primary" : "danger"}
           permissions={["MANAGE_BILLING"]}
           fields={[]}
           onClose={() => setMode(null)}

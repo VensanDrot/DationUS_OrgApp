@@ -259,7 +259,7 @@ function Editor({
           />
           <OptionPicker
             label={t("Booking guarantee")}
-            value={policy.booking_guarantee}
+            value={policy.booking_guarantee ?? "NONE"}
             disabled={locked}
             onChange={(v) =>
               change({

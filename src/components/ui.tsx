@@ -25,12 +25,16 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { fonts, useTheme } from "../design/theme";
 export function Label({ style, ...props }: TextProps) {
   const { colors } = useTheme();
+  const { fontScale } = useWindowDimensions();
   const flattened = StyleSheet.flatten(style) ?? {};
   // Inter ships as separate static font faces. Native fontWeight alone does not
   // select those faces reliably on iOS; use the loaded face explicitly.
   const size = typeof flattened.fontSize === "number" ? flattened.fontSize : 14;
   // Larger numbers and headings must not inherit the 14px body line box.
   const lineHeight = ({10:14,11:16,12:16,14:20,16:24,18:28,20:28,24:32,28:36,30:36,32:40} as Record<number,number>)[size] ?? Math.ceil(size * 1.35);
+  const explicitScale = Platform.OS === "ios" && props.allowFontScaling !== false;
+  const scale = props.allowFontScaling === false ? 1 : props.maxFontSizeMultiplier && props.maxFontSizeMultiplier > 0
+    ? Math.min(fontScale, props.maxFontSizeMultiplier) : fontScale;
   const weight = flattened.fontWeight;
   const family = flattened.fontFamily;
   const inter =
@@ -45,13 +49,14 @@ export function Label({ style, ...props }: TextProps) {
           : fonts.regular;
   const fontStyle = inter
     ? {
-        fontFamily: weight ? weightedFace : (family ?? fonts.regular),
+        fontFamily: flattened.fontStyle === "italic" && (!weight || Number(weight) <= 400) ? fonts.italic : weight ? weightedFace : (family ?? fonts.regular),
         fontWeight: "normal" as const,
       }
     : {};
   return (
     <Text
       {...props}
+      allowFontScaling={explicitScale ? false : props.allowFontScaling}
       style={[
         {
           color: colors.text,
@@ -61,6 +66,13 @@ export function Label({ style, ...props }: TextProps) {
         },
         style,
         fontStyle,
+        // Apply Dynamic Type to both glyphs and line boxes in the same render.
+        // Native automatic scaling can retain stale measurements on live iOS
+        // size changes. Explicit metrics preserve scaling and caller caps.
+        explicitScale ? {
+          fontSize: size * scale,
+          lineHeight: (typeof flattened.lineHeight === "number" ? flattened.lineHeight : lineHeight) * scale,
+        } : null,
       ]}
     />
   );
@@ -296,6 +308,7 @@ export function Screen({
 export function Button({
   label,
   accessibilityLabel,
+  selected,
   onPress,
   leading,
   trailing,
@@ -309,6 +322,7 @@ export function Button({
 }: {
   label: string;
   accessibilityLabel?: string;
+  selected?: boolean;
   leading?: ReactNode;
   trailing?: ReactNode;
   onPress: () => void;
@@ -343,7 +357,7 @@ export function Button({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
-        accessibilityState={{ disabled: disabled || loading, busy: loading }}
+        accessibilityState={{ disabled: disabled || loading, busy: loading, selected }}
         disabled={disabled || loading}
         onPress={onPress}
         onPressIn={press.onPressIn}

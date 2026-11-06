@@ -22,6 +22,8 @@ import {
 } from "../lib/notificationText";
 import type { AppNotification } from "../types/notification.types";
 const icons = {
+  STAFF_BOOKING_UPDATED: Bell,
+  STAFF_ACCESS_CHANGED: Bell,
   INVITE_RECEIVED: Mail,
   INVITE_ACCEPTED: CheckCircle2,
   INVITE_DECLINED: XCircle,
@@ -132,6 +134,8 @@ export function NotificationFeed({
               const unread = !n.read_at;
               const tone =
                 {
+                  STAFF_BOOKING_UPDATED: colors.brand,
+                  STAFF_ACCESS_CHANGED: colors.brand,
                   INVITE_RECEIVED: "#f59e0b",
                   INVITE_ACCEPTED: "#10b981",
                   INVITE_DECLINED: "#94a3b8",

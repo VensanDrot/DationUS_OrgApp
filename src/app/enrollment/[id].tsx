@@ -1,3 +1,4 @@
+import { enrollmentSessionLabel } from "../../lib/enrollmentPresentation";
 import { EnrollmentReview as Review } from "../../components/EnrollmentReview";
 import { SheetPresence } from "../../components/SheetPresence";
 import { PageBackLink } from "../../components/PageBackLink";
@@ -126,7 +127,7 @@ function Content({ id }: { id: string }) {
                   <Button
                     key={a.session_id}
                     variant="outline"
-                    label={t("Review cancelled session")}
+                    label={t("Review cancelled session")+" · "+enrollmentSessionLabel(e,a.session_id,locale)}
                     onPress={() => setReview(a.session_id)}
                   />
                 ))

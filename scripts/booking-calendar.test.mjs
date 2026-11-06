@@ -135,3 +135,14 @@ test("worker calendar widths reset between overlapping clusters and touching vis
     ],
   );
 });
+
+test('calendar reuses timezone formatters across large renders and bounds the cache',()=>{
+ const out={};let constructions=0;
+ const IntlProxy={DateTimeFormat:function(...args){constructions++;return new Intl.DateTimeFormat(...args)}};
+ vm.runInNewContext(ts.transpileModule(readFileSync('src/lib/bookingCalendar.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{exports:out,Intl:IntlProxy,Date});
+ const date=new Date('2026-10-12T16:00:00Z');
+ for(let i=0;i<500;i++){assert.equal(out.localDate(date,'America/New_York'),'2026-10-12');assert.equal(out.localMinutes(date.toISOString(),'America/New_York'),720)}
+ assert.equal(constructions,2);
+ for(const zone of Intl.supportedValuesOf('timeZone').slice(0,70))out.localDate(date,zone);
+ const before=constructions;out.localMinutes(date.toISOString(),'America/New_York');assert.equal(constructions,before+1);
+});

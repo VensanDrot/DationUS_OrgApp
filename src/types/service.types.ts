@@ -23,6 +23,8 @@ export interface ServiceCategory {
 
 // List-row shape (from GET /services). Includes attached counts + effective base price.
 export interface ServiceListItem {
+  /** Assignment status at the explicitly requested branch context. */
+  branch_status?: "active" | "inactive" | "not_added";
   id: string;
   organization_id: string;
   category_id: string | null;

@@ -1,11 +1,11 @@
-import { RefreshCw, ArrowRight } from "lucide-react-native";
+import { RefreshCw, ArrowRight, CheckCircle2 } from "lucide-react-native";
 import { useTheme } from "../design/theme";
 import { useState } from "react";
 import { View, useWindowDimensions } from "react-native";
 import { router } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { OrganizationGate } from "../components/OrganizationGate";
-import { PageHeader, ErrorState, EmptyState } from "../components/PageElements";
+import { PageHeader, ErrorState } from "../components/PageElements";
 import { Screen, Card, Label, Muted, Button } from "../components/ui";
 import { Pagination } from "../components/ListControls";
 import { api, errorText } from "../lib/session";
@@ -106,6 +106,7 @@ function Content() {
           .map(([key, label]) => (
             <Button
               key={key}
+              selected={kind === key}
               variant={kind === key ? "primary" : "outline"}
               label={`${t(label)}${key !== "ALL" ? ` ${q.data?.counts.find((c) => c.kind === key)?.count ?? 0}` : ""}`}
               onPress={() => {
@@ -125,10 +126,11 @@ function Content() {
           }}
         />
       ) : !q.data.items.length ? (
-        <EmptyState
-          title={t("No outstanding actions")}
-          description={t("Only work you have permission to view appears here.")}
-        />
+        <Card style={{ padding: 40, alignItems: "center", gap: 8 }}>
+          <CheckCircle2 size={24} color={colors.success} />
+          <Label accessibilityRole="header" style={{ fontSize: 18, fontWeight: "600", textAlign: "center" }}>{t("No outstanding actions")}</Label>
+          <Muted style={{ textAlign: "center" }}>{t("Only work you have permission to view appears here.")}</Muted>
+        </Card>
       ) : (
         <View style={{ gap: 12 }}>
           {q.data.items.map((item) => {
@@ -173,7 +175,7 @@ function Content() {
                 {destination ? (
                   <Button
                     variant="outline"
-                    style={{ alignSelf: "flex-start" }}
+                    style={{ alignSelf: width >= 640 ? "center" : "flex-start" }}
                     trailing={
                       <ArrowRight size={16} color={colors["text-muted"]} />
                     }

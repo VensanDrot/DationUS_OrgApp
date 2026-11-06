@@ -1,6 +1,9 @@
+import { usePreferences } from "../lib/preferences";
+import { summarizeBranchSchedule } from "../lib/branchPresentation";
+import { CollapsibleContent } from "./CollapsibleContent";
 import { SheetPresence } from "./SheetPresence";
 import { useEffect, useState } from "react";
-import { Linking, View, Pressable } from "react-native";
+import { Image, Linking, View, Pressable } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { randomUUID } from "expo-crypto";
 import { api, errorText, useSession } from "../lib/session";
@@ -8,7 +11,7 @@ import { useOrganization, permits } from "../lib/organizations";
 import { useT } from "../lib/i18n";
 import { Card, Label, Muted, Button } from "./ui";
 import { SearchBar, Pagination } from "./ListControls";
-import { ApiChoice, type EntityChoice } from "./ApiChoice";
+import { BranchWorkerPicker } from "./BranchWorkerPicker";
 import { Choice, type ChoiceItem } from "./Choice";
 import { CheckField, OptionPicker } from "./WorkflowControls";
 import { FormSheet } from "./FormSheet";
@@ -16,15 +19,16 @@ import { Sheet } from "./Sheet";
 import { useWorkspaceAction } from "../hooks/useWorkspaceAction";
 import { ActionFeedback } from "./ActionFeedback";
 import { WorkerSchedules } from "./Schedules";
+import { renderBranchLifecycle, type BranchLifecycleTarget } from "./ServiceBranches";
 import { ServiceAssignments } from "./ServiceAssignments";
 import { UserAvatar } from "./UserAvatar";
 import { StatusBadge } from "./StatusBadge";
 import { LoadingState } from "./LoadingState";
-import { ChevronDown, ChevronUp, Plus } from "lucide-react-native";
+import { ChevronDown, ChevronUp, Check, Plus, Scissors, Clock, DollarSign } from "lucide-react-native";
 import { fonts, useTheme } from "../design/theme";
 import { requestLeave } from "../lib/unsavedChanges";
-import type { Worker } from "../types/team.types";
-import type { ServiceDetail } from "../types/service.types";
+import type { WorkerSummary, Worker } from "../types/team.types";
+import type { ServiceDetail, ServiceListItem } from "../types/service.types";
 import { ErrorState } from "./PageElements";
 import type { Branch } from "../types/branch.types";
 import type { Paginated } from "../types/pagination.types";
@@ -44,6 +48,7 @@ export function BranchTools({
   branch: Branch;
   section?: "workers" | "services";
 }) {
+  const locale = usePreferences(state => state.locale);
   const t = useT(),
     org = useOrganization((s) => s.organization)!,
     [selectedTab, setTab] = useState<"workers" | "services">("workers"),
@@ -55,7 +60,8 @@ export function BranchTools({
   const { colors } = useTheme();
   const [search, setSearch] = useState(""),
     [query, setQuery] = useState(""),
-    [status, setStatus] = useState("");
+    [status, setStatus] = useState(""),
+    [serviceStatus, setServiceStatus] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -76,12 +82,12 @@ export function BranchTools({
         tab,
         page,
         query,
-        status,
+        tab === "services" ? serviceStatus : status,
       ],
       enabled: allowed,
       queryFn: async ({ signal }) =>
         (
-          await api.get<Paginated<BranchWorker & { name: string }>>(
+          await api.get<Paginated<BranchWorker & ServiceListItem>>(
             tab === "workers"
               ? `/orgs/${org.id}/branches/${b.id}/workers`
               : `/orgs/${org.id}/services`,
@@ -92,6 +98,7 @@ export function BranchTools({
                 pageSize: 20,
                 search: query,
                 ...(tab === "workers" && status ? { status } : {}),
+                ...(tab === "services" ? { branch_context: b.id, ...(serviceStatus ? { branch_status: serviceStatus } : {}) } : {}),
               },
             },
           )
@@ -187,6 +194,8 @@ export function BranchTools({
           ].map(([value, label]) => ({ value, label: t(label) }))}
         />
       ) : null}
+      {tab === "services" ? <OptionPicker label={t("Status")} value={serviceStatus} onChange={value => requestLeave(() => { setServiceStatus(value); setPage(1); setExpanded(null); })}
+        options={[{value:"",label:t("All")},{value:"active",label:t("Active")},{value:"inactive",label:t("Inactive")},{value:"not_added",label:t("Not added")}]} /> : null}
       {tab === "workers" && permits(org, ["UPDATE_WORKER"]) ? (
         <Button
           label={t("Add worker")}
@@ -222,15 +231,18 @@ export function BranchTools({
               overflow: "hidden",
             }}
           >
+            <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", paddingRight: 12 }}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={name}
+              accessibilityLabel={tab === "services" && r.branch_status ? `${name}, ${t(r.branch_status === "active" ? "Active" : r.branch_status === "inactive" ? "Inactive" : "Not added")}` : name}
               accessibilityState={{ expanded: open }}
               onPress={() =>
                 requestLeave(() => setExpanded(open ? null : r.id))
               }
               style={{
                 padding: 12,
+                flex: 1,
+                minWidth: 180,
                 flexDirection: "row",
                 alignItems: "center",
                 gap: 12,
@@ -242,7 +254,11 @@ export function BranchTools({
                   size={40}
                   square
                 />
-              ) : null}
+              ) : (
+                <View style={{ width: 40, height: 40, borderRadius: 12, overflow: "hidden", backgroundColor: colors["surface-muted"], alignItems: "center", justifyContent: "center" }}>
+                  {r.image_url ? <Image source={{uri:r.image_url}} style={{width:40,height:40}} /> : <Scissors size={16} color={colors["text-subtle"]} />}
+                </View>
+              )}
               <View style={{ flex: 1, gap: 4 }}>
                 <View
                   style={{
@@ -258,6 +274,8 @@ export function BranchTools({
                   >
                     {name}
                   </Label>
+                  {tab === "services" && r.branch_status ? <Label style={{ fontSize: 11, lineHeight: 16, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, color: r.branch_status === "active" ? colors.success : colors["text-muted"], backgroundColor: r.branch_status === "active" ? colors["success-subtle"] : colors["surface-muted"] }}>{t(r.branch_status === "active" ? "Active" : r.branch_status === "inactive" ? "Inactive" : "Not added")}</Label> : null}
+                  {tab === "services" && r.category ? <Label style={{fontSize:10,lineHeight:14,color:colors.brand,backgroundColor:colors["surface-muted"],paddingHorizontal:6,paddingVertical:2,borderRadius:12}}>{r.category.name}</Label> : null}
                   {r.is_primary ? (
                     <Label
                       style={{
@@ -275,6 +293,10 @@ export function BranchTools({
                     </Label>
                   ) : null}
                 </View>
+                {tab === "services" ? <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",gap:8}}>
+                  <Clock size={12} color={colors["text-muted"]} /><Muted style={{fontSize:12}}>{r.duration_minutes >= 60 ? `${Math.floor(r.duration_minutes / 60)}h${r.duration_minutes % 60 ? ` ${r.duration_minutes % 60}m` : ""}` : `${r.duration_minutes}m`}</Muted>
+                  <DollarSign size={12} color={colors["text-muted"]} /><Muted style={{fontSize:12}}>{new Intl.NumberFormat(locale,{style:"currency",currency:r.currency,minimumFractionDigits:r.price_cents % 100 === 0 ? 0 : 2,maximumFractionDigits:2}).format(r.price_cents/100)}</Muted>
+                </View> : null}
                 {r.profession ? (
                   <Muted numberOfLines={1} style={{ fontSize: 12 }}>
                     {r.profession}
@@ -282,12 +304,7 @@ export function BranchTools({
                 ) : null}
                 {r.schedule_blocks?.length ? (
                   <Muted numberOfLines={1} style={{ fontSize: 11 }}>
-                    {r.schedule_blocks
-                      .map(
-                        (v) =>
-                          `${t(["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][v.day_of_week])} ${v.start}–${v.end}`,
-                      )
-                      .join(" · ")}
+                    {summarizeBranchSchedule(r.schedule_blocks, t)}
                   </Muted>
                 ) : tab === "workers" ? (
                   <Muted
@@ -306,7 +323,9 @@ export function BranchTools({
               ) : null}
               <Icon size={18} color={colors["text-muted"]} />
             </Pressable>
-            {open ? (
+            {tab === "services" && open ? <BranchServiceAvailability serviceId={r.id} branch={b} /> : null}
+            </View>
+            <CollapsibleContent open={open} lazy>
               <View
                 style={{
                   padding: 12,
@@ -324,13 +343,15 @@ export function BranchTools({
                   />
                 ) : null}
               </View>
-            ) : null}
+            </CollapsibleContent>
           </View>
         );
       })}
       {allowed ? (
         <Pagination
           page={page}
+          total={q.data?.total}
+          pageSize={20}
           hasMore={!!q.data?.has_more}
           onChange={setPage}
           onRefresh={() => void q.refetch()}
@@ -371,21 +392,18 @@ function AssignWorker({
 }) {
   const t = useT(),
     action = useWorkspaceAction(["UPDATE_WORKER"]),
-    [worker, setWorker] = useState<EntityChoice | null>(null),
+    [worker, setWorker] = useState<WorkerSummary | null>(null),
     [primary, setPrimary] = useState(false),
     [confirm, setConfirm] = useState(false),
     locked = action.busy || action.uncertain;
   return (
-    <Sheet title={t("Assign worker")} busy={action.busy} onClose={onClose}>
-      <ApiChoice
-        label={t("Worker")}
-        url={`/orgs/${action.org.id}/workers`}
-        params={{ status: "active" }}
+    <Sheet title={t("Add worker to branch")} busy={action.busy} onClose={onClose}>
+      {dismiss => <>
+      <Muted>{t("Pick from your organization's team.")}</Muted>
+      <BranchWorkerPicker
+        branchId={branchId}
         value={worker}
-        onChange={(v) => {
-          setWorker(v);
-          setConfirm(false);
-        }}
+        onChange={(v) => { setWorker(v); setConfirm(false); }}
         disabled={locked}
       />
       <CheckField
@@ -404,8 +422,10 @@ function AssignWorker({
         disabled={locked}
       />
       <ActionFeedback action={action} />
+      <View style={{flexDirection:"row",justifyContent:"flex-end",gap:8}}>
+      <Button label={t("Cancel")} variant="secondary" disabled={locked} onPress={() => { if(!locked)dismiss(); }} />
       <Button
-        label={t("Assign worker")}
+        label={t("Add")}
         loading={action.busy}
         disabled={locked || !worker || !confirm}
         onPress={() =>
@@ -421,6 +441,8 @@ function AssignWorker({
             })
         }
       />
+      </View>
+      </>}
     </Sheet>
   );
 }
@@ -507,6 +529,30 @@ export function AddressSearch({
   );
 }
 
+function BranchServiceAvailability({ serviceId, branch }: { serviceId: string; branch: Branch }) {
+  const t = useT(), { colors } = useTheme();
+  const [target, setTarget] = useState<BranchLifecycleTarget | null>(null);
+  const org = useOrganization((s) => s.organization)!;
+  const user = useSession((s) => s.user)!;
+  // Share the detail request/cache with the expanded panel. Never infer
+  // availability from the organization-level service list.
+  const q = useQuery({
+    queryKey: ["org", org.id, user.id, "branch-record", "services", serviceId],
+    queryFn: async ({ signal }) => (await api.get<ServiceDetail>(`/orgs/${org.id}/services/${serviceId}`, { signal })).data,
+  });
+  const assignment = q.data?.branch_services.find((b) => b.branch_id === branch.id);
+  if (!q.data || q.isError || !permits(org, ["UPDATE_SERVICE"]) || (org.branch_scope !== null && !org.branch_scope.includes(branch.id))) return null;
+  const active = !!assignment?.is_active;
+  return <>
+    <Button label={t(active ? "Active" : "Activate")} variant="ghost" size="sm"
+      textColor={active ? colors.success : colors["text-muted"]}
+      leading={active ? <Check size={14} color={colors.success} /> : <Plus size={14} color={colors["text-muted"]} />}
+      style={{ borderRadius: 8, minWidth: 112, backgroundColor: active ? colors["success-subtle"] : "transparent", borderWidth: active ? 0 : 1, borderStyle: "dashed", borderColor: colors.border }}
+      onPress={() => setTarget({ branch, action: active ? "deactivate" : assignment ? "activate" : "assign", attachment: assignment ? { id: assignment.id, is_active: assignment.is_active } : null })} />
+    <SheetPresence>{target ? renderBranchLifecycle({ service: q.data, target, org, userId: user.id, t, colors, onClose: () => setTarget(null) }) : null}</SheetPresence>
+  </>;
+}
+
 function BranchRecordPanel({
   branch,
   kind,
@@ -528,7 +574,6 @@ function BranchRecordPanel({
         })
       ).data,
   });
-  const action = useWorkspaceAction(["UPDATE_SERVICE"]);
   if (q.isPending) return <LoadingState />;
   if (q.error || !q.data)
     return (
@@ -545,36 +590,17 @@ function BranchRecordPanel({
   );
   return (
     <>
-      {!assignment ? (
+      {!assignment?.is_active ? (
         <>
-          <Muted>{t("This service is not offered at this branch.")}</Muted>
-          {permits(org, ["UPDATE_SERVICE"]) ? (
-            <Button
-              label={t("Assign service")}
-              loading={action.busy}
-              disabled={action.uncertain}
-              onPress={() =>
-                void action
-                  .run(() =>
-                    action.api.post(`/orgs/${org.id}/services/${id}/branches`, {
-                      branch_id: branch.id,
-                      confirmation: true,
-                      is_active: true,
-                    }),
-                  )
-                  .then((r) => {
-                    if (r) void q.refetch();
-                  })
-              }
-            />
-          ) : null}
-          <ActionFeedback action={action} />
+          <Muted>{t("Offer this service at {{branch}} before configuring branch settings or assigning workers.", { branch: branch.name })}</Muted>
+
         </>
       ) : (
         <>
           <ServiceAssignments
             service={service}
             branchId={branch.id}
+            availabilityInHeader
             reload={() => q.refetch()}
           />
         </>

@@ -187,3 +187,17 @@ test("concurrent opt-in taps share one request", async () => {
   await Promise.all([f.enable(), f.enable()]);
   assert.equal(f.calls.length, 1);
 });
+
+
+test("booking alert preference persists through background token refresh and retries",async()=>{
+ const f=fixture();await f.enable();
+ await f.exports.configurePush(true,false,false);
+ assert.equal(f.state().bookingAlerts,false);
+ assert.equal(f.state().enabled,true);
+ await f.exports.configurePush();
+ assert.equal(f.calls.at(-1).body.booking_alerts,false);
+ f.set({failRegister:true});await assert.rejects(()=>f.exports.configurePush(true,false,true));
+ f.set({failRegister:false});await f.exports.configurePush();
+ assert.equal(f.calls.at(-1).body.booking_alerts,true);
+ assert.equal(f.state().bookingAlerts,true);
+});

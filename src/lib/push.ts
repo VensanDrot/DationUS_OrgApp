@@ -5,13 +5,14 @@ import * as SecureStore from "expo-secure-store";
 import { api, useSession, errorText } from "./session";
 import { usePreferences } from "./preferences";
 const key = "dation.staff.push.v1";
-type Choice = { user_id: string; token: string | null; desired: boolean };
+type Choice = { user_id: string; token: string | null; desired: boolean; booking_alerts?: boolean };
 export const usePush = create<{
+  bookingAlerts: boolean;
   enabled: boolean;
   pending: boolean;
   error: string;
   hasToken: boolean;
-}>(() => ({ enabled: false, pending: false, error: "", hasToken: false }));
+}>(() => ({ bookingAlerts: true, enabled: false, pending: false, error: "", hasToken: false }));
 let flight: Promise<void> | null = null;
 export const pushProjectId = () =>
   Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
@@ -43,6 +44,7 @@ async function save(value: Choice) {
 export function configurePush(
   interactive = false,
   disable = false,
+  bookingAlerts?: boolean,
 ): Promise<void> {
   if (flight) return flight;
   const userId = useSession.getState().user?.id;
@@ -53,7 +55,8 @@ export function configurePush(
     const stored = await choice();
     if (!current()) return;
     const local = stored?.user_id === userId ? stored : null;
-    usePush.setState({ hasToken: !!local?.token });
+    const desiredBookingAlerts = bookingAlerts ?? local?.booking_alerts ?? true;
+    usePush.setState({ hasToken: !!local?.token, bookingAlerts: local?.booking_alerts ?? true });
     if (disable) {
       if (local?.token)
         await api.post("/notifications/push/unregister", {
@@ -106,7 +109,7 @@ export function configurePush(
     ).data;
     if (!current()) return;
     // Persist intent before sending so an uncertain response remains retryable.
-    await save({ user_id: userId, token, desired: true });
+    await save({ user_id: userId, token, desired: true, booking_alerts: desiredBookingAlerts });
     if (!current()) return;
     usePush.setState({ hasToken: true });
     await api.post("/notifications/push/register", {
@@ -114,11 +117,12 @@ export function configurePush(
       project_id: pushProjectId(),
       platform: Platform.OS,
       locale: usePreferences.getState().locale,
+      booking_alerts: desiredBookingAlerts,
     });
     if (!current()) return;
     if (local?.token && local.token !== token)
       await api.post("/notifications/push/unregister", { token: local.token });
-    if (current()) usePush.setState({ enabled: true });
+    if (current()) usePush.setState({ enabled: true, bookingAlerts: desiredBookingAlerts });
   })()
     .catch((error) => {
       if (current())

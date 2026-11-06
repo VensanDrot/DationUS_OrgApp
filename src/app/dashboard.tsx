@@ -4,7 +4,14 @@ import { DashboardConfirm } from "../components/DashboardConfirm";
 import { LoadingState } from "../components/LoadingState";
 import { Pressable, View, useWindowDimensions } from "react-native";
 import {
+  AlertTriangle,
   CalendarClock,
+  ArrowRight,
+  XCircle,
+  UserX,
+  UserRoundCheck,
+  Scissors,
+  Clock3,
   CircleHelp,
   CalendarCheck,
   TrendingUp,
@@ -32,7 +39,6 @@ import {
   IncomeTrendChart,
   ServiceMixChart,
 } from "../components/DashboardCharts";
-import { RowLink } from "../components/ListControls";
 import { api, errorText, useSession } from "../lib/session";
 import { permits, useOrganization } from "../lib/organizations";
 import { usePreferences } from "../lib/preferences";
@@ -69,8 +75,14 @@ function Dashboard() {
   const [branch, setBranch] = useState("");
   const {width, fontScale} = useWindowDimensions();
   const wideControls = width >= 800 * Math.max(1, fontScale);
+  const widePanels = width >= 1280 * Math.max(1, fontScale);
+  const [upcomingWidth, setUpcomingWidth] = useState(0);
+  const wideUpcoming = upcomingWidth >= 640 * Math.max(1, fontScale);
   const [range, setRange] = useState<DashboardAnalyticsRange>("month");
   const [period, setPeriod] = useState("week");
+  const [performanceFrom, setPerformanceFrom] = useState("");
+  const [performanceTo, setPerformanceTo] = useState("");
+  const performanceCustom = Boolean(performanceFrom && performanceTo);
   const [from, setFrom] = useState(() =>
     format(subDays(new Date(), 29), "yyyy-MM-dd"),
   );
@@ -84,13 +96,13 @@ function Dashboard() {
   const custom =
     tab === "overview"
       ? range === "custom"
-      : tab === "performance" && period === "custom";
-  const valid = !custom || validDashboardDates(from, to);
+      : tab === "performance" && performanceCustom;
+  const valid = !custom || (tab === "performance" ? validDashboardDates(performanceFrom, performanceTo) : validDashboardDates(from, to));
   const base = { branch_id: branch || undefined };
   const periodParams = {
     ...base,
     period: period === "month" ? "month" : "week",
-    ...(custom ? { from_date: from, to_date: to } : {}),
+    ...(performanceCustom ? { from_date: performanceFrom, to_date: performanceTo } : {}),
   };
   const useDashboardQuery = <T,>(
     endpoint: string,
@@ -265,60 +277,55 @@ function Dashboard() {
       </Card>
     );
   };
+  const compactMinutes = (minutes: number) => {
+    const hours = Math.floor(minutes / 60), remainder = minutes % 60;
+    return hours === 0 ? `${remainder}m` : remainder === 0 ? `${hours}h` : `${hours}h ${remainder}m`;
+  };
+  const performanceRange = summary.data?.ranges?.[0];
+  const shortDate = (value: string) => new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", year: "numeric" }).format(new Date(`${value}T00:00:00`));
+  const performanceLabel = performanceRange ? `${shortDate(performanceRange.start_date)} – ${shortDate(performanceRange.end_date)}` : t(period === "month" ? "Month" : "Week");
+  const performanceCurrency = summary.data?.current.booked_value_by_currency[0]?.currency ?? "USD";
   const upcoming = (
-    <Card>
-      {heading("Upcoming appointments")}
-      <Muted>
-        {t(
-          "The next pending and confirmed bookings across the selected branches.",
-        )}
-      </Muted>
+    <View onLayout={(e) => setUpcomingWidth(e.nativeEvent.layout.width)}><Card>
+      <View style={{ flexDirection: wideUpcoming ? "row" : "column", gap: 12, alignItems: wideUpcoming ? "center" : "flex-start" }}>
+        <View style={{ flex: wideUpcoming ? 1 : undefined, gap: 8 }}>
+          {heading("Upcoming appointments")}
+          <Muted>{t("The next pending and confirmed bookings across the selected branches.")}</Muted>
+        </View>
+        <Button variant="ghost" size="sm" label={t("View calendar")} onPress={() => router.push("/bookings")} />
+      </View>
       {!today.data?.upcoming.length && (
-        <Muted>{t("No upcoming appointments")}</Muted>
+        <View style={{ gap: 8, paddingVertical: 32, alignItems: "center" }}>
+          <CalendarClock size={24} color={colors["text-muted"]} />
+          <Label style={{ fontWeight: "600", textAlign: "center" }}>{t("No upcoming appointments")}</Label>
+          <Muted style={{ textAlign: "center" }}>{t("New bookings will appear here.")}</Muted>
+        </View>
       )}
-      {today.data?.upcoming
-        .slice(0, tab === "overview" ? 5 : undefined)
-        .map((b) => (
-          <View
-            key={b.id}
-            style={{
-              paddingVertical: 12,
-              gap: 6,
-              borderTopWidth: 1,
-              borderColor: colors.border,
-            }}
-          >
-            <Label style={{ fontFamily: fonts.semibold }}>
-              {b.customer_name_snapshot}
+      {today.data?.upcoming.slice(0, tab === "overview" ? 5 : undefined).map((b) => (
+        <View key={b.id} style={{ paddingVertical: 16, gap: 12, borderTopWidth: 1, borderColor: colors.border, flexDirection: wideUpcoming ? "row" : "column", alignItems: wideUpcoming ? "center" : "stretch" }}>
+          <View style={{ gap: 4, flex: wideUpcoming ? 0.8 : undefined }}>
+            <Label style={{ fontSize: 14, fontFamily: fonts.semibold }}>
+              {new Intl.DateTimeFormat(locale, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: b.branch_timezone_snapshot }).format(new Date(b.starts_at))}
             </Label>
-            <Label>{b.service_name_snapshot}</Label>
-            <Muted>
-              {new Intl.DateTimeFormat(locale, {
-                dateStyle: "medium",
-                timeStyle: "short",
-                timeZone: b.branch_timezone_snapshot,
-              }).format(new Date(b.starts_at))}
-            </Muted>
-            <Muted>
-              {b.branch_name_snapshot} · {b.worker_name_snapshot}
-            </Muted>
-            <Label>
+            <Muted style={{ fontSize: 12 }}>{b.branch_name_snapshot}</Muted>
+          </View>
+          <View style={{ gap: 4, flex: wideUpcoming ? 1 : undefined }}>
+            <Label style={{ fontSize: 14, fontWeight: "500" }}>{b.customer_name_snapshot}</Label>
+            <Muted style={{ fontSize: 12 }}>{b.service_name_snapshot}</Muted>
+          </View>
+          <View style={{ gap: 4, flex: wideUpcoming ? 0.8 : undefined }}>
+            <Label style={{ fontSize: 14 }}>{b.worker_name_snapshot}</Label>
+            <Label style={{ fontSize: 12, fontWeight: "500", color: b.status === "PENDING" ? colors.warning : colors.success }}>
               {t(b.status === "PENDING" ? "Needs confirmation" : "Confirmed")}
             </Label>
-            {b.status === "PENDING" ? <DashboardConfirm id={b.id} /> : null}
-            <RowLink
-              label={t("View booking")}
-              onPress={() =>
-                router.push({ pathname: "/booking/[id]", params: { id: b.id } })
-              }
-            />
           </View>
-        ))}
-      <RowLink
-        label={t("View calendar")}
-        onPress={() => router.push("/bookings")}
-      />
-    </Card>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            {b.status === "PENDING" ? <DashboardConfirm id={b.id} /> : null}
+            <Button label="" accessibilityLabel={t("Booking details")} variant="ghost" size="sm" leading={<ArrowRight size={16} color={colors["text-muted"]} />} onPress={() => router.push({ pathname: "/booking/[id]", params: { id: b.id } })} />
+          </View>
+        </View>
+      ))}
+    </Card></View>
   );
   return (
     <Screen
@@ -341,8 +348,8 @@ function Dashboard() {
         actions={
           <>
             <Button
-              label={t("Open bookings")}
-              style={{ alignSelf: "stretch" }}
+              label={t("Go to Bookings")}
+              style={{ alignSelf: "stretch", width: wideControls ? undefined : "100%" }}
               leading={<CalendarClock size={16} color="#fff" />}
               onPress={() => router.push("/bookings")}
             />
@@ -414,7 +421,7 @@ function Dashboard() {
         {tab === "overview" && (
           <View style={{ gap: 6 }}>
             <Label>{t("Range")}</Label>
-            <View style={{ width: "100%", maxWidth: 420 }}>
+            <View style={{ width: "100%", maxWidth: 560 * Math.max(1, fontScale) }}>
                 <SegmentedControl
                   label={t("Range")}
                   value={range}
@@ -430,18 +437,19 @@ function Dashboard() {
           </View>
         )}
         {tab === "performance" && (
-          <View style={{ gap: 6 }}>
-            <Label>{t("Range")}</Label>
-            <SegmentedControl
-              label={t("Range")}
-              value={period}
-              onChange={setPeriod}
-              options={[
-                { value: "week", label: t("Week") },
-                { value: "month", label: t("Month") },
-                { value: "custom", label: t("Custom") },
-              ]}
-            />
+          <View style={{ flexDirection: wideControls ? "row" : "column", gap: 16, alignItems: wideControls ? "flex-end" : "stretch" }}>
+            <View style={{ gap: 6, width: wideControls ? 240 : "100%" }}>
+              <Label>{t("Preset")}</Label>
+              <SegmentedControl label={t("Performance period")} value={performanceCustom ? "" : period}
+                onChange={(value) => { setPeriod(value); setPerformanceFrom(""); setPerformanceTo(""); }}
+                options={[{ value: "week", label: t("Week") }, { value: "month", label: t("Month") }]} />
+            </View>
+            <View style={{ width: wideControls ? 220 : "100%" }}><DateField label={t("From")} placeholder={t("Start date")} value={performanceFrom}
+              maximumDate={performanceTo ? new Date(`${performanceTo}T00:00:00`) : undefined}
+              onChange={(value) => { setPerformanceFrom(value); if (!performanceTo) setPerformanceTo(value); }} /></View>
+            <View style={{ width: wideControls ? 220 : "100%" }}><DateField label={t("To")} placeholder={t("End date")} value={performanceTo}
+              minimumDate={performanceFrom ? new Date(`${performanceFrom}T00:00:00`) : undefined}
+              onChange={(value) => { setPerformanceTo(value); if (!performanceFrom) setPerformanceFrom(value); }} /></View>
           </View>
         )}
         {tab === "overview" && (analytics.data?.currencies.length ?? 0) > 1 && (
@@ -456,12 +464,12 @@ function Dashboard() {
           />
         )}
       </View>
-      {branchData.error && (
+      {branchData.error && !failed && (
         <Label accessibilityRole="alert">
           {errorText(branchData.error, t("Unable to load. Try again."))}
         </Label>
       )}
-      {custom && (
+      {tab === "overview" && custom && (
         <ResponsiveGrid max={2} minWidth={320}>
           <DateField label={t("From")} value={from} onChange={setFrom} />
           <DateField label={t("To")} value={to} onChange={setTo} />
@@ -476,11 +484,13 @@ function Dashboard() {
               {t("Choose a date range of up to one year.")}
             </Label>
           ) : failed ? (
-            <Card>
-              <Label accessibilityRole="alert">
-                {errorText(failed, t("Unable to load. Try again."))}
+            <Card style={{ alignItems: "center", borderColor: colors.danger, backgroundColor: colors["danger-subtle"], paddingVertical: 32 }}>
+              <AlertTriangle size={24} color={colors.danger} />
+              <Label accessibilityRole="alert" style={{ textAlign: "center", fontFamily: fonts.semibold }}>
+                {t("Dashboard data couldn't be loaded")}
               </Label>
-              <Button label={t("Try again")} onPress={refresh} />
+              <Muted style={{ textAlign: "center" }}>{t("Check your connection and try again.")}</Muted>
+              <Button secondary label={t("Try again")} onPress={refresh} />
             </Card>
           ) : loading ? (
             <LoadingState />
@@ -544,14 +554,14 @@ function Dashboard() {
                       0 && (
                       <Card>
                         <Label>
-                          {t("Stripe dispute activity is included")}
+                          {t("Disputes already reflected in business earnings")}
                         </Label>
                         <Muted>
                           {t(
-                            "Business earnings include {{amount}} of dispute withdrawals, fees, and reinstatements during this period.",
+                            (selected?.totals.dispute_adjustments_cents ?? 0) < 0 ? "Business earnings shown below already have {{amount}} deducted for net dispute activity this period. This includes withdrawals, fees and any funds returned. Do not subtract this amount again." : "Business earnings shown below already include {{amount}} added back from net dispute activity this period. This includes funds returned, withdrawals and fees. Do not add this amount again.",
                             {
                               amount: money(
-                                selected?.totals.dispute_adjustments_cents ?? 0,
+                                Math.abs(selected?.totals.dispute_adjustments_cents ?? 0),
                               ),
                             },
                           )}
@@ -724,165 +734,134 @@ function Dashboard() {
               )}
               {tab === "operations" && (
                 <>
-                  {heading("Today’s booking status")}
-                  <Muted>{t("Each branch uses its own local date.")}</Muted>
-                  <ResponsiveGrid>
-                    {Object.entries(today.data?.status_counts ?? {}).map(
-                      ([status, n]) => (
-                        <View key={status}>{metric(status, String(n))}</View>
-                      ),
-                    )}
-                    {metric(
-                      "Booked value today",
-                      values(today.data?.booked_value_by_currency ?? []),
-                    )}
-                  </ResponsiveGrid>
-                  {upcoming}
-                  <Card>
+                  <Card style={{ padding: 0, gap: 0, overflow: "hidden" }}>
+                    <View style={{ padding: 20, gap: 4, borderBottomWidth: 1, borderColor: colors.border }}>
+                    {heading("Today’s booking status")}
+                    <Muted>{t("Each branch uses its own local date.")}</Muted>
+                    </View>
+                    <ResponsiveGrid minWidth={150} max={widePanels ? 7 : 3} dividers={colors.border} fullWidthLast={!widePanels}>
+                      {([
+                        ["PENDING", "Pending", "warning", "Created bookings that still need staff confirmation."],
+                        ["CONFIRMED", "Confirmed", "info", "Accepted bookings that have not started yet."],
+                        ["IN_PROGRESS", "In progress", "brand", "Appointments currently being performed."],
+                        ["COMPLETED", "Completed", "success", "Appointments marked finished by staff."],
+                        ["CANCELLED", "Cancelled", "danger", "Appointments cancelled by the customer or business."],
+                        ["NO_SHOW", "No show", "text-subtle", "Confirmed customers who did not attend."],
+                      ] as const).map(([status, label, tone, description]) => (
+                        <View key={status} style={{ paddingVertical: 12, paddingHorizontal: 16, gap: 8 }}>
+                          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors[tone] }} />
+                            <Muted style={{ fontSize: 12, flex: 1 }}>{t(label)}</Muted>
+                            <Pressable accessibilityRole="button" accessibilityLabel={`${t("More information")}: ${t(label)}`} hitSlop={8} onPress={() => setHelp({ title: label, description })} style={{ minWidth: 28, minHeight: 28, alignItems: "center", justifyContent: "center" }}>
+                              <CircleHelp size={16} color={colors["text-subtle"]} />
+                            </Pressable>
+                          </View>
+                          <Label style={{ fontSize: 20, fontFamily: fonts.semibold }}>{today.data?.status_counts[status] ?? 0}</Label>
+                        </View>
+                      ))}
+                      <View style={{ paddingVertical: 12, paddingHorizontal: 16, gap: 8 }}>
+                        <Muted style={{ fontSize: 12 }}>{t("Booked value today")}</Muted>
+                        <Label style={{ fontSize: 20, fontFamily: fonts.semibold }}>{today.data?.booked_value_by_currency.length ? values(today.data.booked_value_by_currency) : money(0, "USD")}</Label>
+                      </View>
+                    </ResponsiveGrid>
+                  </Card>
+                  <View style={{ flexDirection: widePanels ? "row" : "column", gap: 16, alignItems: "stretch" }}>
+                  <View style={{ flex: widePanels ? 1.65 : undefined, minWidth: 0 }}>{upcoming}</View>
+                  <View style={{ flex: widePanels ? 0.75 : undefined, minWidth: 0 }}><Card>
                     {heading("Cancellations & no-shows")}
                     <Muted>{t("Rolling 30-day operational impact.")}</Muted>
-                    <Label>
-                      {t("Cancelled")}:{" "}
-                      {summary.data?.cancellations.cancelled_count ?? 0}
-                    </Label>
-                    <Label>
-                      {t("No-shows")}:{" "}
-                      {summary.data?.cancellations.no_show_count ?? 0}
-                    </Label>
-                    <Label>
-                      {t("Fees waived")}:{" "}
-                      {summary.data?.cancellations.waived_count ?? 0}
-                    </Label>
-                    <Label>
-                      {t("Recorded cancellation fees")}:{" "}
-                      {values(
-                        summary.data?.cancellations.recorded_fee_by_currency ??
-                          [],
-                      )}
-                    </Label>
-                  </Card>
+                    {[
+                      { label: "Cancelled", Icon: XCircle, value: summary.data?.cancellations.cancelled_count ?? 0 },
+                      { label: "No-shows", Icon: UserX, value: summary.data?.cancellations.no_show_count ?? 0 },
+                      { label: "Fees waived", Icon: UserRoundCheck, value: summary.data?.cancellations.waived_count ?? 0 },
+                    ].map(({ label, Icon, value }) => (
+                      <View key={label} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12 }}>
+                        <View style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: colors["surface-muted"] }}>
+                          <Icon size={16} color={colors["text-muted"]} />
+                        </View>
+                        <Muted style={{ flex: 1, fontSize: 14 }}>{t(label)}</Muted>
+                        <Label style={{ fontSize: 16, fontFamily: fonts.semibold }}>{value}</Label>
+                      </View>
+                    ))}
+                    <View style={{ borderTopWidth: 1, borderColor: colors.border, paddingTop: 16, gap: 4 }}>
+                      <Muted style={{ fontSize: 12 }}>{t("Recorded cancellation fees")}</Muted>
+                      <Label style={{ fontSize: 18, fontFamily: fonts.semibold }}>{summary.data?.cancellations.recorded_fee_by_currency.length ? values(summary.data.cancellations.recorded_fee_by_currency) : money(0, "USD")}</Label>
+                    </View>
+                  </Card></View>
+                  </View>
                 </>
               )}
               {tab === "performance" && (
                 <>
-                  <ResponsiveGrid>
-                    {metric(
-                      "Booked value",
-                      values(
-                        summary.data?.current.booked_value_by_currency ?? [],
-                      ),
-                    )}
-                    {metric(
-                      "Completed value",
-                      values(
-                        summary.data?.current.completed_value_by_currency ?? [],
-                      ),
-                    )}
-                    {metric(
-                      "Bookings",
-                      String(summary.data?.current.booking_count ?? 0),
-                    )}
-                    {metric(
-                      "Average ticket",
-                      values(
-                        summary.data?.current.average_ticket_by_currency ?? [],
-                      ),
-                    )}
-                  </ResponsiveGrid>
-                  {summary.data ? (
+                  <Card>
+                    <ResponsiveGrid max={widePanels ? 4 : 2} minWidth={220}>
+                      {[
+                        { label: "Booked value", Icon: CircleDollarSign, description: "Value of non-cancelled bookings in {{range}}.", amounts: summary.data?.current.booked_value_by_currency ?? [], change: summary.data?.changes.booked_value_percent_by_currency.find(r => r.currency === performanceCurrency)?.percent ?? null, active: Boolean(summary.data?.current.booked_value_by_currency.length) },
+                        { label: "Completed value", Icon: CheckCircle2, description: "Value of completed appointments in {{range}}.", amounts: summary.data?.current.completed_value_by_currency ?? [], change: summary.data?.changes.completed_count_percent ?? null, active: Boolean(summary.data?.current.completed_count) },
+                        { label: "Bookings", Icon: CalendarCheck, description: "Non-cancelled appointments in {{range}}.", value: String(summary.data?.current.booking_count ?? 0), change: summary.data?.changes.booking_count_percent ?? null, active: Boolean(summary.data?.current.booking_count) },
+                        { label: "Average ticket", Icon: Clock3, description: "Average booking value in {{range}}.", amounts: summary.data?.current.average_ticket_by_currency ?? [], detail: t("{{count}} completed", { count: summary.data?.current.completed_count ?? 0 }) },
+                      ].map(({ label, Icon, description, amounts, value, change, active, detail }) => {
+                        const ChangeIcon = (change ?? 0) > 0 ? TrendingUp : (change ?? 0) < 0 ? TrendingDown : ArrowRight;
+                        const changeColor = (change ?? 0) > 0 ? colors.success : (change ?? 0) < 0 ? colors.danger : colors["text-subtle"];
+                        return <View key={label} style={{ paddingVertical: 12, gap: 8 }}>
+                          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                            <Icon size={16} color={colors["text-muted"]} />
+                            <Muted style={{ flex: 1, fontSize: 14 }}>{t(label)}</Muted>
+                            <Pressable accessibilityRole="button" accessibilityLabel={`${t("More information")}: ${t(label)}`} hitSlop={8} onPress={() => setHelp({ title: label, description: t(description, { range: performanceLabel }) })} style={{ minWidth: 28, minHeight: 28, alignItems: "center", justifyContent: "center" }}><CircleHelp size={16} color={colors["text-subtle"]} /></Pressable>
+                          </View>
+                          <Label style={{ fontSize: 24, fontFamily: fonts.semibold }}>{value ?? (amounts?.length ? values(amounts) : money(0, performanceCurrency))}</Label>
+                          {detail ? <Muted style={{ fontSize: 12 }}>{detail}</Muted> : change == null ? <Muted style={{ fontSize: 12 }}>{t("No prior baseline")}</Muted> : change === 0 && !active ? <Muted style={{ fontSize: 12 }}>{t("No data yet")}</Muted> : <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><ChangeIcon size={14} color={changeColor} /><Label accessibilityLabel={t("{{percent}}% vs previous", { percent: change })} style={{ fontSize: 12, color: changeColor }}>{t("{{percent}}% vs previous", { percent: Math.abs(change) })}</Label></View>}
+                        </View>;
+                      })}
+                    </ResponsiveGrid>
+                  </Card>
+                  <ResponsiveGrid max={widePanels ? 2 : 1} minWidth={380}>
                     <Card>
-                      <Label>{t("Compared with previous period")}</Label>
-                      <Muted>
-                        {t("Bookings")}:{" "}
-                        {summary.data.changes.booking_count_percent == null
-                          ? t("No previous data")
-                          : `${summary.data.changes.booking_count_percent > 0 ? "+" : ""}${summary.data.changes.booking_count_percent.toFixed(1)}%`}{" "}
-                        · {summary.data.previous.booking_count} →{" "}
-                        {summary.data.current.booking_count}
-                      </Muted>
-                      <Muted>
-                        {t("Completed")}:{" "}
-                        {summary.data.changes.completed_count_percent == null
-                          ? t("No previous data")
-                          : `${summary.data.changes.completed_count_percent > 0 ? "+" : ""}${summary.data.changes.completed_count_percent.toFixed(1)}%`}{" "}
-                        · {summary.data.previous.completed_count} →{" "}
-                        {summary.data.current.completed_count}
-                      </Muted>
-                      {summary.data.changes.booked_value_percent_by_currency.map(
-                        (r) => (
-                          <Muted key={r.currency}>
-                            {t("Booked value")} ({r.currency}):{" "}
-                            {r.percent == null
-                              ? t("No previous data")
-                              : `${r.percent > 0 ? "+" : ""}${r.percent.toFixed(1)}%`}
-                          </Muted>
-                        ),
-                      )}
-                    </Card>
-                  ) : null}
-                  <ResponsiveGrid max={2} minWidth={380}>
-                    <Card>
-                      {heading("Worker utilization")}
-                      <Muted>
-                        {t(
-                          "Booked service minutes compared with effective schedules.",
-                        )}
-                      </Muted>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+                        <View style={{ flex: 1 }}>{heading("Worker utilization")}</View>
+                        {utilization.data?.totals.utilization_percent != null && <Label style={{ fontSize: 14, fontFamily: fonts.semibold }}>{utilization.data.totals.utilization_percent}%</Label>}
+                      </View>
+                      <Muted>{t("Booked service minutes compared with effective schedules.")}</Muted>
                       {!utilization.data?.workers.length && (
-                        <Muted>{t("No scheduled workers")}</Muted>
+                        <View style={{ paddingVertical: 32, alignItems: "center", gap: 8 }}>
+                          <UserRoundCheck size={24} color={colors["text-muted"]} />
+                          <Label style={{ fontWeight: "600", textAlign: "center" }}>{t("No scheduled workers")}</Label>
+                          <Muted style={{ textAlign: "center" }}>{t("Assign workers and publish schedules to calculate utilization.")}</Muted>
+                        </View>
                       )}
-                      {utilization.data?.workers.map((w) => (
-                        <View
-                          key={w.worker_id}
-                          style={{ gap: 8, paddingVertical: 8 }}
-                        >
-                          <Label>{w.worker_name}</Label>
-                          <Muted>
-                            {w.booked_minutes} / {w.scheduled_minutes}{" "}
-                            {t("minutes")} ·{" "}
-                            {w.utilization_percent == null
-                              ? t("N/A")
-                              : `${w.utilization_percent}%`}
-                          </Muted>
-                          <View
-                            style={{
-                              height: 6,
-                              borderRadius: 3,
-                              backgroundColor: colors["surface-soft"],
-                            }}
-                          >
-                            <View
-                              style={{
-                                height: 6,
-                                borderRadius: 3,
-                                backgroundColor: colors.brand,
-                                width: `${Math.min(100, Math.max(0, w.utilization_percent ?? 0))}%`,
-                              }}
-                            />
+                      {utilization.data?.workers.slice(0, 8).map((w) => (
+                        <View key={w.worker_id} style={{ gap: 12, paddingVertical: 16, borderTopWidth: 1, borderColor: colors.border }}>
+                          <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
+                            <View style={{ flex: 1, gap: 4 }}>
+                              <Label style={{ fontSize: 14, fontWeight: "500" }}>{w.worker_name}</Label>
+                              <Muted style={{ fontSize: 12 }}>{t("{{booked}} booked of {{scheduled}}", { booked: compactMinutes(w.booked_minutes), scheduled: compactMinutes(w.scheduled_minutes) })}</Muted>
+                            </View>
+                            <Label style={{ fontSize: 14, fontFamily: fonts.semibold }}>{w.utilization_percent == null ? t("N/A") : `${w.utilization_percent}%`}</Label>
+                          </View>
+                          <View style={{ height: 6, borderRadius: 3, backgroundColor: colors["surface-muted"] }}>
+                            <View style={{ height: 6, borderRadius: 3, backgroundColor: colors.brand, width: `${Math.min(100, Math.max(0, w.utilization_percent ?? 0))}%` }} />
                           </View>
                         </View>
                       ))}
                     </Card>
                     <Card>
                       {heading("Top services")}
+                      <Muted>{t("Ranked by bookings in {{range}}.", { range: performanceLabel })}</Muted>
                       {!services.data?.services.length && (
-                        <Muted>{t("No service activity")}</Muted>
+                        <View style={{ paddingVertical: 32, alignItems: "center", gap: 8 }}>
+                          <Scissors size={24} color={colors["text-muted"]} />
+                          <Label style={{ fontWeight: "600", textAlign: "center" }}>{t("No service activity")}</Label>
+                          <Muted style={{ textAlign: "center" }}>{t("Service rankings will appear after bookings are created.")}</Muted>
+                        </View>
                       )}
                       {services.data?.services.map((s, i) => (
-                        <View
-                          key={s.service_id}
-                          style={{ gap: 6, paddingVertical: 8 }}
-                        >
-                          <Label>
-                            {i + 1}. {s.service_name}
-                          </Label>
-                          <Muted>
-                            {t("{{count}} bookings", {
-                              count: s.booking_count,
-                            })}{" "}
-                            · {s.completed_count} {t("Completed")}
-                          </Muted>
-                          <Label>{values(s.booked_value_by_currency)}</Label>
+                        <View key={s.service_id} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 16, borderTopWidth: 1, borderColor: colors.border }}>
+                          <View style={{ minWidth: 28, minHeight: 28, padding: 4, borderRadius: 6, alignItems: "center", justifyContent: "center", backgroundColor: colors["surface-muted"] }}><Muted style={{ fontSize: 12, fontFamily: fonts.semibold }}>{i + 1}</Muted></View>
+                          <View style={{ flex: 1, gap: 4 }}>
+                            <Label style={{ fontSize: 14, fontWeight: "500" }}>{s.service_name}</Label>
+                            <Muted style={{ fontSize: 12 }}>{t("{{bookings}} bookings, {{completed}} completed", { bookings: s.booking_count, completed: s.completed_count })}</Muted>
+                          </View>
+                          <Label style={{ fontSize: 14, fontFamily: fonts.semibold, flexShrink: 1 }}>{s.booked_value_by_currency.length ? values(s.booked_value_by_currency) : money(0, performanceCurrency)}</Label>
                         </View>
                       ))}
                     </Card>

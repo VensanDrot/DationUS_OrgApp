@@ -1,3 +1,4 @@
+import { TerminalPanel } from "./terminal/TerminalPanel";
 import { BookingPaymentSummary } from "./bookings/BookingPaymentSummary";
 import { SheetPresence } from "./SheetPresence";
 import { BookingFinancialActions } from "./BookingFinancialActions";
@@ -93,6 +94,7 @@ export function Payments({
     [busy, setBusy] = useState(false),
     [linkBusy, setLinkBusy] = useState(false);
   const [financialBusy, setFinancialBusy] = useState(false);
+  const [terminalBusy, setTerminalBusy] = useState(false);
   const [collectionBlocked, setCollectionBlocked] = useState(!!paymentLink);
   const [message, setMessage] = useState(""),
     [restoreAttempt, setRestoreAttempt] = useState(0);
@@ -129,7 +131,7 @@ export function Payments({
     !pending && JSON.stringify(draft) !== JSON.stringify(initialManualPayment)
       ? JSON.stringify(draft)
       : null,
-    busy || linkBusy || financialBusy,
+    busy || linkBusy || financialBusy || terminalBusy,
   );
   // Preserve the old cash storage key so outstanding attempts survive this upgrade.
   const storageKey = `dation.cash.${scope}.${user.id}.${org.id}.${id}`;
@@ -173,7 +175,7 @@ export function Payments({
       c / 100,
     );
   async function record(body: ManualPaymentBody) {
-    if (inFlight.current || linkBusy || financialBusy || !current()) return;
+    if (inFlight.current || linkBusy || financialBusy || terminalBusy || !current()) return;
     inFlight.current = true;
     setBusy(true);
     setMessage("");
@@ -226,7 +228,7 @@ export function Payments({
     }
   }
   async function acknowledge(op: Operation) {
-    if (inFlight.current || linkBusy || financialBusy || !current()) return;
+    if (inFlight.current || linkBusy || financialBusy || terminalBusy || !current()) return;
     inFlight.current = true;
     setBusy(true);
     try {
@@ -272,6 +274,7 @@ export function Payments({
     busy ||
     linkBusy ||
     financialBusy ||
+    terminalBusy ||
     !ready ||
     !!bookingError ||
     bookingRefreshing ||
@@ -321,7 +324,7 @@ export function Payments({
                 variant="outline"
                 label={t("Refresh")}
                 leading={<RefreshCw size={16} color={colors.text} />}
-                disabled={busy || linkBusy || financialBusy}
+                disabled={busy || linkBusy || financialBusy || terminalBusy}
                 loading={ledger.isFetching}
                 onPress={refresh}
               />
@@ -331,10 +334,10 @@ export function Payments({
       ) : null}
       <View style={{ gap: 12 }}>
         <BookingPaymentSummary booking={booking} ledger={ledger.data} worker={worker} />
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        <View style={{ gap: 8, alignItems: "stretch" }}>
           {canRecord && (pending || unresolved || (collectible && (remaining ?? 0) > 0)) ? (
             <Button
-              size="sm"
+              style={{ width: "100%" }}
               label={t(
                 pending || unresolved ? "Resolve payment" : "Record payment",
               )}
@@ -345,13 +348,13 @@ export function Payments({
                   color={tab === "record" ? "#fff" : colors.text}
                 />
               }
-              disabled={busy || linkBusy || financialBusy}
+              disabled={busy || linkBusy || financialBusy || terminalBusy}
               onPress={() => setTab("record")}
             />
           ) : null}
-          {paymentLink ? (
+          {paymentLink && (remaining !== 0 || collectionBlocked) ? (
             <Button
-              size="sm"
+              style={{ width: "100%" }}
               label={t("Request payment")}
               variant={tab === "request" ? "primary" : "outline"}
               leading={
@@ -363,6 +366,7 @@ export function Payments({
               disabled={
                 busy ||
                 linkBusy ||
+                terminalBusy ||
                 !!pending ||
                 unresolved ||
                 (canRecord && (!ready || !operations.isSuccess))
@@ -372,11 +376,22 @@ export function Payments({
           ) : null}
         </View>
         <Muted>
-          {t(
-            "Record a payment already received, or send the customer a secure link to pay online.",
-          )}
+          {t(remaining === 0 && !collectionBlocked
+            ? "No online payment is currently due."
+            : "Record a payment already received, or send the customer a secure link to pay online.")}
         </Muted>
       </View>
+      {canRecord ? <TerminalPanel
+        key={`${user.id}:${prefix}`}
+        canAcceptMerchantTerms={!worker && access.organization?.role?.name === "ORG_OWNER"}
+        prefix={prefix}
+        collectionComplete={remaining === 0 && !ledger.error}
+        storageKey={`dation.terminal.${scope}.${user.id}.${org.id}.${id}`}
+        disabled={busy || linkBusy || financialBusy || !!pending || unresolved}
+        isCurrent={current}
+        onBusy={setTerminalBusy}
+        onPaid={refresh}
+      /> : null}
       {bookingError ? (
         <Label accessibilityRole="alert">{bookingError}</Label>
       ) : null}
@@ -410,6 +425,7 @@ export function Payments({
           disabled={
             busy ||
             linkBusy ||
+            terminalBusy ||
             bookingRefreshing ||
             !!bookingError ||
             !!pending ||
@@ -425,6 +441,7 @@ export function Payments({
           {paymentLink(
             busy ||
               financialBusy ||
+    terminalBusy ||
               !!pending ||
               unresolved ||
               !!confirmation ||
@@ -489,7 +506,7 @@ export function Payments({
                   <Button
                     variant="outline"
                     label={t("Acknowledge recorded payment")}
-                    disabled={busy || linkBusy || financialBusy}
+                    disabled={busy || linkBusy || financialBusy || terminalBusy}
                     onPress={() => void acknowledge(op)}
                   />
                 ) : isManualPaymentBody(op.request_payload) ? (
@@ -501,7 +518,7 @@ export function Payments({
                     </Muted>
                     <Button
                       label={t("Retry same payment")}
-                      disabled={busy || linkBusy || financialBusy}
+                      disabled={busy || linkBusy || financialBusy || terminalBusy}
                       onPress={() => void record(op.request_payload)}
                     />
                   </>
@@ -539,7 +556,7 @@ export function Payments({
                 <OptionPicker
                   label={t("Payment method")}
                   value={draft.method}
-                  disabled={busy || linkBusy || financialBusy}
+                  disabled={busy || linkBusy || financialBusy || terminalBusy}
                   onChange={(v) => {
                     setDraft((d) => {
                       const defaults = ledger.data?.manual_payment_fee_default;
@@ -596,7 +613,7 @@ export function Payments({
                     <OptionPicker
                       label={t("Processor fee")}
                       value={draft.feeMode}
-                      disabled={busy || linkBusy || financialBusy}
+                      disabled={busy || linkBusy || financialBusy || terminalBusy}
                       onChange={(v) => edit("feeMode", v)}
                       options={[
                         { value: "UNKNOWN", label: t("Fee unknown") },
@@ -703,7 +720,7 @@ export function Payments({
         <Button
           variant="ghost"
           label={t("Payment history")}
-          disabled={busy || linkBusy || financialBusy}
+          disabled={busy || linkBusy || financialBusy || terminalBusy}
           onPress={() => setTab("history")}
         />
       ) : (

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { View, Pressable } from "react-native";
+import { View, Pressable, useWindowDimensions } from "react-native";
 import Svg, { Circle, Line, Polyline, Text as SvgText } from "react-native-svg";
 import { Card, Label, Muted, Button } from "./ui";
 import { SegmentedControl } from "./SegmentedControl";
@@ -31,6 +31,7 @@ export function IncomeTrendChart({
   currency: string;
   granularity: DashboardAnalytics["granularity"];
 }) {
+  const { fontScale } = useWindowDimensions();
   const { colors } = useTheme(),
     t = useT(),
     locale = usePreferences((s) => s.locale);
@@ -275,7 +276,7 @@ export function IncomeTrendChart({
               disabled={selected <= 0}
               onPress={() => setSelection(selected - 1)}
             />
-            <Label style={{ flex: 1, minWidth: 70, textAlign: "center" }}>
+            <Label style={{ flex: fontScale > 1.4 ? undefined : 1, width: fontScale > 1.4 ? "100%" : undefined, minWidth: 70, textAlign: "center" }}>
               {date(series[selected].bucket_start, true)}
             </Label>
             <Button

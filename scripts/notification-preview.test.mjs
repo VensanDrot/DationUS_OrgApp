@@ -279,7 +279,7 @@ test("unread query is actor scoped and disabled for logged out or legal-blocked 
     { id: "actor" },
   ]) {
     let query, request;
-    const { useNotificationPreview } = load(
+    const { useNotificationPreview: renderNotificationPreview } = load(
       "src/hooks/useNotificationPreview.ts",
       {
         "@tanstack/react-query": {
@@ -300,7 +300,7 @@ test("unread query is actor scoped and disabled for logged out or legal-blocked 
         },
       },
     );
-    useNotificationPreview();
+    renderNotificationPreview();
     assert.equal(query.enabled, !!user && !user.legal?.acceptance_required);
     assert.equal(query.queryKey[1], user?.id);
     if (query.enabled) {
@@ -383,3 +383,29 @@ for (const surface of ["preview", "page"]) {
     }
   });
 }
+
+ test("booking notices use the worker calendar without management booking access", () => {
+  const worker = {id:"org"};
+  const notice = {...item, type:"STAFF_BOOKING_UPDATED", action_url:"/bookings/12345678-1234-1234-1234-123456789abc?date=2026-10-10"};
+  const result = resolver.notificationDestination(notice, {organization:null,organizations:[],workerOrganizations:[worker]});
+  assert.equal(result.worker, worker);
+  assert.equal(result.destination.pathname, "/my-calendar");
+  assert.equal(result.destination.params.date, "2026-10-10");
+  assert.ok(resolver.notificationDestination(notice, {organization:null,organizations:[],workerOrganizations:[]}).error);
+  const org = {id:"org", effective_permissions:["VIEW_BOOKINGS"],role:{name:"MANAGER"}};
+  const manager = resolver.notificationDestination(notice, {organization:org,organizations:[org],workerOrganizations:[worker]});
+  assert.equal(manager.organization, org);
+  assert.equal(manager.destination.pathname, "/booking/[id]");
+ });
+
+test("enrollment notices recheck billing access and never fall back to worker calendars", () => {
+  const notice = {...item, type:"STAFF_BOOKING_UPDATED", action_url:"/classes?enrollment=12345678-1234-1234-1234-123456789abc"};
+  for (const permissions of [[], ["VIEW_BOOKINGS"], ["VIEW_BILLING"]]) {
+    const org = {id:"org", effective_permissions:permissions, role:{name:"MANAGER"}};
+    assert.ok(resolver.notificationDestination(notice, {organization:org,organizations:[org],workerOrganizations:[{id:"org"}]}).error);
+  }
+  const org = {id:"org", effective_permissions:["VIEW_BOOKINGS","VIEW_BILLING"],role:{name:"MANAGER"}};
+  const result = resolver.notificationDestination(notice, {organization:org,organizations:[org],workerOrganizations:[]});
+  assert.equal(result.organization, org);
+  assert.ok(result.destination);
+});

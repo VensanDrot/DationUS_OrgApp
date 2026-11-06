@@ -39,6 +39,7 @@ export function WorkerActions({
       status: string;
       reason?: string;
       no_show_fee_action?: "WAIVE" | "APPLY";
+      apply_paid_no_show_fee?: boolean;
     }) => api.patch(prefix + "/status", body),
     onSuccess: async () => {
       setAction(null);
@@ -47,6 +48,7 @@ export function WorkerActions({
       await cache.invalidateQueries({ queryKey: ["worker", org.id] });
     },
   });
+  const [applyFee, setApplyFee] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 30000);
@@ -69,6 +71,7 @@ export function WorkerActions({
     mutation.reset();
     setReason("");
     setWaive(false);
+    setApplyFee(false);
     setAction(next);
   };
   return (
@@ -229,11 +232,14 @@ export function WorkerActions({
             <Muted>
               {t(
                 Number(booking.cancellation_fee_paid_cents ?? 0) > 0
-                  ? "A no-show fee was already collected. It will remain recorded for a manager to review or refund; it will not reduce the service balance."
+                  ? can("RECORD_OWN_PAYMENT") && can("WAIVE_OWN_NO_SHOW_FEE") && applyFee
+                    ? "The fee stays separate unless you choose to apply it. Applying it reduces the appointment balance without another charge, with tax included in the credit."
+                    : "A no-show fee was already collected. It will remain recorded for a manager to review or refund; it will not reduce the service balance."
                   : "Any uncollected no-show fee and open no-show payment link will be cancelled.",
               )}
             </Muted>
           )}
+          {action === "arrival" && can("RECORD_OWN_PAYMENT") && can("WAIVE_OWN_NO_SHOW_FEE") ? <View style={{gap:8}}><Label>{t("Apply paid no-show fee to this appointment")}</Label><Switch value={applyFee} onValueChange={setApplyFee} disabled={mutation.isPending} accessibilityLabel={t("Apply paid no-show fee to this appointment")} /><Muted>{t("The fee stays separate unless you choose to apply it. Applying it reduces the appointment balance without another charge, with tax included in the credit.")}</Muted></View> : null}
           {action === "arrival" || waive ? (
             <Field
               label={t("Reason")}
@@ -255,7 +261,7 @@ export function WorkerActions({
             onPress={() =>
               mutation.mutate(
                 action === "arrival"
-                  ? { status: "IN_PROGRESS", reason: reason.trim() }
+                  ? { status: "IN_PROGRESS", reason: reason.trim(), apply_paid_no_show_fee: can("RECORD_OWN_PAYMENT") && can("WAIVE_OWN_NO_SHOW_FEE") && applyFee }
                   : {
                       status: "NO_SHOW",
                       no_show_fee_action: waive ? "WAIVE" : "APPLY",

@@ -120,10 +120,10 @@ test("Reduce Motion and native Android pickers do not retain dismissed content",
     dialog = f.element("Picker");
   f.render(dialog);
   f.setReduced(true);
-  assert.equal(f.render(null), null);
+  assert.equal(f.render(null).props.children, null);
   f.setReduced(false);
   f.render(dialog, true);
-  assert.equal(f.render(null, true), null);
+  assert.equal(f.render(null, true).props.children, null);
 });
 
 test("rapid reopening starts a fresh editor identity without remounting its exit", () => {
@@ -137,4 +137,21 @@ test("rapid reopening starts a fresh editor identity without remounting its exit
   assert.notEqual(reopened.key, first.key, "new opening cannot reuse old field values or record ID");
   closing.props.value.complete();
   assert.equal(f.render(f.element("Second editor")).key, reopened.key);
+});
+
+
+test("changing Reduce Motion preserves an open editor and cannot resurrect dismissed content", () => {
+  const f = fixture(), dialog = f.element("Entered payment details");
+  const initial = f.render(dialog);
+  f.setReduced(true);
+  const reduced = f.render(dialog);
+  assert.equal(reduced.type, initial.type);
+  assert.equal(reduced.key, initial.key);
+  assert.equal(reduced.props.children, dialog);
+  f.setReduced(false);
+  assert.equal(f.render(dialog).key, initial.key);
+  f.setReduced(true);
+  assert.equal(f.render(null).props.children, null);
+  f.setReduced(false);
+  assert.equal(f.render(null).props.children, null);
 });

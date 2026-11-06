@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Sheet } from "./Sheet";
 import { Button, Label, Muted } from "./ui";
 import { Field } from "./Field";
-import { OptionPicker } from "./WorkflowControls";
+import { ServiceActivationChoices } from "./ServiceActivationChoices";
 import { api, errorText, useSession } from "../lib/session";
 import { useOrganization } from "../lib/organizations";
 import {
@@ -207,32 +207,8 @@ export function DirectoryActions({
             />
           ) : null}
           {kind === "services" && action === "activate" ? (
-            <>
-              <OptionPicker
-                label={t("Activation setup")}
-                value={mode}
-                onChange={(v) => setMode(v as typeof mode)}
-                disabled={busy || uncertain}
-                options={[
-                  { value: "RESTORE", label: t("Restore previous setup") },
-                  { value: "START_FRESH", label: t("Start fresh") },
-                ]}
-              />
-              <Muted>
-                {t(
-                  mode === "RESTORE"
-                    ? "Keep saved branch availability, worker assignments, prices, and overrides."
-                    : "Clear all branch assignments, worker assignments, and scoped price overrides.",
-                )}
-              </Muted>
-              {mode === "START_FRESH" ? (
-                <Label accessibilityRole="alert">
-                  {t(
-                    "This removes the saved configuration for this scope. Existing bookings and audit history remain unchanged.",
-                  )}
-                </Label>
-              ) : null}
-            </>
+            <ServiceActivationChoices value={mode} onChange={(v)=>setMode(v as typeof mode)} disabled={busy || uncertain}/>
+
           ) : null}
           {!allowed(action) ? (
             <Label accessibilityRole="alert">{t("Access denied")}</Label>

@@ -1,3 +1,6 @@
+import { refundValidation } from "../lib/refundValidation";
+import { useTheme } from "../design/theme";
+import { CardBrandIcon } from "./CardBrandIcon";
 import { View } from "react-native";
 import { cashCollection } from "../lib/cashCollection";
 import { SheetPresence } from "./SheetPresence";
@@ -8,7 +11,7 @@ import { Sheet } from "./Sheet";
 import { Field } from "./Field";
 import { OptionPicker, CheckField } from "./WorkflowControls";
 import { useDurablePayment } from "../hooks/useDurablePayment";
-import { api, errorText } from "../lib/session";
+import { api, errorText, useSession } from "../lib/session";
 import { permits, useOrganization } from "../lib/organizations";
 import { usePreferences } from "../lib/preferences";
 import { useT } from "../lib/i18n";
@@ -30,6 +33,8 @@ export function BookingFinancialActions({
   disabled: boolean;
   onBusyChange: (busy: boolean) => void;
 }) {
+  const { colors } = useTheme();
+  const userId = useSession(s => s.user?.id);
   const org = useOrganization((s) => s.organization)!,
     t = useT(),
     locale = usePreferences((s) => s.locale);
@@ -52,7 +57,7 @@ export function BookingFinancialActions({
   const prefix = `/orgs/${org.id}/bookings/${booking.id}`,
     allowed = permits(org, ["MANAGE_BILLING"]);
   const ledger = useQuery({
-    queryKey: ["org", org.id, "financial-ledger", booking.id],
+    queryKey: ["org", org.id, userId, "payment-ledger", booking.id],
     queryFn: async ({ signal }) =>
       (await api.get<BookingPaymentLedger>(prefix + "/payments", { signal }))
         .data,
@@ -89,16 +94,9 @@ export function BookingFinancialActions({
       !p.refund_in_progress,
   );
   const cents = parseUsd(amount),
-    tipCents = parseUsd(tip || "0"),
-    validRefund =
-      !!target &&
-      cents !== null &&
-      cents > 0 &&
-      cents <= (target.refundable_amount_cents ?? 0) &&
-      tipCents !== null &&
-      tipCents <= cents &&
-      tipCents <= (target.refundable_tip_cents ?? 0) &&
-      reason.trim().length > 0;
+    tipCents = parseUsd(tip || "0");
+  const refundError = target ? refundValidation(cents, tipCents, target.refundable_amount_cents ?? 0, target.refundable_tip_cents ?? 0) : null;
+  const validRefund = !!target && !refundError && reason.trim().length > 0;
   async function done(result: Record<string, unknown> | undefined) {
     if (!result) {
       setConfirmed(false);
@@ -219,6 +217,7 @@ export function BookingFinancialActions({
                 options={(booking.customer?.cards ?? []).map((c) => ({
                   value: c.id,
                   label: `${c.card_brand} •••• ${c.card_last4}`,
+                  leading: <CardBrandIcon brand={c.card_brand} />,
                 }))}
               />
               {preview.error ? (
@@ -323,8 +322,14 @@ export function BookingFinancialActions({
                     }}
                     keyboardType="decimal-pad"
                   />
+                  <Muted>{t(
+                    target.provider === "STRIPE"
+                      ? "Enter the service, tax, and tip amount. The proportional Dation booking fee is returned automatically. Up to {{amount}} remains refundable here."
+                      : "Enter the amount you already returned to the customer. Dation will update the balance and receipt, but it will not contact an external processor or move money. Up to {{amount}} can be recorded.",
+                    { amount: money(target.refundable_amount_cents ?? 0) },
+                  )}</Muted>
                   <Field
-                    label={t("Tip included in refund")}
+                    label={t("Tip included in total")}
                     value={tip}
                     onChangeText={(v) => {
                       setTip(v);
@@ -332,8 +337,10 @@ export function BookingFinancialActions({
                     }}
                     keyboardType="decimal-pad"
                   />
+                  <Muted>{t("For a tip-only refund, enter the same value in both fields. Up to {{amount}} of tip remains refundable.", { amount: money(target.refundable_tip_cents ?? 0) })}</Muted>
+                  {refundError ? <Label accessibilityRole="alert" style={{ color: colors.danger }}>{t(refundError.key, refundError.limit === undefined ? undefined : { amount: money(refundError.limit) })}</Label> : null}
                   <Field
-                    label={t("Reason")}
+                    label={t("Refund reason")}
                     value={reason}
                     onChangeText={(v) => {
                       setReason(v);

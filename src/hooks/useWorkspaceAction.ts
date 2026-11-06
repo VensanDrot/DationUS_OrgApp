@@ -69,7 +69,11 @@ export function useWorkspaceAction(permissions: string[], wide = false) {
       setBusy(false);
     }
   }
+  const clearError = () => {
+    if (!flight.current && !uncertain) setError("");
+  };
   return {
+    clearError,
     run,
     refresh,
     busy,
