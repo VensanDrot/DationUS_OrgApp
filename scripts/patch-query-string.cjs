@@ -1,3 +1,4 @@
+/* global __dirname */
 // Temporary bridge for query-string 7 + the security-fixed ESM decoder.
 // Remove with the scoped override when Expo Router supports a newer query-string.
 const fs = require('node:fs');

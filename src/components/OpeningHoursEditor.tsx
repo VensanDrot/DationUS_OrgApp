@@ -106,7 +106,7 @@ export function OpeningHoursEditor({
   };
   return (
     <View style={{ gap: 16 }}>
-      <View style={{ maxWidth: 240 }}>
+      <View style={{ width: "100%", maxWidth: 360 }}>
         <SegmentedControl
           label={t("Schedule view")}
           value={mode}

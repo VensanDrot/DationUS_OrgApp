@@ -1,4 +1,5 @@
 import { refundValidation } from "../lib/refundValidation";
+import { useTheme } from "../design/theme";
 import { CardBrandIcon } from "./CardBrandIcon";
 import { View } from "react-native";
 import { cashCollection } from "../lib/cashCollection";
@@ -32,6 +33,7 @@ export function BookingFinancialActions({
   disabled: boolean;
   onBusyChange: (busy: boolean) => void;
 }) {
+  const { colors } = useTheme();
   const userId = useSession(s => s.user?.id);
   const org = useOrganization((s) => s.organization)!,
     t = useT(),
@@ -320,8 +322,14 @@ export function BookingFinancialActions({
                     }}
                     keyboardType="decimal-pad"
                   />
+                  <Muted>{t(
+                    target.provider === "STRIPE"
+                      ? "Enter the service, tax, and tip amount. The proportional Dation booking fee is returned automatically. Up to {{amount}} remains refundable here."
+                      : "Enter the amount you already returned to the customer. Dation will update the balance and receipt, but it will not contact an external processor or move money. Up to {{amount}} can be recorded.",
+                    { amount: money(target.refundable_amount_cents ?? 0) },
+                  )}</Muted>
                   <Field
-                    label={t("Tip included in refund")}
+                    label={t("Tip included in total")}
                     value={tip}
                     onChangeText={(v) => {
                       setTip(v);
@@ -329,9 +337,10 @@ export function BookingFinancialActions({
                     }}
                     keyboardType="decimal-pad"
                   />
-                  {refundError ? <Label accessibilityRole="alert">{t(refundError.key, refundError.limit === undefined ? undefined : { amount: money(refundError.limit) })}</Label> : null}
+                  <Muted>{t("For a tip-only refund, enter the same value in both fields. Up to {{amount}} of tip remains refundable.", { amount: money(target.refundable_tip_cents ?? 0) })}</Muted>
+                  {refundError ? <Label accessibilityRole="alert" style={{ color: colors.danger }}>{t(refundError.key, refundError.limit === undefined ? undefined : { amount: money(refundError.limit) })}</Label> : null}
                   <Field
-                    label={t("Reason")}
+                    label={t("Refund reason")}
                     value={reason}
                     onChangeText={(v) => {
                       setReason(v);

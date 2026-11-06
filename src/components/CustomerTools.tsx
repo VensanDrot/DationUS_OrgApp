@@ -98,7 +98,7 @@ export function CustomerTools({ customer: c }: { customer: CustomerDetail }) {
                 }
               />
               </View><Muted style={{ fontSize: 12, color: colors["text-subtle"] }}>
-                {t("Sent")} {new Date(invite.created_at).toLocaleDateString(locale)}
+                {t("Sent {{date}}", { date: new Date(invite.created_at).toLocaleDateString(locale) })}
               </Muted>
             </View>
           ))

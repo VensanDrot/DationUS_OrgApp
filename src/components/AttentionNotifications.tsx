@@ -45,8 +45,8 @@ export function AttentionNotifications({
   if (q.isPending) return <Muted>{t("Checking attention items…")}</Muted>;
   if (q.error)
     return (
-      <View>
-        <Muted>{t("Attention items could not be loaded.")}</Muted>
+      <View style={{ padding: compact ? 16 : 0, gap: 8 }}>
+        <Muted accessibilityRole="alert">{t("Attention items could not be loaded.")}</Muted>
         <Button
           variant="ghost"
           label={t("Try again")}

@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
 const jsx=(type,props)=>({type,props});
-const nodes=n=>Array.isArray(n)?n.flatMap(nodes):n?.props?[n,...nodes(n.props.children)]:[];
+const nodes=n=>Array.isArray(n)?n.flatMap(nodes):n?.props?[n,...nodes(n.props.children),...nodes(n.props.ListHeaderComponent)]:[];
 test('non-searchable choices load immediately without a search field; searchable choices retain the search gate',()=>{
  let query;
  let result={data:{items:[]}};

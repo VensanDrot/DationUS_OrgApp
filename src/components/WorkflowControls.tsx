@@ -105,7 +105,7 @@ export function OptionPicker({
         }}
       >
         {selected?.leading}
-        <Label numberOfLines={1} style={{ flex: 1 }}>{selected?.label ?? placeholder ?? label}</Label>
+        <Label style={{ flex: 1, minWidth: 0 }}>{selected?.label ?? placeholder ?? label}</Label>
         <ChevronDown size={16} color={colors["text-muted"]} />
       </Pressable>
       <SheetPresence>

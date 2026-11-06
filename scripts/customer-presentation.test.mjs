@@ -154,3 +154,11 @@ test('failed card-link preflight is retryable without a write; failed creation r
  assert.equal(f.posts.length,1);assert.equal(f.action.uncertain,true);
  assert.equal(f.button('Request card save').props.disabled,true);
 });
+
+test('linked accounts without a verification date do not claim verification',()=>{
+ const unverified=nodes(presentation.CustomerAccountProfile({customer:{...shared,user:{...shared.user,verified_at:null}}}));
+ assert.ok(unverified.some(n=>n.props.children==='Connected customer account'));
+ assert.equal(unverified.some(n=>String(n.props.children).startsWith('Verified')),false);
+ const verified=nodes(presentation.CustomerAccountProfile({customer:shared}));
+ assert.ok(verified.some(n=>n.props.children==='Verified {{date}}'));
+});

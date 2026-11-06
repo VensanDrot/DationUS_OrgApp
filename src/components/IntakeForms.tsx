@@ -121,17 +121,19 @@ function Content({ serviceId }: { serviceId?: string }) {
             void (serviceId ? detail.refetch() : list.refetch());
           }}
         />
-      ) : serviceId ? (
+      ) : null}
+      {serviceId ? (
         detail.data ? (
           <Editor
             key={`${serviceId}:${detail.data.form?.revision ?? 0}`}
             data={detail.data}
             page={page}
             setPage={setPage}
+            fetching={detail.isFetching}
           />
-        ) : (
+        ) : detail.isPending ? (
           <LoadingState />
-        )
+        ) : null
       ) : list.isPending ? (
         <LoadingState />
       ) : (
@@ -139,9 +141,9 @@ function Content({ serviceId }: { serviceId?: string }) {
           {list.data?.items.length ? (
             <Card style={{ padding: 0, gap: 0, overflow: "hidden" }}>
             {list.data.items.map((s, index) => (
-              <View key={s.id} style={{ padding: 16, gap: 12, flexDirection: "row", alignItems: "center", borderTopWidth: index ? 1 : 0, borderColor: colors.border }}>
+              <View key={s.id} style={{ padding: 16, gap: 12, flexDirection: "row", flexWrap: "wrap", alignItems: "center", borderTopWidth: index ? 1 : 0, borderColor: colors.border }}>
                 <FileCheck2 size={20} color={colors.brand} />
-                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                <View style={{ flexGrow: 1, flexBasis: 160, minWidth: 0, gap: 2 }}>
                 <Label style={{ fontSize: 14, fontWeight: "600" }}>{s.name}</Label>
                 <Muted>
                   {t(
@@ -167,11 +169,11 @@ function Content({ serviceId }: { serviceId?: string }) {
               </View>
             ))}
             </Card>
-          ) : (
+          ) : list.data?.items.length === 0 ? (
             <EmptyState
               title={t("Create a service before adding an intake form.")}
             />
-          )}
+          ) : null}
           <Pagination
             total={list.data?.total ?? 0}
             pageSize={25}
@@ -192,10 +194,12 @@ function Editor({
   data,
   page,
   setPage,
+  fetching,
 }: {
   data: Detail;
   page: number;
   setPage: (v: number) => void;
+  fetching: boolean;
 }) {
   const org = useOrganization((s) => s.organization)!,
     t = useT(),
@@ -262,7 +266,7 @@ function Editor({
           (f.type !== "CHOICE" ||
             (f.options.length >= 2 &&
               f.options.length <= 20 &&
-              f.options.every((v) => v.trim()) &&
+              f.options.every((v) => v.trim().length > 0 && v.trim().length <= 150) &&
               new Set(f.options.map((v) => v.trim())).size ===
                 f.options.length)),
       );
@@ -291,6 +295,7 @@ function Editor({
               label={t("Introduction")}
               value={description}
               multiline
+              style={{ minHeight: 68, textAlignVertical: "top" }}
               maxLength={2000}
               onChangeText={setDescription}
               editable={!save.isPending}
@@ -344,6 +349,7 @@ function Editor({
                 value={f.label}
                 editable={!save.isPending}
                 multiline
+                style={{ minHeight: 68, textAlignVertical: "top" }}
                 maxLength={500}
                 onChangeText={(label) => change(f.id, { label })}
               />
@@ -352,7 +358,7 @@ function Editor({
                 value={f.type}
                 disabled={save.isPending}
                 onChange={(v) =>
-                  change(f.id, { type: v as Question["type"], options: [] })
+                  v !== f.type && change(f.id, { type: v as Question["type"], options: [] })
                 }
                 options={[
                   { value: "TEXT", label: t("Text answer") },
@@ -363,10 +369,12 @@ function Editor({
               {f.type === "CHOICE" ? (
                 <Field
                   label={t("Options, one per line")}
+                  helperText={t("Enter 2–20 different options, one per line, up to 150 characters each. Do not leave any lines blank.")}
                   value={f.options.join("\n")}
                   editable={!save.isPending}
                   multiline
-                  maxLength={3000}
+                  style={{ minHeight: 68, textAlignVertical: "top" }}
+                  maxLength={20 * 150 + 19}
                   onChangeText={(v) => change(f.id, { options: v.split("\n") })}
                 />
               ) : null}
@@ -401,7 +409,10 @@ function Editor({
                 label={t("Publish version")}
                 disabled={!valid}
                 loading={save.isPending}
-                onPress={() => setConfirm(true)}
+                onPress={() => {
+                  save.reset();
+                  setConfirm(true);
+                }}
               />
             </View>
           </ScreenFooter>
@@ -424,6 +435,7 @@ function Editor({
           </Card>
           <Card>
             <Label style={{ fontWeight: "700" }}>{t("Version history")}</Label>
+            {!data.form ? <Muted>{t("No published versions yet.")}</Muted> : null}
             {data.form?.versions.map((v) => (
               <Button
                 key={v.id}
@@ -434,8 +446,10 @@ function Editor({
             ))}
             <Pagination
               page={page}
+              pageSize={10}
+              total={data.form?.revision ?? 0}
               hasMore={page * 10 < (data.form?.revision ?? 0)}
-              busy={false}
+              busy={fetching || save.isPending}
               onChange={setPage}
               onRefresh={() => {
                 void cache.invalidateQueries({
@@ -481,7 +495,7 @@ function Editor({
             </Muted>
           ) : null}
           {save.error ? (
-            <Label accessibilityRole="alert">
+            <Label accessibilityRole="alert" style={{ color: colors.danger }}>
               {errorText(save.error, t("Unable to save. Try again."))}
             </Label>
           ) : null}

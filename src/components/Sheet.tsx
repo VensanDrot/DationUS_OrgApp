@@ -112,6 +112,7 @@ export function Sheet({
   );
   const modal = (
     <Modal
+      supportedOrientations={["portrait", "portrait-upside-down", "landscape-left", "landscape-right"]}
       transparent
       visible={visible}
       onDismiss={finishDismiss}
@@ -198,6 +199,7 @@ export function Sheet({
             </Pressable>
           </View>
           <ScrollView
+            style={{ flexShrink: 1, minHeight: 0 }}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={{ padding: 20, paddingTop: 0, gap: 20 }}
           >

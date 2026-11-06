@@ -129,3 +129,12 @@ test('required form reasons enforce trimmed minimum length before submission',()
  }
  assert.equal(f.writes.length,0);
 });
+
+test('annual native calendar handles leap-day closures and year-spanning ranges',()=>{
+ const {exceptionApplies,openingForDate}=load('src/lib/openingHours.ts',{});
+ const e={id:'qa',type:'OFF',start_date:'2024-02-29',end_date:'2024-02-29',recurrence:'YEARLY'};
+ for(const [date,expected] of [['2028-02-29',true],['2027-02-28',false],['2027-03-01',false],['2100-03-01',false]]) assert.equal(exceptionApplies(e,date),expected);
+ assert.equal(openingForDate({2:[{start:'09:00',end:'17:00'}]},[e],'2028-02-29').ranges.length,0);
+ const crossing={...e,start_date:'2024-12-24',end_date:'2025-01-02'};
+ for(const [date,expected] of [['2028-12-25',true],['2029-01-01',true],['2029-01-03',false]]) assert.equal(exceptionApplies(crossing,date),expected);
+});

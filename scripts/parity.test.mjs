@@ -350,6 +350,9 @@ test("booking history displays money, changes, localized dates and add-on detail
     show("amount_cents", { from: 5000, to: 6500 }),
     "$50.00 → $65.00",
   );
+  assert.equal(show("currency", "USD"), "USD");
+  assert.equal(show("no_show_fee_cents_snapshot", 1250), "$12.50");
+  assert.equal(show("amount_cents", { from: null, to: 500 }), "— → $5.00");
   assert.equal(show("enabled", false), "No");
   assert.equal(show("status", "IN_PROGRESS"), "In progress");
   assert.match(show("starts_at", "2026-10-09T14:00:00Z"), /10:00/);

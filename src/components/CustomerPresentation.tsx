@@ -61,7 +61,7 @@ export function CustomerAccountProfile({ customer: c }: { customer: CustomerDeta
       <CustomerAccountAvatar customer={c} />
       <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
         <Label numberOfLines={1} style={{ fontFamily: fonts.semibold, fontSize: 14 }}>{[c.user.first_name,c.user.last_name].filter(Boolean).join(" ")}</Label>
-        <Muted style={{ fontSize: 12 }}>{c.user.verified_at ? t("Verified {{date}}", {date: new Date(c.user.verified_at).toLocaleDateString(locale)}) : t("Verified account")}</Muted>
+        <Muted style={{ fontSize: 12 }}>{c.user.verified_at ? t("Verified {{date}}", {date: new Date(c.user.verified_at).toLocaleDateString(locale)}) : t("Connected customer account")}</Muted>
       </View>
     </View>
     <View style={{ gap: 8 }}>{[...c.account_emails.map(contact => ({ ...contact, kind: "email" })), ...c.account_phones.map(contact => ({ ...contact, kind: "phone" }))].slice(0, 4).map((contact, index) => {

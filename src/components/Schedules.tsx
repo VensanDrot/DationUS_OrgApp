@@ -111,13 +111,13 @@ export function WorkerSchedules({
             onClose={() => void q.refetch()}
           />
         ) : (
-          days.map((day, n) => (
-            <Label key={day}>
-              {t(day)} ·{" "}
+          [1, 2, 3, 4, 5, 6, 0].map((n) => (
+            <Label key={n}>
+              {t(days[n])} ·{" "}
               {blocks
                 .filter((b) => b.day_of_week === n)
                 .map((b) => `${b.start}–${b.end}`)
-                .join(", ") || t("Off")}
+                .join(", ") || t("Day off")}
             </Label>
           ))
         )}
@@ -381,7 +381,7 @@ function ScheduleExceptions({
       permits(org, [permission]) &&
       (org.branch_scope === null || org.branch_scope.includes(branchId));
   const {colors}=useTheme(),locale=usePreferences(s=>s.locale);
-  const dateLabel=(value:string)=>new Date(value.slice(0,10)+"T12:00:00").toLocaleDateString(locale,{month:"short",day:"numeric",year:"numeric"});
+  const dateLabel=(value:string, yearly = false)=>new Date(value.slice(0,10)+"T12:00:00").toLocaleDateString(locale,{month:"short",day:"numeric",...(yearly ? {} : { year: "numeric" as const })});
   const [observedDate, setObservedDate] = useState(dateRequest);
   if (dateRequest !== observedDate) {
     setObservedDate(dateRequest);
@@ -536,7 +536,7 @@ function ScheduleExceptions({
         return <View key={e.id} style={{flexDirection:"row",alignItems:"flex-start",gap:12,padding:12,borderWidth:1,borderRadius:12,borderColor:colors.border}}>
           <View style={{padding:8,borderRadius:12,backgroundColor:colors["surface-soft"]}}><Icon size={16} color={colors["text-muted"]}/></View>
           <View style={{flex:1,gap:4}}><Label style={{fontWeight:"600"}}>{t(e.type==="CUSTOM_HOURS"?"Custom hours":workerId?"Time off":"Closed")}</Label>
-            <Muted style={{fontSize:12}}>{dateLabel(e.start_date)}{e.end_date.slice(0,10)!==e.start_date.slice(0,10)?` – ${dateLabel(e.end_date)}`:""}</Muted>
+            <Muted style={{fontSize:12}}>{dateLabel(e.start_date, e.recurrence === "YEARLY")}{e.end_date.slice(0,10)!==e.start_date.slice(0,10)?` – ${dateLabel(e.end_date, e.recurrence === "YEARLY")}`:""}</Muted>
             {e.start&&e.end?<Muted>{e.start}–{e.end}</Muted>:null}
             {e.reason?<Muted>{e.reason}</Muted>:null}
             {e.recurrence==="YEARLY"?<View style={{flexDirection:"row",gap:4,alignItems:"center"}}><Repeat size={12} color={colors["text-subtle"]}/><Muted style={{fontSize:12}}>{t("Repeats yearly")}</Muted></View>:null}

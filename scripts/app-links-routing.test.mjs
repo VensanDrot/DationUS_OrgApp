@@ -33,3 +33,9 @@ test("rebooking links preserve the source and require booking creation access",(
  assert.ok(value.permissions.includes("CREATE_BOOKING"));
  assert.equal(target("/bookings?rebook=bad"),null);
 });
+
+ test("intake links require intake management rather than unrelated service viewing",()=>{
+  for(const path of ["/intake-forms", `/intake-forms/${id}`]) {
+   assert.equal(target(path).permissions.join(","), "MANAGE_INTAKE");
+  }
+ });

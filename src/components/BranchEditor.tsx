@@ -126,7 +126,9 @@ function Form({
       org.branch_scope.includes(branch.id));
   const flight = useRef(false);
   const actor = useSession((s) => s.user)!;
-  const [tab, setTab] = useState("details");
+  const canViewWorkers = !!branch && permits(org, ["VIEW_WORKERS"]) && (org.branch_scope === null || org.branch_scope.includes(branch.id));
+  const [requestedTab, setTab] = useState("details");
+  const tab = requestedTab === "workers" && !canViewWorkers ? "details" : requestedTab;
   const [dateRequest, setDateRequest] = useState<{
     date: string;
     key: number;
@@ -385,7 +387,7 @@ function Form({
               }
               description={t(
                 branch
-                  ? "Update this location's details and policies."
+                  ? (canEdit ? "Update this location's details and policies." : "View this location's details and policies.")
                   : "Add a new business location.",
               )}
             />
@@ -417,7 +419,7 @@ function Form({
           ...(branch
             ? [
                 { value: "hours", label: t("Hours") },
-                { value: "workers", label: t("Workers") },
+                ...(canViewWorkers ? [{ value: "workers", label: t("Workers") }] : []),
                 { value: "services", label: t("Services") },
                 { value: "reviews", label: t("Reviews") },
                 ...(permits(org, ["MANAGE_ORG_SETTINGS"], true)

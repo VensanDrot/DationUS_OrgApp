@@ -421,7 +421,7 @@ function Dashboard() {
         {tab === "overview" && (
           <View style={{ gap: 6 }}>
             <Label>{t("Range")}</Label>
-            <View style={{ width: "100%", maxWidth: 420 * Math.max(1, fontScale) }}>
+            <View style={{ width: "100%", maxWidth: 560 * Math.max(1, fontScale) }}>
                 <SegmentedControl
                   label={t("Range")}
                   value={range}

@@ -16,7 +16,7 @@ export function appLinkTarget(path: unknown): AppLinkTarget | null {
     const program = new RegExp(`^/classes/programs/(${id})$`).exec(url.pathname);
     if(program) return result({pathname:"/record/[kind]/[id]",params:{kind:"services",id:program[1]}},["VIEW_SERVICES"]);
     const intake = new RegExp(`^/intake-forms/(${id})$`).exec(url.pathname);
-    if(intake) return result({pathname:"/intake-forms/[id]",params:{id:intake[1]}},["VIEW_SERVICES"]);
+    if(intake) return result({pathname:"/intake-forms/[id]",params:{id:intake[1]}},["MANAGE_INTAKE"]);
     const booking = new RegExp(`^/bookings/(${id})(/payments)?$`).exec(url.pathname);
     if (booking) return result({pathname:booking[2]?"/booking/payments/[id]":"/booking/[id]",params:{id:booking[1]}},booking[2]?["VIEW_BOOKINGS","VIEW_BILLING"]:["VIEW_BOOKINGS"]);
     const record = new RegExp(`^/(customers|branches|services)/(${id})$`).exec(url.pathname);
@@ -43,7 +43,7 @@ export function appLinkTarget(path: unknown): AppLinkTarget | null {
       "/team/roles":["/team/roles",["VIEW_ROLES"]],
       "/workers":["/team",["VIEW_WORKERS"]],
       "/categories":["/categories",["VIEW_SERVICES"]],
-      "/intake-forms":["/intake-forms",["VIEW_SERVICES"]],
+      "/intake-forms":["/intake-forms",["MANAGE_INTAKE"]],
       "/waitlist":["/waitlist",["VIEW_BOOKINGS"]],
       "/waitlist/new":["/waitlist/new",["VIEW_BOOKINGS"]],
       "/day-closures":["/day-closures",["VIEW_BOOKINGS"]],

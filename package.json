@@ -64,7 +64,7 @@
     "export": "expo export --platform all",
     "check": "npm run typecheck && npm run lint && npm test",
     "audit:web-routes": "node scripts/route-audit.mjs",
-    "postinstall": "node scripts/patch-query-string.cjs"
+    "postinstall": "node scripts/patch-query-string.cjs && node scripts/patch-expo-jsi.cjs"
   },
   "private": true,
   "engines": {

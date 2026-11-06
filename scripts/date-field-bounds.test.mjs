@@ -16,7 +16,7 @@ test("date bounds include the whole boundary day and reject days outside the ran
  assert.equal(presence.type,"Presence");
  const sheet=presence.props.children;
  assert.equal(sheet.type,"Sheet");
- const picker=sheet.props.children(()=>{}).props.children[0];
+ const picker=sheet.props.children(()=>{}).props.children[0].props.children;
  picker.props.onChange({type:"set"},new Date(2026,9,10,18,30));
  picker.props.onChange({type:"set"},new Date(2026,9,11));
  picker.props.onChange({type:"set"},new Date(2026,8,30));
@@ -37,9 +37,23 @@ test("date trigger announces its displayed value and invalid dates do not masque
   fontScale=3;
   try {
    const tree=exports.DateField({label:"To",value:"2026-10-10",minimumDate:new Date(2026,9,1),maximumDate:new Date(2026,9,10),onChange:()=>{}});
-   const picker=tree.props.children.at(-1).props.children.props.children(()=>{}).props.children[0];
+   const picker=tree.props.children.at(-1).props.children.props.children(()=>{}).props.children[0].props.children;
    assert.equal(picker.props.display,"spinner");
    assert.equal(picker.props.minimumDate.getDate(),1);
    assert.equal(picker.props.maximumDate.getDate(),10);
   } finally {fontScale=1;}
+ });
+
+ test("Done dismisses independently of the clipped native picker",()=>{
+  const changes=[];
+  const tree=exports.DateField({label:"Date",value:"2026-10-19",onChange:v=>changes.push(v)});
+  const sheet=tree.props.children.at(-1).props.children;
+  let dismissed=0;
+  const content=sheet.props.children(()=>{dismissed++;});
+  const [container,done]=content.props.children;
+  assert.equal(container.props.style.overflow,"hidden");
+  container.props.children.props.onChange({type:"set"},new Date(2026,9,20));
+  done.props.onPress();
+  assert.equal(dismissed,1);
+  assert.deepEqual(changes,["2026-10-20"]);
  });

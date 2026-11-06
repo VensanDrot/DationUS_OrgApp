@@ -15,6 +15,7 @@ import { useUnsavedChanges } from "../hooks/useUnsavedChanges";
 import { useQuery } from "@tanstack/react-query";
 import { api, errorText } from "../lib/session";
 import { useOrganization, permits } from "../lib/organizations";
+import { usePreferences } from "../lib/preferences";
 import { useT } from "../lib/i18n";
 import { parseUsd } from "../lib/money";
 import { Card, Label, Muted, Button } from "./ui";
@@ -42,7 +43,7 @@ const reason: FormField = {
   maxLength: 500,
 };
 function money(cents: number, currency: string) {
-  return new Intl.NumberFormat(undefined, {
+  return new Intl.NumberFormat(usePreferences.getState().locale, {
     style: "currency",
     currency,
   }).format(cents / 100);
@@ -156,7 +157,16 @@ export function ServiceAddons({ service: s }: { service: ServiceDetail }) {
       ) : mode?.kind === "create" || mode?.kind === "edit" ? (
         <ServiceAddonEditor service={s} addon={mode.kind === "edit" ? mode.addon : undefined} onClose={()=>setMode(null)}/>
       ) : mode?.kind === "remove" ? (
-        <FormSheet title="Retire add-on" description="Existing bookings keep the add-on name, duration, and price captured when they were created. This action cannot be undone from this page." fields={[reason]} permissions={["UPDATE_SERVICE"]} wide onClose={()=>setMode(null)} write={v=>api.delete(`${base}/${mode.addon.id}`,{data:{reason:requiredReason(v.reason),confirmation:true}})}/>
+        <FormSheet
+          title="Retire add-on?"
+          description={`${t("{{name}} will no longer be available for new bookings.", { name: mode.addon.name })} ${t("Existing bookings keep the add-on name, duration, and price captured when they were created. This action cannot be undone from this page.")}`}
+          fields={[{ ...reason, label: "Reason for retirement", minLength: 3, multiline: true, placeholder: "Why is this add-on no longer offered?" }]}
+          submitLabel="Retire add-on"
+          submitVariant="danger"
+          confirmationLabel="I understand this removes the add-on from new bookings while preserving existing booking records."
+          permissions={["UPDATE_SERVICE"]} wide onClose={()=>setMode(null)}
+          write={v=>api.delete(`${base}/${mode.addon.id}`,{data:{reason:requiredReason(v.reason),confirmation:true}})}
+        />
       ) : null}</SheetPresence>
     </View>
   );

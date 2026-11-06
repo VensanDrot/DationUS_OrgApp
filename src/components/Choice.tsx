@@ -5,6 +5,7 @@ import { useOverlayMotion, motion } from "../design/motion";
 import { useState } from "react";
 import {
   Modal,
+  Keyboard,
   FlatList,
   View,
   Animated,
@@ -74,9 +75,9 @@ export function Choice(props: Props) {
         }}
       >
         <Label
-          numberOfLines={1}
           style={{
             flex: 1,
+            minWidth: 0,
             color: props.value ? colors.text : colors["text-subtle"],
           }}
         >
@@ -85,6 +86,7 @@ export function Choice(props: Props) {
         <ChevronDown size={18} color={colors["text-subtle"]} />
       </Pressable>
       <Modal
+      supportedOrientations={["portrait", "portrait-upside-down", "landscape-left", "landscape-right"]}
         visible={open}
         transparent
         animationType="none"
@@ -170,44 +172,53 @@ function Choices({
     queryFn: () => load(search, page),
     enabled: !searchable || search.trim().length >= minSearchLength,
   });
+  const submitSearch = () => {
+    Keyboard.dismiss();
+    setSearch(draft.trim());
+    setPage(1);
+  };
   return (
     <SafeAreaView
       style={{ flex: 1, backgroundColor: colors.surface, padding: 20, gap: 12 }}
     >
-      <Label style={{ fontSize: 20, fontWeight: "700" }}>{label}</Label>
-      {searchable && <>
-      <Field label={t("Search")} value={draft} onChangeText={setDraft} />
-      <Button
-        label={t("Search")}
-        onPress={() => {
-          setSearch(draft.trim());
-          setPage(1);
-        }}
-      />
-      </>}
-      {q.isFetching ? <LoadingState /> : null}
-      {q.error ? (
-        <>
-          <Label accessibilityRole="alert">
-            {errorText(q.error, t("Unable to load. Try again."))}
-          </Label>
-          <Button
-            label={t("Retry")}
-            onPress={() => {
-              void q.refetch();
-            }}
-          />
-        </>
-      ) : null}
       <FlatList
+        style={{ flex: 1 }}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         data={q.data?.items ?? []}
         keyExtractor={(item) => item.id}
         contentContainerStyle={{ gap: 10 }}
+        ListHeaderComponent={
+          <View style={{ gap: 12, paddingBottom: 8 }}>
+            <Label style={{ fontSize: 20, fontWeight: "700" }}>{label}</Label>
+            {searchable && <>
+            <Field label={t("Search")} value={draft} onChangeText={setDraft} returnKeyType="search" onSubmitEditing={submitSearch} />
+            <Button
+              label={t("Search")}
+              onPress={submitSearch}
+            />
+            </>}
+            {q.isFetching ? <LoadingState /> : null}
+            {q.error ? (
+              <>
+                <Label accessibilityRole="alert">
+                  {errorText(q.error, t("Unable to load. Try again."))}
+                </Label>
+                <Button
+                  label={t("Retry")}
+                  onPress={() => {
+                    void q.refetch();
+                  }}
+                />
+              </>
+            ) : null}
+          </View>
+        }
         renderItem={({ item }) => (
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ selected: item.id === value?.id }}
-            onPress={() => close(() => onChange(item))}
+            onPress={() => { Keyboard.dismiss(); close(() => onChange(item)); }}
             style={({ pressed }) => ({
               minHeight: 44,
               padding: 12,
@@ -244,7 +255,7 @@ function Choices({
           ) : null
         }
       />
-      <View style={{ gap: 10 }}>
+      <View style={{ gap: 10, flexShrink: 0 }}>
         <Pagination page={page} hasMore={!!q.data?.has_more} busy={q.isFetching} onChange={setPage}/>
         <Button secondary label={t("Close")} onPress={() => close()} />
       </View>

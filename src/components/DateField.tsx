@@ -85,7 +85,12 @@ export function DateField({
       <SheetPresence disabled={Platform.OS !== "ios"}>{open && !disabled ? (
         Platform.OS === "ios" ? (
           <Sheet title={label} onClose={() => setOpen(false)}>
-            {(dismiss) => <>{picker}<Button label={t("Done")} onPress={() => dismiss()} /></>}
+            {(dismiss) => <>
+              {/* Clip UIKit's inline calendar to its layout bounds so its hit
+                  area cannot intercept the Done button below it on iPad. */}
+              <View style={{ overflow: "hidden" }}>{picker}</View>
+              <Button label={t("Done")} onPress={() => dismiss()} />
+            </>}
           </Sheet>
         ) : picker
       ) : null}</SheetPresence>

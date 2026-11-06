@@ -362,7 +362,7 @@ export function BookingTimeline({ booking: b }: { booking: BookingDetail }) {
                     <View onLayout={(event) => setHistoryWidth(event.nativeEvent.layout.width)} style={{ flexDirection: "row", flexWrap: "wrap", gap: 16, borderTopWidth: 1, borderColor: colors.border, paddingTop: 12 }}>
                     {changes.map(([k, v]) => (
                         <View key={k} style={{ gap: 3, width: historyWidth >= 440 * fontScale ? (historyWidth - 16) / 2 : "100%", minWidth: 0 }}>
-                          <Muted style={{ fontSize: 11 }}>{t(human(k))}</Muted>
+                          <Muted style={{ fontSize: 11 }}>{t(k === "change" ? "Change type" : human(k))}</Muted>
                           <Label style={{ fontSize: 12 }}>
                             {historyValue(
                               k,
@@ -486,7 +486,7 @@ export function BookingTerms({ booking: b }: { booking: BookingDetail }) {
                 label={t("Customer terms")}
                 value={
                   b.customer_terms_accepted_at
-                    ? `${b.customer_terms_version ?? t("Version not recorded")} · ${new Date(b.customer_terms_accepted_at).toLocaleString(locale, { timeZone: b.branch_timezone_snapshot })}`
+                    ? t("{{version}} accepted {{date}}", { version: b.customer_terms_version ?? t("Version not recorded"), date: new Date(b.customer_terms_accepted_at).toLocaleString(locale, { timeZone: b.branch_timezone_snapshot, dateStyle: "medium", timeStyle: "short" }) })
                     : t("Not accepted through customer checkout")
                 }
               />

@@ -381,7 +381,7 @@ function ReserveAttendee({
       </Muted>
       {covered ? (
         <Choice
-          label={t("Active enrollment")}
+          label={`${t("Active enrollment")} *`}
           placeholder={t(noEnrollments ? "No eligible active enrollments" : "Choose customer enrollment")}
           value={
             enrollment

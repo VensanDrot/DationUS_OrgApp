@@ -35,7 +35,9 @@ export function exceptionApplies(exception: OpeningException, date: string) {
     exception.recurrence === "YEARLY"
       ? exception.end_date.slice(5, 10)
       : exception.end_date.slice(0, 10);
-  return day >= start && day <= end;
+  return exception.recurrence === "YEARLY" && start > end
+    ? day >= start || day <= end
+    : day >= start && day <= end;
 }
 export function openingForDate(
   week: WeekHours,

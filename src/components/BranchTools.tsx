@@ -1,3 +1,4 @@
+import { usePreferences } from "../lib/preferences";
 import { summarizeBranchSchedule } from "../lib/branchPresentation";
 import { CollapsibleContent } from "./CollapsibleContent";
 import { SheetPresence } from "./SheetPresence";
@@ -47,6 +48,7 @@ export function BranchTools({
   branch: Branch;
   section?: "workers" | "services";
 }) {
+  const locale = usePreferences(state => state.locale);
   const t = useT(),
     org = useOrganization((s) => s.organization)!,
     [selectedTab, setTab] = useState<"workers" | "services">("workers"),
@@ -293,7 +295,7 @@ export function BranchTools({
                 </View>
                 {tab === "services" ? <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",gap:8}}>
                   <Clock size={12} color={colors["text-muted"]} /><Muted style={{fontSize:12}}>{r.duration_minutes >= 60 ? `${Math.floor(r.duration_minutes / 60)}h${r.duration_minutes % 60 ? ` ${r.duration_minutes % 60}m` : ""}` : `${r.duration_minutes}m`}</Muted>
-                  <DollarSign size={12} color={colors["text-muted"]} /><Muted style={{fontSize:12}}>{new Intl.NumberFormat(undefined,{style:"currency",currency:r.currency,maximumFractionDigits:0}).format(r.price_cents/100)}</Muted>
+                  <DollarSign size={12} color={colors["text-muted"]} /><Muted style={{fontSize:12}}>{new Intl.NumberFormat(locale,{style:"currency",currency:r.currency,minimumFractionDigits:r.price_cents % 100 === 0 ? 0 : 2,maximumFractionDigits:2}).format(r.price_cents/100)}</Muted>
                 </View> : null}
                 {r.profession ? (
                   <Muted numberOfLines={1} style={{ fontSize: 12 }}>

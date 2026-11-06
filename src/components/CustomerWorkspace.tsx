@@ -305,7 +305,7 @@ function CustomerContent({ customer: c }: { customer: CustomerDetail }) {
             <Button
               key={candidate.id}
               variant="outline"
-              label={`${t("Compare with")} ${candidate.name || candidate.email || t("Customer")}`}
+              label={t("Compare with {{customer}}", { customer: candidate.name || candidate.email || t("Customer") })}
               onPress={() =>
                 requestLeave(() =>
                   router.push({

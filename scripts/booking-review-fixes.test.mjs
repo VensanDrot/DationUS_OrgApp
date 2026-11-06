@@ -214,6 +214,7 @@ for (const mode of ["charge", "refund"])
     deps["../lib/money"] = money;
     deps["../lib/cashCollection"] = load("src/lib/cashCollection.ts");
     deps["../lib/refundValidation"] = load("src/lib/refundValidation.ts");
+    deps["../design/theme"] = { useTheme: () => ({ colors: { danger: "red" } }) };
     const { BookingFinancialActions } = load(
       "src/components/BookingFinancialActions.tsx",
       deps,
@@ -635,6 +636,7 @@ test("financial actions hide unavailable charges without hiding recovery or refu
       cancellation_fee_summary:{paidCents:0,paymentStatus:"UNPAID"},
     }}) };
     deps["../hooks/useDurablePayment"] = {useDurablePayment:()=>({ready:true,pending:scenario.pending ? {key:"recover"} : null,busy:false})};
+    deps["../design/theme"] = { useTheme: () => ({ colors: { danger: "red" } }) };
     const {BookingFinancialActions} = load("src/components/BookingFinancialActions.tsx",deps);
     const tree = h.render(()=>BookingFinancialActions({booking:{...source,status:"CONFIRMED",total_cents:1000,class_coverage_cents:0,customer:{cards:[{id:"card"}]}},disabled:false,onBusyChange:()=>{}}));
     assert.equal(!!find(tree,"Button","Charge saved card"),scenario.charge);

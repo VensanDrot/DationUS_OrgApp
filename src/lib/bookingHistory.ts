@@ -42,7 +42,7 @@ export function historyValue(
   }
   if (value == null) return "—";
   if (typeof value === "boolean") return t(value ? "Yes" : "No");
-  if (typeof value === "number" && key.endsWith("_cents"))
+  if (typeof value === "number" && /_cents(?:_snapshot)?$/.test(key))
     return money(value, currency, locale);
   if (
     typeof value === "string" &&
@@ -54,6 +54,7 @@ export function historyValue(
       dateStyle: "medium",
       timeStyle: "short",
     });
+  if (key === "currency" && typeof value === "string") return value;
   if (typeof value === "string" && /^[A-Z][A-Z_]+$/.test(value))
     return t(
       value

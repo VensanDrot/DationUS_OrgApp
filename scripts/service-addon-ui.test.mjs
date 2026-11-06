@@ -22,6 +22,7 @@ function fixture(actionState={}){
  '../lib/i18n':{useT:()=>(s,values={})=>s.replace(/\{\{(\w+)\}\}/g,(match,key)=>values[key]??match)},
  '../lib/organizations':{useOrganization:f=>f({organization:org}),permits:()=>true},
  '../lib/session':{api:{patch:(...args)=>{calls.push(args);return Promise.resolve({})}}},
+ '../lib/preferences':{usePreferences:{getState:()=>({locale:'en'})}},
  '../lib/money':{parseUsd:s=>s===''?null:Number(s)*100},
  '../lib/validationError':{LocalValidationError:Error},
  '../lib/addonTerms':{addonTerms},

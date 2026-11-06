@@ -186,6 +186,11 @@ export function WorkspaceHeader({ title }: { title: string }) {
       width - insets.left - 12 - popoverWidth,
     ),
   );
+  // Keep short landscape screens usable when large text expands the header.
+  const popoverTop = Math.min(
+    insets.top + headerHeight + 8,
+    Math.max(insets.top + 12, height - insets.bottom - 12 - 240 * Math.max(1, fontScale)),
+  );
   const showAccountDetails = width >= 640 * Math.max(1, fontScale);
   const dividerColor = dark ? "#1e293b" : "#f3f4f6";
   const menuItemStyle = {
@@ -410,6 +415,7 @@ export function WorkspaceHeader({ title }: { title: string }) {
         ) : null}
       </View>
       <Modal
+        supportedOrientations={["portrait", "portrait-upside-down", "landscape-left", "landscape-right"]}
         visible={panel !== null}
         transparent
         animationType="none"
@@ -463,10 +469,10 @@ export function WorkspaceHeader({ title }: { title: string }) {
                     position: "absolute",
                     width: popoverWidth,
                     right: popoverRight,
-                    top: insets.top + headerHeight + 8,
+                    top: popoverTop,
                     maxHeight: Math.max(
                       120,
-                      height - insets.top - insets.bottom - headerHeight - 20,
+                      height - insets.bottom - popoverTop - 12,
                     ),
                     paddingTop: 0,
                     paddingBottom: 0,
@@ -522,6 +528,7 @@ export function WorkspaceHeader({ title }: { title: string }) {
                 </Pressable>
               </View>
             ) : null}
+            {panel === "menu" ? <ScrollView style={{ flex: 1, minHeight: 0 }} keyboardShouldPersistTaps="handled">
             {panel === "menu" && selected ? (
               <>
                 <WorkspaceSelector
@@ -592,9 +599,8 @@ export function WorkspaceHeader({ title }: { title: string }) {
                     />
                   </View>
                 ) : null}
-                <ScrollView
-                  keyboardShouldPersistTaps="handled"
-                  contentContainerStyle={{
+                <View
+                  style={{
                     paddingHorizontal: 8,
                     paddingBottom: 16,
                     gap: 12,
@@ -698,7 +704,7 @@ export function WorkspaceHeader({ title }: { title: string }) {
                         </Label>
                       </Pressable>
                     )}
-                </ScrollView>
+                </View>
               </>
             ) : null}
             {panel === "menu" ? (
@@ -732,6 +738,7 @@ export function WorkspaceHeader({ title }: { title: string }) {
                 ))}
               </View>
             ) : null}
+            </ScrollView> : null}
             {panel === "notifications" &&
             user &&
             !user.legal?.acceptance_required ? (

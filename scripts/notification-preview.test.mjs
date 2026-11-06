@@ -279,7 +279,7 @@ test("unread query is actor scoped and disabled for logged out or legal-blocked 
     { id: "actor" },
   ]) {
     let query, request;
-    const { useNotificationPreview } = load(
+    const { useNotificationPreview: renderNotificationPreview } = load(
       "src/hooks/useNotificationPreview.ts",
       {
         "@tanstack/react-query": {
@@ -300,7 +300,7 @@ test("unread query is actor scoped and disabled for logged out or legal-blocked 
         },
       },
     );
-    useNotificationPreview();
+    renderNotificationPreview();
     assert.equal(query.enabled, !!user && !user.legal?.acceptance_required);
     assert.equal(query.queryKey[1], user?.id);
     if (query.enabled) {

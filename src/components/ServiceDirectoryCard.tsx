@@ -26,7 +26,7 @@ export function ServiceDirectoryCard({service: s, price, onOpen, onToggle, onDel
         </View>
         <Muted numberOfLines={1} style={{marginTop: 4}}>{s.description || t("No description added")}</Muted>
         <View style={{marginTop: 8, flexDirection: "row", flexWrap: "wrap", columnGap: 16, rowGap: 4}}>
-          {[{Icon: Clock3, text: duration}, {Icon: MapPin, text: `${s.branches_count} ${t(s.branches_count === 1 ? "branch" : "branches")}`}, {Icon: Users, text: `${s.workers_count} ${t(s.workers_count === 1 ? "worker" : "workers")}`}].map(({Icon, text}, index) => <View key={index} style={{flexDirection: "row", gap: 6, alignItems: "center"}}><Icon size={14} color={colors["text-muted"]}/><Muted style={{fontSize: 12, lineHeight: 16}}>{text}</Muted></View>)}
+          {[{Icon: Clock3, text: duration}, {Icon: MapPin, text: t("Branches: {{count}}", {count: s.branches_count})}, {Icon: Users, text: t("Workers: {{count}}", {count: s.workers_count})}].map(({Icon, text}, index) => <View key={index} style={{flexDirection: "row", gap: 6, alignItems: "center"}}><Icon size={14} color={colors["text-muted"]}/><Muted style={{fontSize: 12, lineHeight: 16}}>{text}</Muted></View>)}
         </View>
       </View>
     </Pressable>
