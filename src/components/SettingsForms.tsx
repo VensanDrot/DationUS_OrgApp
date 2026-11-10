@@ -1,3 +1,5 @@
+import { useSettingsRead, useSettingsMutation } from "./SettingsReadContext";
+import { LoadingState } from "./LoadingState";
 import { policyFingerprint } from "../lib/settingsPolicy";
 import { Phone, Mail, Globe, CalendarCheck, CreditCard, AtSign, Plus, Trash2 } from "lucide-react-native";
 import { useTheme } from "../design/theme";
@@ -6,7 +8,7 @@ import { showSuccess } from "../lib/toast";
 import { ToggleField } from "./ToggleField";
 import { useState } from "react";
 import { View, Pressable, useWindowDimensions } from "react-native";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Label, Button } from "./ui";
 import {
   SettingsCard as Card,
@@ -30,7 +32,8 @@ import type { StripeStatus } from "../types/stripe.types";
 import type { CustomerPaymentPolicy } from "../types/customer-payment-policy.types";
 export function useSettingsSave(org: OrgSettings) {
   const client = useQueryClient();
-  return useMutation({
+  const settingsRead = useSettingsRead();
+  return useSettingsMutation({
     mutationFn: async (body: Partial<OrgSettings>) => {
       // PATCH deliberately returns only id/slug/updated_at, unlike GET.
       const { data } = await api.patch<
@@ -39,6 +42,7 @@ export function useSettingsSave(org: OrgSettings) {
       return { ...org, ...body, ...data };
     },
     onSuccess: async (data) => {
+      settingsRead?.acceptBaseline(data);
       showSuccess("Changes saved", org.id);
       client.setQueryData(["org", org.id, "settings"], data);
       await client.invalidateQueries({ queryKey: ["org", org.id, "settings"] });
@@ -85,6 +89,7 @@ export const languages = [
   { value: "es", label: "Spanish" },
 ];
 export function IdentityForm({ org }: { org: OrgSettings }) {
+  const settingsRead = useSettingsRead();
   const cache = useQueryClient();
   const [imageBusy, setImageBusy] = useState(false);
   const t = useT(),
@@ -116,12 +121,16 @@ export function IdentityForm({ org }: { org: OrgSettings }) {
       form.slug !== org.slug && /^[a-z0-9][a-z0-9-]{2,49}$/.test(form.slug),
     staleTime: 10000,
   });
+  const canSave = !save.isLocked && !imageBusy && dirty && Boolean(form.company_name.trim()) &&
+    /^[a-z0-9][a-z0-9-]{2,49}$/.test(form.slug) &&
+    (form.slug === org.slug || (!slug.isFetching && !slug.error && slug.data?.available === true));
   return (
     <>
       <Card>
         <View style={{gap:4}}><Title>{t("Logo")}</Title><Muted>{t("Shown in navigation, invitations, and your public booking experience.")}</Muted></View>
       <EntityImage organizationStyle
-        disabled={save.isPending}
+        validateRead={settingsRead?.assertCurrent}
+        disabled={save.isLocked}
         onBusyChange={setImageBusy}
         target={{ entity_type: "ORG", entity_id: org.id, purpose: "logo" }}
         imageUrl={org.logo_url}
@@ -153,11 +162,11 @@ export function IdentityForm({ org }: { org: OrgSettings }) {
           label={t("Business name")}
           maxLength={255}
           value={form.company_name}
-          editable={!save.isPending && !imageBusy}
+          editable={!save.isLocked && !imageBusy}
           onChangeText={(v) => setForm({ ...form, company_name: v })}
         />
         <OptionPicker
-          disabled={save.isPending || imageBusy}
+          disabled={save.isLocked || imageBusy}
           label={t("Business type (optional)")}
           value={form.business_field}
           onChange={(v) => setForm({ ...form, business_field: v })}
@@ -175,7 +184,7 @@ export function IdentityForm({ org }: { org: OrgSettings }) {
           ].map((value) => ({ value, label: t(value || "Not set") }))}
         />
         <OptionPicker
-          disabled={save.isPending || imageBusy}
+          disabled={save.isLocked || imageBusy}
           label={t("Primary content language")}
           value={form.language}
           onChange={(v) =>
@@ -199,7 +208,7 @@ export function IdentityForm({ org }: { org: OrgSettings }) {
           value={form.slug}
           autoCapitalize="none"
           maxLength={50}
-          editable={!save.isPending && !imageBusy}
+          editable={!save.isLocked && !imageBusy}
           onChangeText={(v) =>
             setForm({
               ...form,
@@ -208,6 +217,7 @@ export function IdentityForm({ org }: { org: OrgSettings }) {
           }
         />
         <Muted>{form.slug}.dation.us</Muted>
+        {form.slug !== org.slug && slug.error ? <ErrorState message={errorText(slug.error, t("Unable to load. Try again."))} onRetry={() => void slug.refetch()} /> : null}
         {form.slug !== org.slug && slug.data?.available === false && (
           <Label accessibilityRole="alert">{t("Already taken")}</Label>
         )}
@@ -217,16 +227,9 @@ export function IdentityForm({ org }: { org: OrgSettings }) {
         label={t("Save changes")}
         style={{ alignSelf: "flex-start" }}
         loading={save.isPending}
-        disabled={
-          imageBusy ||
-          !dirty ||
-          !form.company_name.trim() ||
-          !/^[a-z0-9][a-z0-9-]{2,49}$/.test(form.slug) ||
-          (form.slug !== org.slug &&
-            (slug.isFetching || slug.data?.available === false))
-        }
+        disabled={!canSave}
         onPress={() =>
-          !imageBusy &&
+          canSave &&
           save.mutate({
             ...form,
             company_name: form.company_name.trim(),
@@ -283,7 +286,7 @@ export function ContactForm({
             placeholder={placeholder}
             leading={(() => { const Icon = ({phone:Phone,email:Mail,website:Globe,instagram:AtSign,facebook:Globe,twitter:AtSign} as Record<string,typeof Phone>)[key]; return <Icon size={16} color={colors["text-subtle"]}/>; })()}
             value={form[key]}
-            editable={!save.isPending}
+            editable={!save.isLocked}
             autoCapitalize="none"
             keyboardType={
               key === "phone"
@@ -303,7 +306,7 @@ export function ContactForm({
         label={t("Save changes")}
         style={{ alignSelf: "flex-start" }}
         loading={save.isPending}
-        disabled={!dirty}
+        disabled={save.isLocked || !dirty}
         onPress={() =>
           save.mutate(
             Object.fromEntries(
@@ -379,15 +382,15 @@ export function PoliciesForm({ org }: { org: OrgSettings }) {
         )}
         {tiers.map((r) => (
           <View key={r.id} style={{ flexDirection: compact ? "row" : "column", gap: 8, alignItems: compact ? "flex-end" : "stretch" }}>
-            <View style={compact ? {flex:1.4,minWidth:0}:undefined}><Field label={t("Label")} value={r.label} editable={!save.isPending} onChangeText={v=>patch(r.id,"label",v)} style={{paddingHorizontal:10}}/></View>
+            <View style={compact ? {flex:1.4,minWidth:0}:undefined}><Field label={t("Label")} value={r.label} editable={!save.isLocked} onChangeText={v=>patch(r.id,"label",v)} style={{paddingHorizontal:10}}/></View>
             <View style={{flexDirection:"row",gap:8,alignItems:"flex-end",...(compact?{flex:2.6,minWidth:0}:{})}}>
-              <View style={{flex:1,minWidth:0}}><Field label={t("Cancel ≥")+" (h)"} accessibilityLabel={t("Cancel ≥")+" (h)"} keyboardType="number-pad" value={r.hours} editable={!save.isPending} onChangeText={v=>patch(r.id,"hours",v)} style={{paddingHorizontal:8}}/></View>
-              <View style={{flex:1,minWidth:0}}><Field label={t("Refund")+" (%)"} keyboardType="number-pad" value={r.refund} editable={!save.isPending} onChangeText={v=>patch(r.id,"refund",v)} style={{paddingHorizontal:8}}/></View>
-              <Pressable accessibilityRole="button" accessibilityLabel={t("Remove")+" — "+r.label} disabled={save.isPending} onPress={()=>setTiers(tiers.filter(tier=>tier.id!==r.id))} style={{width:44,height:44,alignItems:"center",justifyContent:"center",alignSelf:"flex-end"}}><Trash2 size={16} color={colors["text-subtle"]}/></Pressable>
+              <View style={{flex:1,minWidth:0}}><Field label={t("Cancel ≥")+" (h)"} accessibilityLabel={t("Cancel ≥")+" (h)"} keyboardType="number-pad" value={r.hours} editable={!save.isLocked} onChangeText={v=>patch(r.id,"hours",v)} style={{paddingHorizontal:8}}/></View>
+              <View style={{flex:1,minWidth:0}}><Field label={t("Refund")+" (%)"} keyboardType="number-pad" value={r.refund} editable={!save.isLocked} onChangeText={v=>patch(r.id,"refund",v)} style={{paddingHorizontal:8}}/></View>
+              <Pressable accessibilityRole="button" accessibilityLabel={t("Remove")+" — "+r.label} disabled={save.isLocked} onPress={()=>setTiers(tiers.filter(tier=>tier.id!==r.id))} style={{width:44,height:44,alignItems:"center",justifyContent:"center",alignSelf:"flex-end"}}><Trash2 size={16} color={colors["text-subtle"]}/></Pressable>
             </View>
           </View>
         ))}
-        <Button variant="ghost" style={{alignSelf:"flex-start"}} leading={<Plus size={16} color={colors.brand}/>} label={t("Add tier")} disabled={save.isPending || tiers.length >= 20}
+        <Button variant="ghost" style={{alignSelf:"flex-start"}} leading={<Plus size={16} color={colors.brand}/>} label={t("Add tier")} disabled={save.isLocked || tiers.length >= 20}
           onPress={()=>setTiers([...tiers,{id:Math.max(-1,...tiers.map(r=>r.id))+1,label:t("New tier"),hours:"",refund:"0"}])}/>
         <Muted>
           {t(
@@ -401,7 +404,7 @@ export function PoliciesForm({ org }: { org: OrgSettings }) {
           label={t("Organization default no-show fee ($)")}
           keyboardType="decimal-pad"
           value={fee}
-          editable={!save.isPending}
+          editable={!save.isLocked}
           onChangeText={setFee}
         />
         <Muted>
@@ -427,7 +430,7 @@ export function PoliciesForm({ org }: { org: OrgSettings }) {
       <Button
         label={t("Save changes")}
         style={{ alignSelf: "flex-start" }}
-        disabled={!dirty || !valid}
+        disabled={save.isLocked || !dirty || !valid}
         loading={save.isPending}
         onPress={() => save.mutate(body)}
       />
@@ -491,6 +494,7 @@ export function BookingDefaults({ org }: { org: OrgSettings }) {
           (depositAmount >= 100 && depositAmount <= 10000))));
   const options = (pairs: [string, string][]) =>
     pairs.map(([value, label]) => ({ value, label: t(label) }));
+  if (stripe.isPending) return <LoadingState />;
   if (stripe.isError)
     return (
       <ErrorState
@@ -512,7 +516,7 @@ export function BookingDefaults({ org }: { org: OrgSettings }) {
           description={t("This is the organization default. A branch may be opened or closed separately.")}
           label={t("Accept bookings on your public website")}
           value={enabled}
-          disabled={save.isPending}
+          disabled={save.isLocked}
           onChange={setEnabled}
         />
         </View>
@@ -521,7 +525,7 @@ export function BookingDefaults({ org }: { org: OrgSettings }) {
           description={t("Turn this off to let customers book without paying. Your selected payment rule stays saved.")}
           label={t("Offer online payment during booking")}
           value={online}
-          disabled={save.isPending || stripe.data?.status !== "CONNECTED"}
+          disabled={save.isLocked || stripe.data?.status !== "CONNECTED"}
           onChange={setOnline}
         /></View>
         {stripe.data?.status !== "CONNECTED" && (
@@ -530,7 +534,7 @@ export function BookingDefaults({ org }: { org: OrgSettings }) {
         {online ? (
           <>
             <OptionPicker
-              disabled={save.isPending}
+              disabled={save.isLocked}
               label={t("How customers pay when booking online")}
               value={policy.mode}
               options={options(Object.entries(modeLabels))}
@@ -563,7 +567,7 @@ export function BookingDefaults({ org }: { org: OrgSettings }) {
             })[policy.mode])}</Muted>
             {policy.mode === "PAY_LATER" && (
               <OptionPicker
-                disabled={save.isPending}
+                disabled={save.isLocked}
                 label={t("Payment becomes due")}
                 value={policy.pay_later_due ?? "AFTER_BOOKING"}
                 onChange={(v) =>
@@ -582,7 +586,7 @@ export function BookingDefaults({ org }: { org: OrgSettings }) {
             {policy.deposit && (
               <>
                 <OptionPicker
-                  disabled={save.isPending}
+                  disabled={save.isLocked}
                   label={t("Deposit type")}
                   value={policy.deposit.type}
                   onChange={(v) => {
@@ -610,10 +614,10 @@ export function BookingDefaults({ org }: { org: OrgSettings }) {
                   value={amount}
                   onChangeText={setAmount}
                   keyboardType="decimal-pad"
-                  editable={!save.isPending}
+                  editable={!save.isLocked}
                 />
                 <OptionPicker
-                  disabled={save.isPending}
+                  disabled={save.isLocked}
                   label={t("If the booking is cancelled")}
                   value={policy.deposit.refund_policy}
                   onChange={(v) =>
@@ -654,7 +658,7 @@ export function BookingDefaults({ org }: { org: OrgSettings }) {
                   value={hold}
                   onChangeText={setHold}
                   keyboardType="number-pad"
-                  editable={!save.isPending}
+                  editable={!save.isLocked}
                 />
                 <Muted>
                   {t(
@@ -664,7 +668,7 @@ export function BookingDefaults({ org }: { org: OrgSettings }) {
               </>
             )}
             <OptionPicker
-              disabled={save.isPending}
+              disabled={save.isLocked}
               label={t("Booking guarantee")}
               value={policy.booking_guarantee ?? "NONE"}
               onChange={(v) =>
@@ -689,7 +693,7 @@ export function BookingDefaults({ org }: { org: OrgSettings }) {
             <ToggleField
               label={t("Offer an optional tip")}
               value={policy.allow_tips}
-              disabled={save.isPending}
+              disabled={save.isLocked}
               onChange={(v) => setPolicy({ ...policy, allow_tips: v })}
             />
             <Muted>{t("The customer chooses the amount. Service and worker tip settings still apply.")}</Muted>
@@ -713,7 +717,7 @@ export function BookingDefaults({ org }: { org: OrgSettings }) {
         <Button
           label={t("Save booking defaults")}
           loading={save.isPending}
-          disabled={!dirty || !valid || stripe.isPending}
+          disabled={save.isLocked || !dirty || !valid || stripe.isPending}
           onPress={() => save.mutate(body)}
         />
       </Card>

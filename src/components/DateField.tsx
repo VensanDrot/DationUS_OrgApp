@@ -27,6 +27,7 @@ export function DateField({
   onChange: (value: string) => void;
 }) {
   const [open, setOpen] = useState(false);
+  if (disabled && open) setOpen(false);
   const { fontScale } = useWindowDimensions();
   const locale = usePreferences((s) => s.locale);
   const t = useT();

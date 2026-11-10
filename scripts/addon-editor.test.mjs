@@ -31,7 +31,7 @@ function fixture(){
  };
  const {ServiceAddonEditor}=load('src/components/ServiceAddonEditor.tsx',deps);
  const props={service:{id:'s',base_currency:'USD'},addon:{id:'a',name:'Extra',description:'',duration_minutes:10,price_cents:1234,currency:'EUR',is_active:false,sort_order:7},onClose:()=>closed=true};
- return {render:()=>{index=0;const tree=ServiceAddonEditor(props);return [...nodes(tree),...nodes(tree.props.children(after=>{assert.equal(after,undefined);closed=true;}))];},calls,drafts,isClosed:()=>closed};
+ return {props,render:()=>{index=0;const tree=ServiceAddonEditor(props);return [...nodes(tree),...nodes(tree.props.children(after=>{assert.equal(after,undefined);closed=true;}))];},calls,drafts,isClosed:()=>closed};
 }
 test('editing an addon keeps its currency and requires renewed confirmation after changing values',async()=>{
  const f=fixture();let n=f.render();
@@ -112,4 +112,31 @@ test('restore defaults changes draft terms only and clears confirmation while ke
  n.find(x=>x.type==='Field'&&x.props.label==='Price').props.onChangeText('9');locked=true;n=render();
  const reset=n.find(x=>x.type==='Button'&&x.props.label==='Restore inherited defaults');assert.equal(reset.props.disabled,true);reset.props.onPress();n=render();
  assert.equal(n.find(x=>x.type==='Field'&&x.props.label==='Price').props.value,'9');
+});
+
+test('shared email fields use an email keyboard without changing ordinary text or number inputs',()=>{
+ const deps={
+  'react/jsx-runtime':{jsx,jsxs:jsx},
+  react:{useState:initial=>[typeof initial==='function'?initial():initial,()=>{}]},
+  '../hooks/useWorkspaceAction':{useWorkspaceAction:()=>({busy:false,uncertain:false})},
+  '../design/theme':{useTheme:()=>({colors:{}})},
+  '../hooks/useUnsavedChanges':{useUnsavedChanges:()=> 'draft'},
+  '../lib/i18n':{useT:()=>s=>s},
+ };
+ const {FormSheet}=load('src/components/FormSheet.tsx',deps);
+ const n=nodes(FormSheet({title:'Invite',fields:[{key:'email',label:'Email',type:'email'},{key:'message',label:'Message',multiline:true},{key:'amount',label:'Amount',type:'number'}],permissions:[],onClose(){},write:async()=>{}}));
+ const email=n.find(x=>x.type==='Field'&&x.props.label==='Email').props;
+ assert.equal(email.keyboardType,'email-address');assert.equal(email.autoCapitalize,'none');assert.equal(email.autoCorrect,false);
+ const message=n.find(x=>x.type==='Field'&&x.props.label==='Message').props;
+ assert.equal(message.keyboardType,'default');assert.equal(message.autoCapitalize,undefined);assert.equal(message.autoCorrect,undefined);assert.equal(message.multiline,true);
+ assert.equal(n.find(x=>x.type==='Field'&&x.props.label==='Amount').props.keyboardType,'decimal-pad');
+});
+
+test('addon parent read failure retains draft, blocks direct submit and retries within sheet',async()=>{
+ const f=fixture();let retries=0;
+ f.render().find(n=>n.type==='Field'&&n.props.label==='Name').props.onChangeText('Retained extra');
+ f.props.loadError='Offline';f.props.retry=()=>{retries++;f.props.loadError=undefined;};
+ let tree=f.render();assert.equal(tree.find(n=>n.type==='Field'&&n.props.label==='Name').props.value,'Retained extra');assert.equal(tree.find(n=>n.type==='Field'&&n.props.label==='Name').props.editable,false);
+ tree.find(n=>n.props.label==='Save add-on').props.onPress();await Promise.resolve();assert.equal(f.calls.length,0);
+ tree.find(n=>n.type==='ErrorState').props.onRetry();tree=f.render();assert.equal(retries,1);assert.equal(tree.find(n=>n.type==='Field'&&n.props.label==='Name').props.editable,true);assert.equal(tree.find(n=>n.type==='Field'&&n.props.label==='Name').props.value,'Retained extra');
 });

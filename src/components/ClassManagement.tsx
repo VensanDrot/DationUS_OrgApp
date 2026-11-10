@@ -1,3 +1,4 @@
+import { usePaginatedQuery } from "../hooks/usePaginatedQuery";
 import { loadReservationEnrollments, searchReservationEnrollments } from "../lib/enrollmentChoices";
 import { usePreferences } from "../lib/preferences";
 import { ClassActivity } from "./ClassActivity";
@@ -108,9 +109,13 @@ const reasonField: FormField = {
 export function ClassActions({
   session: s,
   inlineSettings = false,
+  disabled = false,
+  onRetry,
 }: {
   session: ClassSessionDetail;
   inlineSettings?: boolean;
+  disabled?: boolean;
+  onRetry?: () => void;
 }) {
   const t = useT(),{colors}=useTheme(),
     org = useOrganization((x) => x.organization)!,
@@ -213,14 +218,14 @@ export function ClassActions({
       <View style={{ gap: 20 }}>
         {inlineSettings?<View style={{padding:16,borderWidth:1,borderColor:colors.border,borderRadius:12,backgroundColor:colors.surface,flexDirection:"row",alignItems:"center",gap:12}}>
          <View style={{flex:1,gap:4}}><Label style={{fontSize:14,fontWeight:"600"}}>{s.booked_spots}/{s.capacity} {t("reserved")}</Label><Muted style={{fontSize:12}}>{s.workers.map(w=>(w.worker.user.first_name+" "+w.worker.user.last_name).trim()).join(", ")||s.worker_name_snapshot}</Muted>{s.status!=="SCHEDULED"?<StatusBadge status={s.status}/>:null}</View>
-         {s.status==="SCHEDULED"&&(permits(org,["UPDATE_BOOKING"])||permits(org,["CANCEL_BOOKING"]))?<Button size="sm" variant="ghost" label="" accessibilityLabel={t("Class actions")} leading={<Ellipsis size={20} color={colors.text}/>} onPress={()=>setMode("actions")}/>:null}
+         {s.status==="SCHEDULED"&&(permits(org,["UPDATE_BOOKING"])||permits(org,["CANCEL_BOOKING"]))?<Button disabled={disabled} size="sm" variant="ghost" label="" accessibilityLabel={t("Class actions")} leading={<Ellipsis size={20} color={colors.text}/>} onPress={()=>setMode("actions")}/>:null}
         </View>:null}
         {!inlineSettings?<View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
           {result ? <Label accessibilityRole="alert" style={{ color: result.failed ? colors.danger : colors.text }}>{result.message}</Label> : null}
           {s.status === "SCHEDULED" ? (
             <>
               {permits(org, ["CREATE_BOOKING"]) ? (
-                <Button
+                <Button disabled={disabled}
                   label={t("Reserve attendee")}
                   onPress={() => setMode("reserve")}
                 />
@@ -228,13 +233,13 @@ export function ClassActions({
               {permits(org, ["UPDATE_BOOKING"]) ? (
                 <>
                   {!inlineSettings ? (
-                    <Button
+                    <Button disabled={disabled}
                       variant="outline"
                       label={t("Edit session")}
                       onPress={() => setMode("edit")}
                     />
                   ) : null}
-                  <Button
+                  <Button disabled={disabled}
                     variant="outline"
                     label={t("Reschedule")}
                     onPress={() => setMode("move")}
@@ -242,7 +247,7 @@ export function ClassActions({
                 </>
               ) : null}
               {permits(org, ["CANCEL_BOOKING"]) ? (
-                <Button
+                <Button disabled={disabled}
                   variant="outline"
                   label={t("Cancel class")}
                   onPress={() => setMode("cancel")}
@@ -253,23 +258,25 @@ export function ClassActions({
         </View>:null}
         {inlineSettings ? (
           <ClassCapacity
-            key={`${s.id}:${s.capacity}:${s.minimum_attendees}:${s.booking_cutoff_minutes}`}
+            key={s.id}
             session={s}
+            disabled={disabled}
           />
         ) : null}
         {inlineSettings?<><ClassActivity events={s.events}/>{result?<Label accessibilityRole="alert" style={{ color: result.failed ? colors.danger : colors.text }}>{result.message}</Label>:null}<View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",gap:8}}>
          <Label accessibilityRole="header" style={{fontSize:16,fontWeight:"600"}}>{t("Attendees")}</Label>
          <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",gap:12}}><Muted style={{fontSize:14}}>{s.booked_spots}/{s.capacity} {t("reserved")}</Muted>
-         {s.status==="SCHEDULED"&&permits(org,["CREATE_BOOKING"])&&(!s.series||s.series.billing_mode==="PER_SESSION"||permits(org,["VIEW_BILLING"]))?<Button size="sm" variant="secondary" leading={<Plus size={16} color={colors.text}/>} label={t("Reserve attendee")} onPress={()=>setMode("reserve")}/>:null}</View>
+         {s.status==="SCHEDULED"&&permits(org,["CREATE_BOOKING"])&&(!s.series||s.series.billing_mode==="PER_SESSION"||permits(org,["VIEW_BILLING"]))?<Button disabled={disabled} size="sm" variant="secondary" leading={<Plus size={16} color={colors.text}/>} label={t("Reserve attendee")} onPress={()=>setMode("reserve")}/>:null}</View>
         </View></>:null}
       </View>
       <SheetPresence>{mode==="actions"?<Sheet title={t("Class actions")} onClose={()=>setMode(null)}>{dismiss=><>
-       {permits(org,["UPDATE_BOOKING"])?<Button variant="ghost" label={t("Move one occurrence")} leading={<CalendarClock size={18} color={colors.text}/>} onPress={()=>dismiss(()=>setMode("move"))}/>:null}
-       {permits(org,["CANCEL_BOOKING"])?<Button variant="ghost" textColor={colors.danger} label={t("Cancel this class")} leading={<XCircle size={18} color={colors.danger}/>} onPress={()=>dismiss(()=>setMode("cancel"))}/>:null}
+       {permits(org,["UPDATE_BOOKING"])?<Button disabled={disabled} variant="ghost" label={t("Move one occurrence")} leading={<CalendarClock size={18} color={colors.text}/>} onPress={()=>dismiss(()=>setMode("move"))}/>:null}
+       {permits(org,["CANCEL_BOOKING"])?<Button disabled={disabled} variant="ghost" textColor={colors.danger} label={t("Cancel this class")} leading={<XCircle size={18} color={colors.danger}/>} onPress={()=>dismiss(()=>setMode("cancel"))}/>:null}
       </>}</Sheet>:mode === "reserve" ? (
-        <ReserveAttendee session={s} onClose={() => setMode(null)} />
+        <ReserveAttendee disabled={disabled} onRetry={onRetry} session={s} onClose={() => setMode(null)} />
       ) : mode ? (
         <FormSheet
+          disabled={disabled}
           key={mode}
           title={
             mode === "edit"
@@ -278,19 +285,20 @@ export function ClassActions({
                 ? "Move one class"
                 : "Cancel this class"
           }
-          description={mode === "edit" ? undefined : `${s.service_name_snapshot} · ${timeFormat.format(new Date(s.starts_at))} – ${timeFormat.format(new Date(s.ends_at))} · ${t("Attendees: {{count}}", { count: s.booked_spots })}`}
+          description={disabled ? t("Unable to load. Try again.") : mode === "edit" ? undefined : `${s.service_name_snapshot} · ${timeFormat.format(new Date(s.starts_at))} – ${timeFormat.format(new Date(s.ends_at))} · ${t("Attendees: {{count}}", { count: s.booked_spots })}`}
           cancelLabel={mode === "edit" ? undefined : "Keep current class"}
           submitLabel={mode === "edit" ? undefined : mode === "move" ? "Move this occurrence" : "Cancel class and notify"}
-          summary={mode === "edit" ? undefined : <View style={{ padding: 16, borderRadius: 12, gap: 4, backgroundColor: mode === "move" ? colors["brand-subtle"] : colors["warning-subtle"] }}>
+          summary={<>{disabled && onRetry ? <Button label={t("Retry")} variant="outline" onPress={onRetry} /> : null}{mode === "edit" ? null : <View style={{ padding: 16, borderRadius: 12, gap: 4, backgroundColor: mode === "move" ? colors["brand-subtle"] : colors["warning-subtle"] }}>
             <Label style={{ fontWeight: "600" }}>{t(mode === "move" ? "This occurrence only" : "This cancels every reservation in this occurrence.")}</Label>
             <Muted style={{ fontSize: 14 }}>{mode === "move" ? t("The recurring timetable does not change. Next week and every later class stay at their usual day and time.") : `${t("Visit-pack reservations are released. Cancelled course sessions are listed for refund under Enrollments. Course refunds must be issued separately; this selection refunds individual booking payments only;")} ${manualPaymentCount ? t("Manual payments requiring a returned payment and refund record: {{count}}.", { count: manualPaymentCount }) : t("no manual payment refunds need review.")}`}</Muted>
-          </View>}
+          </View>}</>}
           fields={fields}
           permissions={[
             mode === "cancel" ? "CANCEL_BOOKING" : "UPDATE_BOOKING",
           ]}
           onClose={() => setMode(null)}
           write={async (v) => {
+            if (disabled) throw new LocalValidationError(t("Unable to load. Try again."));
             if (mode === "edit") {
               const capacity = Number(v.capacity),
                 minimum = Number(v.minimum_attendees),
@@ -350,8 +358,12 @@ export function ClassActions({
 function ReserveAttendee({
   session: s,
   onClose,
+  disabled = false,
+  onRetry,
 }: {
   session: ClassSessionDetail;
+  disabled?: boolean;
+  onRetry?: () => void;
   onClose: () => void;
 }) {
   const { dark, colors } = useTheme();
@@ -362,7 +374,7 @@ function ReserveAttendee({
     [override, setOverride] = useState(false),
     [confirm, setConfirm] = useState(false);
   const covered = !!s.series && s.series.billing_mode !== "PER_SESSION",
-    locked = action.busy || action.uncertain;
+    locked = disabled || action.busy || action.uncertain;
   const eligible = useQuery({
     queryKey: ["org", action.org.id, "reservation-enrollments", s.id, s.branch_id, s.service_id, s.series?.id],
     enabled: covered,
@@ -376,6 +388,8 @@ function ReserveAttendee({
   const noEnrollments = covered && eligible.isSuccess && !eligible.isFetching && eligible.data.length === 0;
   return (
     <Sheet title={t("Reserve attendee")} busy={action.busy} onClose={onClose}>
+      {disabled ? <Label accessibilityRole="alert">{t("Unable to load. Try again.")}</Label> : null}
+      {disabled && onRetry ? <Button label={t("Retry")} variant="outline" disabled={action.busy} onPress={onRetry} /> : null}
       <Muted>
         {s.service_name_snapshot} · {t("Spots available: {{count}}", { count: s.available_spots })}
       </Muted>
@@ -433,7 +447,7 @@ function ReserveAttendee({
           <Button secondary label={t("Try again")} onPress={() => void eligible.refetch()} />
         </Card>
       ) : null}
-      {noEnrollments ? <View style={{ borderWidth: 1, borderColor: dark ? "#78350f" : "#fcd34d", backgroundColor: dark ? "rgba(69, 26, 3, 0.3)" : "#fffbeb", borderRadius: 12, padding: 12 }}><Label style={{ color: dark ? "#fde68a" : "#78350f" }}>{t(s.series?.billing_mode === "COURSE" ? "Enroll and activate the customer for this course before reserving a visit." : "Enroll and activate the customer for this membership before reserving a visit.")}</Label></View> : null}
+      {noEnrollments ? <View style={{ borderWidth: 1, borderColor: dark ? "#78350f" : "#fcd34d", backgroundColor: dark ? "rgba(69, 26, 3, 0.3)" : "#fffbeb", borderRadius: 12, padding: 12 }}><Label style={{ color: dark ? "#fde68a" : "#78350f" }}>{t(s.series?.billing_mode === "COURSE" ? "Enroll and activate the customer for this course before reserving a visit." : s.series?.billing_mode === "VISIT_PACK" ? "Enroll and activate the customer for this visit pack before reserving a visit." : "Enroll and activate the customer for this membership before reserving a visit.")}</Label></View> : null}
       {covered && enrollment ? (
         <Card>
           <Label style={{ fontWeight: "600" }}>{`${enrollment.customer.first_name} ${enrollment.customer.last_name ?? ""}`.trim()}</Label>
@@ -468,7 +482,7 @@ function ReserveAttendee({
         loading={action.busy}
         disabled={locked || !confirm || !(covered ? enrollment && !eligible.isFetching && !eligible.error && eligible.data?.some(e => e.id === enrollment.id) : customer)}
         onPress={() =>
-          void action
+          !locked && void action
             .run(() =>
               api.post(`/orgs/${action.org.id}/bookings`, {
                 branch_id: s.branch_id,
@@ -1047,17 +1061,19 @@ export function ClassScheduler({
 export function EnrollmentDirectory() {
   const t = useT(), {colors} = useTheme(), org = useOrganization(s => s.organization)!;
   const [page, setPage] = useState(1);
-  const q = useQuery({queryKey: ["org", org.id, "enrollment-directory", page], queryFn: async ({signal}) =>
-    (await api.get<ClassEnrollmentList>(`/orgs/${org.id}/class-enrollments`, {params:{page,page_size:30},signal})).data});
+  const q = usePaginatedQuery({queryKey: ["org", org.id, "enrollment-directory", page], queryFn: async ({signal}) =>
+    (await api.get<ClassEnrollmentList>(`/orgs/${org.id}/class-enrollments`, {params:{page,page_size:30},signal})).data}, page, setPage, ["org", org.id, "enrollment-directory"]);
+  const status = (q.error as { response?: { status?: number } } | null)?.response?.status;
+  const visible = status !== 401 && status !== 403;
   return <>
     <Card title={t("Course & membership enrollments")} description={t("Enroll customers, record payments received, and manage their visit allowance.")}>
       {permits(org,["MANAGE_BILLING"]) ? <EnrollmentCreate /> : null}
       {q.isPending ? <LoadingState /> : q.error ? <ErrorState message={errorText(q.error,t("Unable to load. Try again."))} onRetry={()=>void q.refetch()} /> : null}
-      {q.data?.items.length ? <View style={{borderWidth:1,borderColor:colors.border,borderRadius:12,overflow:"hidden",marginTop:4}}>
-        {q.data.items.map((e,index)=><EnrollmentDirectoryRow key={e.id} enrollment={e} first={index===0} />)}
-      </View> : q.data ? <EmptyState title={t("No enrollments found.")} /> : null}
+      {visible && q.data?.items.length ? <View style={{borderWidth:1,borderColor:colors.border,borderRadius:12,overflow:"hidden",marginTop:4}}>
+        {q.data.items.map((e,index)=><EnrollmentDirectoryRow key={e.id} enrollment={e} first={index===0} disabled={!!q.error} onRetry={()=>void q.refetch()} />)}
+      </View> : !q.error && q.data ? <EmptyState title={t("No enrollments found.")} /> : null}
     </Card>
-    <Pagination page={page} total={q.data?.total} pageSize={30} alwaysShow hasMore={!!q.data && page*q.data.page_size<q.data.total} busy={q.isFetching} onChange={setPage} onRefresh={()=>void q.refetch()} />
+    <Pagination page={q.displayPage} total={q.data?.total} pageSize={30} alwaysShow hasMore={!!q.data && q.displayPage *q.data.page_size<q.data.total} busy={q.isFetching} onChange={q.changePage} onRefresh={()=>void q.refetch()} />
   </>;
 }
 function EnrollmentCreate() {
@@ -1069,13 +1085,15 @@ function EnrollmentCreate() {
     [date, setDate] = useState(() => format(new Date(Date.now() + 86400000), "yyyy-MM-dd")),
     [time, setTime] = useState(() => format(new Date(), "HH:mm")),
     [override, setOverride] = useState(false), [notice, setNotice] = useState("");
-  const base = `/orgs/${action.org.id}`, locked = action.busy || action.uncertain;
+  const base = `/orgs/${action.org.id}`;
   const branches = useQuery({queryKey:["org",action.org.id,"enrollment-default-branch"],queryFn:async ({signal}) =>
     (await api.get<Paginated<BranchSummary>>(`${base}/branches`,{params:{is_active:true,page:1,page_size:1},signal})).data.items});
   const programs = useQuery({queryKey:["org",action.org.id,"enrollment-programs"],queryFn:async ({signal}) => {
     const rows = await allCalendarPages<ServiceListItem>(async page => (await api.get<Paginated<ServiceListItem>>(`${base}/services`,{params:{booking_type:"CLASS",active:"active",page,page_size:100},signal})).data);
     return rows.filter(s=>s.class_billing_mode && s.class_billing_mode!=="PER_SESSION");
   }});
+  const readBlocked = branches.isPending || programs.isPending || !!branches.error || !!programs.error;
+  const locked = action.busy || action.uncertain || readBlocked;
   const firstBranch = branches.data?.[0];
   const branch = selectedBranch ?? (firstBranch ? {id:firstBranch.id,label:firstBranch.name} : null);
   const service = programs.data?.find(s=>s.id === selectedService) ?? (selectedService === null ? programs.data?.[0] : undefined);
@@ -1112,20 +1130,22 @@ function EnrollmentCreate() {
   </View>;
 }
 
-function ClassCapacity({ session: s }: { session: ClassSessionDetail }) {
+function ClassCapacity({ session: s, disabled = false }: { session: ClassSessionDetail; disabled?: boolean }) {
   const t = useT(),{colors}=useTheme(),
     action = useWorkspaceAction(["UPDATE_BOOKING"]);
+  const [baseline, setBaseline] = useState([String(s.capacity), String(s.minimum_attendees), String(s.booking_cutoff_minutes)]);
   const [capacity, setCapacity] = useState(String(s.capacity)),
     [minimum, setMinimum] = useState(String(s.minimum_attendees)),
     [cutoff, setCutoff] = useState(String(s.booking_cutoff_minutes)),
     [saved, setSaved] = useState(false);
+  const dirty = capacity !== baseline[0] || minimum !== baseline[1] || cutoff !== baseline[2];
+  const changed = baseline[0] !== String(s.capacity) || baseline[1] !== String(s.minimum_attendees) || baseline[2] !== String(s.booking_cutoff_minutes);
   const editable = action.allowed && s.status === "SCHEDULED",
-    locked = !editable || action.busy || action.uncertain;
-  const dirty =
-    !saved &&
-    (capacity !== String(s.capacity) ||
-      minimum !== String(s.minimum_attendees) ||
-      cutoff !== String(s.booking_cutoff_minutes));
+    locked = disabled || !editable || action.busy || action.uncertain || saved || (dirty && changed);
+  if ((!dirty || saved) && changed) {
+      const next = [String(s.capacity), String(s.minimum_attendees), String(s.booking_cutoff_minutes)];
+      setBaseline(next); setCapacity(next[0]); setMinimum(next[1]); setCutoff(next[2]); setSaved(false);
+  }
   useUnsavedChanges(
     dirty ? JSON.stringify([capacity, minimum, cutoff]) : null,
     action.busy,
@@ -1141,13 +1161,17 @@ function ClassCapacity({ session: s }: { session: ClassSessionDetail }) {
     Number(cutoff) <= 525600;
   return (
     <Card style={{padding:16,gap:12,backgroundColor:colors["surface-muted"]}}>
+      {dirty && changed ? <ErrorState message={t("This record changed. Refresh and review before continuing.")} onRetry={() => requestLeave(() => {
+        const next = [String(s.capacity), String(s.minimum_attendees), String(s.booking_cutoff_minutes)];
+        setBaseline(next); setCapacity(next[0]); setMinimum(next[1]); setCutoff(next[2]); setSaved(false);
+      })} /> : null}
       <ResponsiveFields columns={3}>
         <Field
           label={t("Capacity")}
           value={capacity}
           onChangeText={(v) => {
             setCapacity(v);
-            setSaved(false);
+
           }}
           keyboardType="number-pad"
           editable={!locked}
@@ -1157,7 +1181,7 @@ function ClassCapacity({ session: s }: { session: ClassSessionDetail }) {
           value={minimum}
           onChangeText={(v) => {
             setMinimum(v);
-            setSaved(false);
+
           }}
           keyboardType="number-pad"
           editable={!locked}
@@ -1168,7 +1192,7 @@ function ClassCapacity({ session: s }: { session: ClassSessionDetail }) {
           value={cutoff}
           onChangeText={(v) => {
             setCutoff(v);
-            setSaved(false);
+
           }}
           keyboardType="number-pad"
           editable={!locked}
@@ -1182,7 +1206,7 @@ function ClassCapacity({ session: s }: { session: ClassSessionDetail }) {
           loading={action.busy}
           disabled={locked || !dirty || !valid}
           onPress={async () => {
-            if (!valid) return;
+            if (locked || !valid) return;
             const result = await action.run(() =>
               api.patch(`/orgs/${action.org.id}/class-sessions/${s.id}`, {
                 capacity: Number(capacity),

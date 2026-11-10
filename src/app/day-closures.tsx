@@ -1,3 +1,6 @@
+import { isAxiosError } from "axios";
+import { useUnsavedChanges } from "../hooks/useUnsavedChanges";
+import { usePaginatedQuery } from "../hooks/usePaginatedQuery";
 import { View } from "react-native";
 import { CalendarX2 } from "lucide-react-native";
 import { useTheme } from "../design/theme";
@@ -72,7 +75,7 @@ function Content({ focused }: { focused?: string }) {
     setKey(randomUUID());
   };
   const refresh = () => cache.invalidateQueries({ queryKey: ["org", org.id] });
-  const q = useQuery({
+  const q = usePaginatedQuery({
     queryKey: ["org", org.id, "day-closures", page, focused],
     queryFn: async ({ signal }) =>
       (
@@ -81,7 +84,7 @@ function Content({ focused }: { focused?: string }) {
           { params: { page: focused ? 1 : page, closure_id: focused }, signal },
         )
       ).data,
-  });
+  }, page, setPage, ["org", org.id, "day-closures", focused]);
   const preview = useQuery({
     queryKey: ["org", org.id, "day-preview", branch?.id, worker?.id, date],
     enabled: !!branch && !!date && !focused,
@@ -97,15 +100,18 @@ function Content({ focused }: { focused?: string }) {
       ).data,
   });
   const close = useMutation({
-    mutationFn: () =>
-      api.post(`/orgs/${org.id}/day-closures`, {
+    mutationFn: () => {
+      if (preview.error || preview.isFetching || !preview.data || !confirmed || reason.trim().length < 3 || !permits(org, ["MANAGE_SCHEDULES", "CANCEL_BOOKING"]))
+        throw new Error(t("Unable to load. Try again."));
+      return api.post(`/orgs/${org.id}/day-closures`, {
         branch_id: branch?.id,
         worker_id: worker?.id,
         date,
         reason,
         preview_digest: preview.data?.digest,
         operation_key: operationKey,
-      }),
+      });
+    },
     onSuccess: async () => {
       reset();
       await refresh();
@@ -116,13 +122,18 @@ function Content({ focused }: { focused?: string }) {
     },
   });
   const cancel = useMutation({
-    mutationFn: (id: string) =>
-      api.post(`/orgs/${org.id}/day-closures/${id}/cancel`, {}),
+    mutationFn: (id: string) => {
+      if (q.error || q.isFetching || !permits(org, ["CANCEL_BOOKING"]))
+        throw new Error(t("Unable to load. Try again."));
+      return api.post(`/orgs/${org.id}/day-closures/${id}/cancel`, {});
+    },
     onSuccess: async () => {
       setCancelling(null);
       await refresh();
     },
   });
+  const denied = isAxiosError(q.error) && [401, 403].includes(q.error.response?.status ?? 0);
+  useUnsavedChanges(reason.trim() ? reason : null, close.isPending || cancel.isPending);
   const {colors} = useTheme();
   const format = (v: string, zone = "UTC") =>
     new Intl.DateTimeFormat(locale, {
@@ -141,6 +152,7 @@ function Content({ focused }: { focused?: string }) {
           <Button
             variant="outline"
             label={t("Cancellation recovery")}
+                    disabled={close.isPending || cancel.isPending}
             onPress={() => router.push("/booking-recovery")}
           />
         }
@@ -151,6 +163,7 @@ function Content({ focused }: { focused?: string }) {
           <ResponsiveFields columns={3}>
             <WorkflowPicker
               orgId={org.id}
+              disabled={close.isPending}
               kind="branch"
               recovery
               label={t("Branch")}
@@ -165,6 +178,7 @@ function Content({ focused }: { focused?: string }) {
             {branch ? (
               <WorkflowPicker
                 orgId={org.id}
+                disabled={close.isPending}
                 kind="worker"
                 recovery
                 branchId={branch.id}
@@ -181,6 +195,7 @@ function Content({ focused }: { focused?: string }) {
               <Button
                 variant="ghost"
                 label={t("Whole branch")}
+                disabled={close.isPending}
                 onPress={() => {
                   setWorker(null);
                   reset();
@@ -188,6 +203,7 @@ function Content({ focused }: { focused?: string }) {
               />
             ) : null}
             <DateField
+              disabled={close.isPending}
               label={t("Affected date")}
               placeholder={t("Pick a date")}
               value={date}
@@ -228,6 +244,7 @@ function Content({ focused }: { focused?: string }) {
                 <Muted>{t("No affected bookings")}</Muted>
               ) : null}
               <Field
+                editable={!close.isPending}
                 label={t("Reason")}
                 value={reason}
                 maxLength={500}
@@ -326,6 +343,7 @@ function Content({ focused }: { focused?: string }) {
                 {permits(org, ["UPDATE_BOOKING"]) ? (
                   <Button
                     label={t("Find replacement")}
+                    disabled={close.isPending || cancel.isPending}
                     onPress={() =>
                       router.push({
                         pathname: "/booking-recovery",
@@ -338,6 +356,7 @@ function Content({ focused }: { focused?: string }) {
                   <Button
                     variant="outline"
                     label={t("Cancel remaining visits")}
+                    disabled={close.isPending || cancel.isPending}
                     onPress={() => {
                       cancel.reset();
                       setCancelling(row);
@@ -373,6 +392,7 @@ function Content({ focused }: { focused?: string }) {
                       ? "Manage whole class"
                       : "View booking",
                   )}
+                  disabled={close.isPending || cancel.isPending}
                   onPress={() =>
                     router.push({
                       pathname:
@@ -388,15 +408,15 @@ function Content({ focused }: { focused?: string }) {
         })
       )}
       <Pagination total={q.data?.total} pageSize={25}
-        page={page}
-        hasMore={!focused && page * 25 < (q.data?.total ?? 0)}
-        busy={q.isFetching}
-        onChange={setPage}
+        page={q.displayPage}
+        hasMore={!focused && q.displayPage * 25 < (q.data?.total ?? 0)}
+        busy={q.isFetching || close.isPending || cancel.isPending}
+        onChange={q.changePage}
         onRefresh={() => {
           void q.refetch();
         }}
       />
-      <SheetPresence>{cancelling ? (
+      <SheetPresence>{cancelling && !denied ? (
         <Sheet
           title={t("Cancel remaining visits")}
           busy={cancel.isPending}
@@ -417,6 +437,10 @@ function Content({ focused }: { focused?: string }) {
               "Moved visits are checked again and skipped. Cancelling a class affects every attendee. Refunds follow the existing payment policy.",
             )}
           </Muted>
+          {q.error ? <ErrorState
+            message={errorText(q.error, t("Unable to load. Try again."))}
+            onRetry={() => { void q.refetch(); }}
+          /> : null}
           {cancel.error ? (
             <Label accessibilityRole="alert">
               {errorText(cancel.error, t("Unable to save. Try again."))}
@@ -431,6 +455,7 @@ function Content({ focused }: { focused?: string }) {
           <Button
             variant="danger"
             label={t("Confirm cancellation")}
+            disabled={!!q.error || q.isFetching}
             loading={cancel.isPending}
             onPress={() => cancel.mutate(cancelling.id)}
           />

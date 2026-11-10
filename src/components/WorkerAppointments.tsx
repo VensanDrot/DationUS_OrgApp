@@ -1,3 +1,4 @@
+import { isAxiosError } from "axios";
 import { ErrorState } from "./PageElements";
 import { WorkerWeek } from "./WorkerWeek";
 import { useTheme, fonts } from "../design/theme";
@@ -47,12 +48,13 @@ export function WorkerAppointments({
   const day = calendar ? date : today;
   const [search, setSearch] = useState("");
   const query = useQuery({
-    queryKey: ["worker", org.id, org.worker_id, userId, "bookings", day],
+    queryKey: ["worker", org.id, org.worker_id, userId, "bookings", day, { branchIds: org.branches.map((branch) => branch.id).sort(), permissions: [...org.permissions].sort() }],
     queryFn: ({ signal }) => fetchWorkerBookings(org.id, { date: day }, signal),
     enabled: !calendar,
     refetchInterval: 30000,
   });
-  const items = query.data ?? [];
+  const restrictedRead = isAxiosError(query.error) && !!query.error.response && query.error.response.status < 500;
+  const items = restrictedRead ? [] : query.data ?? [];
   const groups = new Map<string, typeof items>();
   for (const item of items) {
     const key = item.class_session_id ?? item.id;
@@ -179,7 +181,7 @@ export function WorkerAppointments({
             }}
             key={label}
           >
-            <Title>{query.isPending ? "—" : count}</Title>
+            <Title>{query.isPending || restrictedRead ? "—" : count}</Title>
             <Muted numberOfLines={1} style={{ fontSize: 11 }}>
               {t(String(label))}
             </Muted>
@@ -193,14 +195,10 @@ export function WorkerAppointments({
         label={t("Search appointments by customer, service, time, or status…")}
         onSearch={() => {}}
       />
+      {query.error ? <ErrorState message={errorText(query.error, t("Unable to load. Try again."))} onRetry={refresh} /> : null}
       {query.isPending ? (
         <LoadingState />
-      ) : query.error ? (
-        <ErrorState
-          message={errorText(query.error, t("Unable to load. Try again."))}
-          onRetry={refresh}
-        />
-      ) : !visible.length ? (
+      ) : restrictedRead || (!query.data && query.error) ? null : !visible.length ? (
         <Card
           style={{
             borderStyle: "dashed",
@@ -221,7 +219,7 @@ export function WorkerAppointments({
           <Muted style={{textAlign:"center",fontSize:14}}>{t(items.length ? "Try a different customer, time, or status." : "Your assigned appointments will appear here.")}</Muted>
         </Card>
       ) : (
-        visible.map((group) => <WorkerAppointmentCard key={group[0].class_session_id ?? group[0].id} bookings={group} org={org} />)
+        visible.map((group) => <WorkerAppointmentCard key={group[0].class_session_id ?? group[0].id} bookings={group} org={org} readError={query.error ? errorText(query.error, t("Unable to load. Try again.")) : undefined} onRetry={refresh} />)
       )}
     </Screen>
   );

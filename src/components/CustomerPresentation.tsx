@@ -20,13 +20,15 @@ export function CustomerSection({ title, description, children, unpadded = false
 export function CustomerContactList({ contacts, kind }: { contacts: MergedContact[]; kind: "emails" | "phones" }) {
   const { colors } = useTheme(), t = useT(), Icon = kind === "emails" ? Mail : Phone;
   if (!contacts.length) return <Muted>{t("No records.")}</Muted>;
-  return <View style={{ gap: 8 }}>{contacts.map((contact, index) => <View key={`${contact.source}:${contact.value}:${index}`} style={{ flexDirection: "row", alignItems: "center", gap: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 }}>
-    <Icon size={16} color={colors["text-subtle"]} />
+  return <View style={{ gap: 8 }}>{contacts.map((contact, index) => <View key={`${contact.source}:${contact.value}:${index}`} style={{ flexDirection: "row", alignItems: "flex-start", gap: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 }}>
+    <View style={{ paddingTop: 2 }}><Icon size={16} color={colors["text-subtle"]} /></View>
     <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-      <Label selectable numberOfLines={1} style={{ fontSize: 14, fontFamily: fonts.medium }}>{contact.value}</Label>
-      <Muted style={{ fontSize: 12 }}>{contact.label || t(contact.is_primary ? "Primary" : "No label")}</Muted>
-    </View>
+      <Label selectable style={{ fontSize: 14, fontFamily: fonts.medium }}>{contact.value}</Label>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+      <Muted style={{ fontSize: 12, flexShrink: 1 }}>{contact.label || t(contact.is_primary ? "Primary" : "No label")}</Muted>
     <Label style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, fontSize: 9, fontFamily: fonts.semibold, textTransform: "uppercase", color: contact.source === "account" ? colors.brand : colors["text-muted"], backgroundColor: contact.source === "account" ? colors["brand-subtle"] : colors["surface-soft"] }}>{t(contact.source === "account" ? "Account" : "Business")}</Label>
+      </View>
+    </View>
   </View>)}</View>;
 }
 export function SharedCustomerContacts({ customer: c }: { customer: CustomerDetail }) {
@@ -60,14 +62,14 @@ export function CustomerAccountProfile({ customer: c }: { customer: CustomerDeta
     <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
       <CustomerAccountAvatar customer={c} />
       <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-        <Label numberOfLines={1} style={{ fontFamily: fonts.semibold, fontSize: 14 }}>{[c.user.first_name,c.user.last_name].filter(Boolean).join(" ")}</Label>
+        <Label style={{ fontFamily: fonts.semibold, fontSize: 14 }}>{[c.user.first_name,c.user.last_name].filter(Boolean).join(" ")}</Label>
         <Muted style={{ fontSize: 12 }}>{c.user.verified_at ? t("Verified {{date}}", {date: new Date(c.user.verified_at).toLocaleDateString(locale)}) : t("Connected customer account")}</Muted>
       </View>
     </View>
     <View style={{ gap: 8 }}>{[...c.account_emails.map(contact => ({ ...contact, kind: "email" })), ...c.account_phones.map(contact => ({ ...contact, kind: "phone" }))].slice(0, 4).map((contact, index) => {
       const Icon = contact.kind === "email" ? Mail : Phone;
       return <View key={`${contact.kind}:${contact.value}:${index}`} style={{ flexDirection: "row", alignItems: "center", gap: 8, borderRadius: 12, backgroundColor: colors["surface-soft"], paddingHorizontal: 12, paddingVertical: 8 }}>
-        <Icon size={14} color={colors["text-subtle"]} /><Label selectable numberOfLines={1} style={{ flex: 1, minWidth: 0, fontSize: 12 }}>{contact.value}</Label>
+        <Icon size={14} color={colors["text-subtle"]} /><Label selectable style={{ flex: 1, minWidth: 0, fontSize: 12 }}>{contact.value}</Label>
       </View>;
     })}</View>
   </CustomerSection>;

@@ -19,12 +19,14 @@ import type {
 } from "../types/service.types";
 export function AssignmentSettings({
   service,
+  readOnly = false,
   branch,
   worker,
   children,
   onClose,
 }: {
   service: ServiceDetail;
+  readOnly?: boolean;
   branch?: BranchAttachment;
   worker?: WorkerAttachment;
   children?: ReactNode;
@@ -44,7 +46,7 @@ export function AssignmentSettings({
     action.allowed &&
     (action.org.branch_scope === null ||
       (!!scope && action.org.branch_scope.includes(scope)));
-  const locked = !allowed || action.busy || action.uncertain;
+  const locked = readOnly || !allowed || action.busy || action.uncertain;
   useUnsavedChanges(dirty ? JSON.stringify(draft) : null, action.busy);
   const fields = [
     [
@@ -81,7 +83,7 @@ export function AssignmentSettings({
             loading={action.busy}
             disabled={locked || !dirty}
             onPress={() =>
-              void action
+              !locked && void action
                 .run(async () => {
                   let body;
                   try {

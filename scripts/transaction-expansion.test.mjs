@@ -1,3 +1,4 @@
+import { paginatedQueryMock } from "./helpers/paginated-query-mock.mjs";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -24,7 +25,7 @@ function fixture(file, exportName, extra = '') {
     '@tanstack/react-query': { useQuery: q => { queries.push(q); return { data, isFetching: false }; } },
   };
   const exports = {};
-  vm.runInNewContext(ts.transpileModule(readFileSync(file, 'utf8') + extra, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText, { exports, Intl, Date, require: key => deps[key] ?? new Proxy({}, { get: (_, key) => key }) });
+  vm.runInNewContext(ts.transpileModule(readFileSync(file, 'utf8') + extra, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText, { exports, Intl, Date, require: key => key.endsWith('/usePaginatedQuery') ? paginatedQueryMock(deps) : (deps[key] ?? new Proxy({}, { get: (_, key) => key })) });
   return { navigation, queries, requests, data, org, user, setAllowed: value => allowed = value, render: props => { index = 0; return nodes(exports[exportName](props)); } };
 }
 const row = { id: 'payment', enrollment_id: 'enrollment', type: 'PAYMENT', currency: 'USD', settlement_status: 'SUCCEEDED', customer_billed_cents: 18000, tip_cents: 0, net_proceeds_cents: 18000, created_at: '2026-10-09T12:00:00Z', booking: { id: 'booking' } };

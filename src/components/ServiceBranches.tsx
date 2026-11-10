@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { isAxiosError } from "axios";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { Image, View } from "react-native";
 import { MapPin, AlertTriangle } from "lucide-react-native";
 import { useInfiniteQuery } from "@tanstack/react-query";
@@ -25,7 +26,7 @@ const titles: Record<Action, string> = {
 };
 
 /** The service page manages availability; branch-specific settings live on the branch page. */
-export function ServiceBranches({ service }: { service: ServiceDetail }) {
+export function ServiceBranches({ service, loadError, retry }: { service: ServiceDetail; loadError?: string; retry?: () => void }) {
   const t = useT(), { colors } = useTheme();
   const org = useOrganization(s => s.organization)!, user = useSession(s => s.user)!;
   const [target, setTarget] = useState<BranchLifecycleTarget | null>(null);
@@ -39,7 +40,17 @@ export function ServiceBranches({ service }: { service: ServiceDetail }) {
     )).data,
     getNextPageParam: (last, pages) => last.has_more ? pages.length + 1 : undefined,
   });
-  const rows: BranchRow[] = canRead
+  const denied = canRead && isAxiosError(q.error) && [401, 403].includes(q.error.response?.status ?? 0);
+  const readError = loadError || (canRead && q.error ? errorText(q.error, t("Unable to load. Try again.")) : undefined);
+  const blocked = !!readError || (canRead && q.isFetching);
+  const read = useRef(blocked);
+  useLayoutEffect(() => { read.current = blocked; }, [blocked]);
+  const validateRead = useCallback(() => {
+    if (read.current) throw new LocalValidationError(t("Unable to load. Try again."));
+  }, [t]);
+  const recover = () => { retry?.(); void q.refetch(); };
+  if (denied && target) setTarget(null);
+  const rows: BranchRow[] = denied ? [] : canRead
     ? q.data?.pages.flatMap(p => p.items) ?? []
     : service.branch_services.map(b => b.branch);
   const canEdit = (branchId: string) => permits(org, ["UPDATE_SERVICE"])
@@ -47,14 +58,15 @@ export function ServiceBranches({ service }: { service: ServiceDetail }) {
   const titlesByAction: Record<Action, string> = { assign: "Assign service", activate: "Activate", deactivate: "Deactivate", remove: "Remove" };
   return <>
     <Card title={t("Branches")} description={t("Control where this service is offered. Deactivation preserves setup; removal is permanent for this branch.")}>
-      {canRead && q.isPending ? <LoadingState rows={4}/> : canRead && q.error && !q.data ?
-        <ErrorState message={errorText(q.error, t("Unable to load. Try again."))} onRetry={() => void q.refetch()}/> : <>
+      {canRead && q.isPending ? <LoadingState rows={4}/> : canRead && q.error && (!q.data || denied) ?
+        <ErrorState message={errorText(q.error, t("Unable to load. Try again."))} onRetry={recover}/> : <>
         {!rows.length ? <Muted>{t("Create a branch before assigning services.")}</Muted> : null}
         {rows.map(branch => {
           const attachment = service.branch_services.find(b => b.branch_id === branch.id);
           const status = !attachment ? "Not added" : attachment.is_active ? "Active" : "Inactive";
           const duration = attachment?.duration_override_minutes ?? service.duration_minutes;
-          const formatted = `${Math.floor(duration / 60) ? `${Math.floor(duration / 60)}h` : ""}${duration % 60 ? `${Math.floor(duration / 60) ? " " : ""}${duration % 60}m` : ""}`;
+          const hours = Math.floor(duration / 60), minutes = duration % 60;
+          const formatted = [hours ? `${hours} ${t("hr")}` : "", minutes || !hours ? `${minutes} ${t("min")}` : ""].filter(Boolean).join(" ");
           const actions: Action[] = !attachment ? ["assign"] : [attachment.is_active ? "deactivate" : "activate", "remove"];
           return <View key={branch.id} style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 12, gap: 12 }}>
             <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
@@ -66,26 +78,30 @@ export function ServiceBranches({ service }: { service: ServiceDetail }) {
                   <Label style={{fontWeight:"600",fontSize:14,flexShrink:1}}>{branch.name}</Label>
                   <Label style={{fontSize:10,textTransform:"uppercase",paddingHorizontal:6,paddingVertical:2,borderRadius:6,color:attachment?.is_active?colors.success:colors["text-muted"],backgroundColor:attachment?.is_active?`${colors.success}18`:colors["surface-soft"]}}>{t(status)}</Label>
                 </View>
-                <Muted style={{fontSize:12}}>{attachment ? `${formatted} ${t("at this branch")}` : t("Service is not offered here")}</Muted>
+                <Muted style={{fontSize:12}}>{attachment ? t("{{duration}} at this branch", { duration: formatted }) : t("Service is not offered here")}</Muted>
               </View>
             </View>
             {canEdit(branch.id) ? <View style={{flexDirection:"row",flexWrap:"wrap",gap:8,justifyContent:"flex-end"}}>
-              {actions.map(action => <Button key={action} label={t(action === "assign" ? "Add" : titlesByAction[action])}
+              {actions.map(action => <Button key={action} label={t(action === "assign" ? "Add" : titlesByAction[action])} disabled={blocked}
                 variant={action === "deactivate" || (action === "remove" && attachment?.is_active) ? "danger" : action === "remove" ? "secondary" : "primary"}
-                onPress={() => setTarget({branch,action,attachment:attachment ? {id:attachment.id,is_active:attachment.is_active} : null})}/>) }
+                onPress={() => !blocked && setTarget({branch,action,attachment:attachment ? {id:attachment.id,is_active:attachment.is_active} : null})}/>) }
             </View> : null}
           </View>;
         })}
-        {q.error ? <ErrorState message={errorText(q.error,t("Unable to load. Try again."))} onRetry={() => void q.refetch()}/> : null}
+        {readError ? <ErrorState message={readError} onRetry={recover}/> : null}
         {q.hasNextPage ? <Button variant="outline" label={t("Load more")} loading={q.isFetchingNextPage} onPress={() => void q.fetchNextPage()}/> : null}
       </>}
     </Card>
-    <SheetPresence>{target ? renderBranchLifecycle({ service, target, org, userId: user.id, t, colors, onClose: () => setTarget(null) }) : null}</SheetPresence>
+    <SheetPresence>{target && !denied ? (
+      // This element-building helper passes validateRead to event handlers only.
+      // eslint-disable-next-line react-hooks/refs
+      renderBranchLifecycle({ service, target, org, userId: user.id, t, colors, onClose: () => setTarget(null), loadError: readError, readPending: blocked, retry: recover, validateRead })
+    ) : null}</SheetPresence>
   </>;
 }
 
 /** Shared confirmation UI and stale-state safeguards for both entry points. */
-export function renderBranchLifecycle({ service, target, org, userId, t, colors, onClose }: {
+export function renderBranchLifecycle({ service, target, org, userId, t, colors, onClose, loadError, retry, readPending, validateRead }: {
   service: ServiceDetail;
   target: BranchLifecycleTarget;
   org: NonNullable<ReturnType<typeof useOrganization.getState>["organization"]>;
@@ -93,21 +109,28 @@ export function renderBranchLifecycle({ service, target, org, userId, t, colors,
   t: ReturnType<typeof useT>;
   colors: ReturnType<typeof useTheme>["colors"];
   onClose: () => void;
+  loadError?: string;
+  retry?: () => void;
+  readPending?: boolean;
+  validateRead?: () => void;
 }) {
   const titlesByAction: Record<Action, string> = { assign: "Assign service", activate: "Activate", deactivate: "Deactivate", remove: "Remove" };
   return <FormSheet
-      key={`${target.branch.id}:${target.action}`} title={titles[target.action]} submitLabel={titlesByAction[target.action]}
+      disabled={!!loadError || readPending}
+      key={`${target.branch.id}:${target.action}`} title={service.booking_type === "CLASS" && target.action !== "remove" ? ({ assign: "Assign class program to branch?", activate: "Activate class program?", deactivate: "Deactivate class program?" } as const)[target.action] : titles[target.action]} submitLabel={titlesByAction[target.action]}
       requireConfirmation={false} cancelLabel={target.action === "deactivate" ? "Keep active" : "Cancel"}
       submitVariant={target.action === "remove" || target.action === "deactivate" ? "danger" : "primary"}
       description={`${service.name} · ${target.branch.name}`}
-      summary={target.action === "deactivate" ? <View style={{ flexDirection: "row", gap: 12, borderWidth: 1, borderColor: colors.warning, backgroundColor: colors["warning-subtle"], padding: 12, borderRadius: 8 }}>
+      summary={loadError ? <ErrorState message={loadError} onRetry={() => retry?.()} /> : target.action === "deactivate" ? <View style={{ flexDirection: "row", gap: 12, borderWidth: 1, borderColor: colors.warning, backgroundColor: colors["warning-subtle"], padding: 12, borderRadius: 8 }}>
         <AlertTriangle size={16} color={colors.warning} />
         <Muted style={{ flex: 1, fontSize: 14 }}>{t("The service will stop being bookable. Its branch, worker, price, and override setup is preserved so it can be restored later.")}</Muted>
       </View> : target.action === "assign" || target.action === "remove" ? <Muted>{t(target.action === "assign" ? "This adds the service to the branch using inherited organization defaults. Branch-specific workers, prices, and overrides can be configured afterward." : "The service will be removed from this branch, along with its branch-scoped worker assignments. Existing bookings and audit history are kept.")}</Muted> : undefined}
       permissions={["UPDATE_SERVICE"]} onClose={onClose}
       fields={target.action === "deactivate" || target.action === "remove" ? [{ key:"reason",label:"Reason",required:true,maxLength:500,multiline:true }] : target.action === "activate" ? [{ key:"activation_mode",label:"When reactivating",type:"service-activation",activationBranch:true,initial:"RESTORE",options:[{value:"RESTORE",label:"Restore previous setup"},{value:"START_FRESH",label:"Start fresh"}] }] : []}
       write={async values => {
+        if (loadError) throw new LocalValidationError(loadError);
         const authorize = () => {
+          validateRead?.();
           const current = useOrganization.getState();
           if (useSession.getState().user?.id !== userId || current.mode !== "management" || current.organization?.id !== org.id
             || !permits(current.organization,["UPDATE_SERVICE"]) || (current.organization.branch_scope !== null && !current.organization.branch_scope.includes(target.branch.id)))

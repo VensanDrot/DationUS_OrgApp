@@ -1,5 +1,6 @@
+import { LocalValidationError } from "../lib/validationError";
 import { LoadingState } from "./LoadingState";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { View, Switch } from "react-native";
 import { router } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -13,9 +14,15 @@ import type { Booking, BookingNoShowPreview } from "../types/booking.types";
 export function WorkerActions({
   booking,
   org,
+  readError,
+  onRetry,
+  beforeNavigate,
 }: {
   booking: Booking;
   org: WorkerOrganization;
+  readError?: string;
+  onRetry?: () => void;
+  beforeNavigate?: (navigate: () => void) => void;
 }) {
   const t = useT();
   const locale = usePreferences((s) => s.locale);
@@ -24,6 +31,10 @@ export function WorkerActions({
   const [reason, setReason] = useState("");
   const [waive, setWaive] = useState(false);
   const can = (permission: string) => org.permissions.includes(permission);
+  const unavailable = !!readError || booking.worker_can_manage === false;
+  const paymentAllowed = !unavailable && (can("RECORD_OWN_PAYMENT") || can("SEND_OWN_PAYMENT_LINK"));
+  const canNavigate = useRef(paymentAllowed);
+  useLayoutEffect(() => { canNavigate.current = paymentAllowed; }, [paymentAllowed]);
   const prefix = `/worker/${org.id}/bookings/${booking.id}`;
   const preview = useQuery({
     queryKey: ["worker", org.id, org.worker_id, "no-show", booking.id],
@@ -40,7 +51,11 @@ export function WorkerActions({
       reason?: string;
       no_show_fee_action?: "WAIVE" | "APPLY";
       apply_paid_no_show_fee?: boolean;
-    }) => api.patch(prefix + "/status", body),
+    }) => {
+      if (unavailable || (body.status === "NO_SHOW" && (!preview.isSuccess || preview.isFetching || !!preview.error)))
+        throw new LocalValidationError(t("Unable to load. Try again."));
+      return api.patch(prefix + "/status", body);
+    },
     onSuccess: async () => {
       setAction(null);
       setReason("");
@@ -48,6 +63,7 @@ export function WorkerActions({
       await cache.invalidateQueries({ queryKey: ["worker", org.id] });
     },
   });
+  const locked = unavailable || mutation.isPending || (action === "no-show" && preview.isFetching);
   const [applyFee, setApplyFee] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -68,20 +84,23 @@ export function WorkerActions({
       currency: booking.currency,
     }).format(cents / 100);
   const show = (next: typeof action) => {
+    if (locked) return;
     mutation.reset();
     setReason("");
     setWaive(false);
     setApplyFee(false);
     setAction(next);
   };
+  if (booking.worker_can_manage === false) return <Muted>{t("Lead master manages attendee actions")}</Muted>;
   return (
     <View style={{ gap: 10 }}>
+      {readError ? <View style={{ gap: 8 }}><Label accessibilityRole="alert">{readError}</Label>{onRetry ? <Button secondary label={t("Retry")} onPress={onRetry} /> : null}</View> : null}
       <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
         {booking.status === "CONFIRMED" && can("START_OWN_APPOINTMENT") ? (
           <Button
             label={t("Start")}
-            disabled={starts - now > 3600000 || mutation.isPending}
-            onPress={() => mutation.mutate({ status: "IN_PROGRESS" })}
+            disabled={starts - now > 3600000 || locked}
+            onPress={() => !locked && mutation.mutate({ status: "IN_PROGRESS" })}
           />
         ) : null}
         {(booking.status === "IN_PROGRESS" ||
@@ -89,8 +108,8 @@ export function WorkerActions({
         can("COMPLETE_OWN_APPOINTMENT") ? (
           <Button
             label={t("Complete")}
-            disabled={mutation.isPending}
-            onPress={() => mutation.mutate({ status: "COMPLETED" })}
+            disabled={locked}
+            onPress={() => !locked && mutation.mutate({ status: "COMPLETED" })}
           />
         ) : null}
         {booking.status === "CONFIRMED" &&
@@ -99,7 +118,7 @@ export function WorkerActions({
           <Button
             secondary
             label={t("No-show")}
-            disabled={mutation.isPending}
+            disabled={locked}
             onPress={() => show("no-show")}
           />
         ) : null}
@@ -107,7 +126,7 @@ export function WorkerActions({
           <Button
             secondary
             label={t("Customer arrived")}
-            disabled={mutation.isPending}
+            disabled={locked}
             onPress={() => show("arrival")}
           />
         ) : null}
@@ -115,20 +134,25 @@ export function WorkerActions({
           <Button
             secondary
             label={t("Payments")}
-            onPress={() =>
-              router.push({
-                pathname: "/worker-payment/[id]",
-                params: {
-                  id: booking.id,
-                  date: new Intl.DateTimeFormat("en-CA", {
-                    timeZone: booking.branch_timezone_snapshot,
-                    year: "numeric",
-                    month: "2-digit",
-                    day: "2-digit",
-                  }).format(new Date(booking.starts_at)),
-                },
-              })
-            }
+            disabled={locked}
+            onPress={() => {
+              if (locked) return;
+              const navigate = () => {
+                if (!canNavigate.current) return;
+                router.push({
+                  pathname: "/worker-payment/[id]",
+                  params: {
+                    id: booking.id,
+                    date: new Intl.DateTimeFormat("en-CA", {
+                      timeZone: booking.branch_timezone_snapshot,
+                      year: "numeric", month: "2-digit", day: "2-digit",
+                    }).format(new Date(booking.starts_at)),
+                  },
+                });
+              };
+              if (beforeNavigate) beforeNavigate(navigate);
+              else navigate();
+            }}
           />
         ) : null}
       </View>
@@ -158,7 +182,7 @@ export function WorkerActions({
                   "Review the financial outcome before changing the appointment.",
                 )}
               </Muted>
-              {preview.isPending ? (
+              {preview.isPending || preview.isFetching ? (
                 <LoadingState />
               ) : preview.error ? (
                 <>
@@ -210,7 +234,7 @@ export function WorkerActions({
                       <Switch
                         accessibilityLabel={t("Waive the no-show fee")}
                         value={waive}
-                        disabled={mutation.isPending}
+                        disabled={locked}
                         onValueChange={setWaive}
                       />
                       <Label>{t("Waive the no-show fee")}</Label>
@@ -239,13 +263,13 @@ export function WorkerActions({
               )}
             </Muted>
           )}
-          {action === "arrival" && can("RECORD_OWN_PAYMENT") && can("WAIVE_OWN_NO_SHOW_FEE") ? <View style={{gap:8}}><Label>{t("Apply paid no-show fee to this appointment")}</Label><Switch value={applyFee} onValueChange={setApplyFee} disabled={mutation.isPending} accessibilityLabel={t("Apply paid no-show fee to this appointment")} /><Muted>{t("The fee stays separate unless you choose to apply it. Applying it reduces the appointment balance without another charge, with tax included in the credit.")}</Muted></View> : null}
+          {action === "arrival" && can("RECORD_OWN_PAYMENT") && can("WAIVE_OWN_NO_SHOW_FEE") ? <View style={{gap:8}}><Label>{t("Apply paid no-show fee to this appointment")}</Label><Switch value={applyFee} onValueChange={setApplyFee} disabled={locked} accessibilityLabel={t("Apply paid no-show fee to this appointment")} /><Muted>{t("The fee stays separate unless you choose to apply it. Applying it reduces the appointment balance without another charge, with tax included in the credit.")}</Muted></View> : null}
           {action === "arrival" || waive ? (
             <Field
               label={t("Reason")}
               value={reason}
               onChangeText={setReason}
-              editable={!mutation.isPending}
+              editable={!locked}
               maxLength={500}
             />
           ) : null}
@@ -255,11 +279,11 @@ export function WorkerActions({
             )}
             loading={mutation.isPending}
             disabled={
-              (action === "no-show" && !preview.isSuccess) ||
+              locked || (action === "no-show" && (!preview.isSuccess || preview.isFetching || !!preview.error)) ||
               ((waive || action === "arrival") && !reason.trim())
             }
             onPress={() =>
-              mutation.mutate(
+              !locked && mutation.mutate(
                 action === "arrival"
                   ? { status: "IN_PROGRESS", reason: reason.trim(), apply_paid_no_show_fee: can("RECORD_OWN_PAYMENT") && can("WAIVE_OWN_NO_SHOW_FEE") && applyFee }
                   : {

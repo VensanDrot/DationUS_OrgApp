@@ -1,3 +1,4 @@
+import { paginatedQueryMock } from "./helpers/paginated-query-mock.mjs";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -18,7 +19,7 @@ function fixture(serviceId = 'service') {
   };
   const exports = {};
   const source = readFileSync('src/components/IntakeForms.tsx', 'utf8') + '\nexport { Content as TestContent };';
-  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText, { exports, require: key => deps[key] ?? new Proxy({}, { get: (_, name) => name }) });
+  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText, { exports, require: key => key.endsWith('/usePaginatedQuery') ? paginatedQueryMock(deps) : (deps[key] ?? new Proxy({}, { get: (_, name) => name })) });
   return { detail, render: () => exports.TestContent({ serviceId }) };
 }
 test('intake refresh errors retain the same editor position, type and key so drafts survive', () => {
@@ -56,9 +57,9 @@ test('intake directory only shows empty guidance after a successful empty respon
   assert.ok(nodes(f.render()).some(node => node.type === 'EmptyState'));
 });
 
-function editorFixture() {
+function editorFixture(readFailed = false) {
   const question = { id: 'q', label: 'Choice', type: 'CHOICE', required: false, options: ['First', 'Second'] };
-  let fieldWrites = 0;
+  let fieldWrites = 0; const actions = [];
   const deps = {
     'react/jsx-runtime': { jsx, jsxs: jsx },
     react: { useState: value => [value, () => { if (Array.isArray(value)) fieldWrites++; }] },
@@ -68,12 +69,12 @@ function editorFixture() {
     '../lib/preferences': { usePreferences: select => select({ locale: 'ru' }) },
     '../lib/i18n': { useT: () => value => value },
     '../hooks/useUnsavedChanges': { useUnsavedChanges() {} },
-    '@tanstack/react-query': { useMutation: () => ({}), useQueryClient: () => ({}) },
+    '@tanstack/react-query': { useMutation: () => ({isPending:false, reset:()=>actions.push("reset"),mutate:()=>actions.push("publish")}), useQueryClient: () => ({}) },
   };
   const exports = {};
-  vm.runInNewContext(ts.transpileModule(readFileSync('src/components/IntakeForms.tsx', 'utf8') + '\nexport { Editor as TestEditor };', { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText, { exports, require: key => deps[key] ?? new Proxy({}, { get: (_, name) => name }) });
-  const result = nodes(exports.TestEditor({ data: { service: { name: 'QA' }, form: { revision: 1, current: { fields: [question] }, versions: [] } }, page: 1, setPage() {}, fetching: false }));
-  return { result, writes: () => fieldWrites };
+  vm.runInNewContext(ts.transpileModule(readFileSync('src/components/IntakeForms.tsx', 'utf8') + '\nexport { Editor as TestEditor };', { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText, { exports, require: key => key.endsWith('/usePaginatedQuery') ? paginatedQueryMock(deps) : (deps[key] ?? new Proxy({}, { get: (_, name) => name })) });
+  const result = nodes(exports.TestEditor({ data: { service: { name: 'QA' }, form: { revision: 1, current: { fields: [question] }, versions: [] } }, page: 1, setPage() {}, fetching: false, readFailed }));
+  return { result, actions, writes: () => fieldWrites };
 }
 test('reselecting the current intake question type preserves its options', () => {
   const fixture = editorFixture();
@@ -89,3 +90,6 @@ test('intake choice input accommodates twenty maximum-length options and separat
   assert.equal(input.length, 3019);
   assert.ok(field.props.maxLength >= input.length);
 });
+
+test('retained intake read error reaches editor without resetting its draft key',()=>{const f=fixture();const before=f.render().props.children[2];f.detail.error=Error('offline');const after=f.render().props.children[2];assert.equal(after.props.readFailed,true);assert.equal(after.key,before.key);f.detail.error=null;assert.equal(f.render().props.children[2].props.readFailed,false);});
+test('failed intake refresh disables editing and blocks publish review even on direct handler invocation',()=>{const f=editorFixture(true);const publish=f.result.find(n=>n.type==='Button'&&n.props.label==='Publish version');assert.equal(publish.props.disabled,true);publish.props.onPress();assert.deepEqual(f.actions,[]);assert.ok(f.result.filter(n=>n.type==='Field').every(n=>n.props.editable===false));const recovered=editorFixture(false);recovered.result.find(n=>n.type==='Button'&&n.props.label==='Publish version').props.onPress();assert.deepEqual(recovered.actions,['reset']);});

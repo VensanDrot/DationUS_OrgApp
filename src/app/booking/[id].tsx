@@ -1,3 +1,5 @@
+import { useRef, useState } from "react";
+import { isAxiosError } from "axios";
 import { bookingCreationPermissions } from "../../lib/rebooking";
 import { BookingExtras, BookingIntake } from "../../components/BookingExtras";
 import { LoadingState } from "../../components/LoadingState";
@@ -25,6 +27,8 @@ import type { BookingDetail } from "../../types/booking.types";
 export default function BookingDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const t = useT();
+  const content = useRef<View>(null);
+  const [scrollTarget, setScrollTarget] = useState<{ y: number; key: number }>();
   const { width } = useWindowDimensions();
   const { colors } = useTheme();
   const user = useSession((s) => s.user);
@@ -55,10 +59,12 @@ export default function BookingDetailScreen() {
         <Title>{t("Access denied")}</Title>
       </Screen>
     );
-  const b = q.data;
+  const readStatus = isAxiosError(q.error) ? q.error.response?.status : undefined;
+  const b = [401, 403, 404].includes(readStatus ?? 0) ? undefined : q.data;
   return (
     <Screen
       maxWidth={1440}
+      scrollTarget={scrollTarget}
       onRefresh={
         id
           ? () => {
@@ -68,6 +74,7 @@ export default function BookingDetailScreen() {
       }
       refreshing={q.isRefetching}
     >
+      <View ref={content} collapsable={false} style={{ gap: 24 }}>
       <View
         style={{
           flexDirection: "row",
@@ -154,7 +161,7 @@ export default function BookingDetailScreen() {
                   loadError={q.isError}
                   reload={() => q.refetch({ throwOnError: true })}
                 />
-                <BookingExtras key={b.id} booking={b} inline />
+                <BookingExtras key={b.id} booking={b} inline bookingBlocked={q.isFetching || q.isError} bookingError={q.isError ? errorText(q.error, t("Unable to load. Try again.")) : undefined} />
               </AppointmentSnapshot>
               {width >= 1280 ? <BookingTimeline booking={b} /> : null}
             </View>
@@ -175,6 +182,17 @@ export default function BookingDetailScreen() {
                   <Payments
                     key={`${org.id}:${user.id}:${b.id}`}
                     embedded
+                    onRevealAction={(target) => {
+                      const ancestor = content.current;
+                      if (!ancestor) return;
+                      target.measureLayout(ancestor, (_x, y) => {
+                        if (content.current !== ancestor || !Number.isFinite(y)) return;
+                        setScrollTarget((previous) => ({
+                          y: Math.max(0, y - 12),
+                          key: (previous?.key ?? 0) + 1,
+                        }));
+                      }, () => {});
+                    }}
                     id={b.id}
                     booking={b}
                     bookingRefreshing={q.isFetching}
@@ -252,6 +270,7 @@ export default function BookingDetailScreen() {
           {width < 1280 ? <BookingTimeline booking={b} /> : null}
         </>
       ) : null}
+      </View>
     </Screen>
   );
 }

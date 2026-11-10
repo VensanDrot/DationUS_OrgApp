@@ -1,7 +1,7 @@
 import { View, useWindowDimensions } from "react-native";
 import { ResponsiveFields } from "../../components/ResponsiveFields";
 import { PageBackLink } from "../../components/PageBackLink";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { router } from "expo-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { OrganizationGate } from "../../components/OrganizationGate";
@@ -21,6 +21,7 @@ import {
 import { useOrganization, permits } from "../../lib/organizations";
 import { api, errorText } from "../../lib/session";
 import { useT } from "../../lib/i18n";
+import { useTheme } from "../../design/theme";
 import { useUnsavedChanges } from "../../hooks/useUnsavedChanges";
 import {
   assignableRoles,
@@ -39,6 +40,7 @@ export default function Invite() {
 }
 function Content() {
   const { width } = useWindowDimensions();
+  const { colors } = useTheme();
   const org = useOrganization((s) => s.organization)!,
     t = useT(),
     cache = useQueryClient();
@@ -63,9 +65,11 @@ function Content() {
   });
   const available = assignableRoles(roles.data ?? [], org),
     selected = available.find((r) => r.id === role);
+  const submitting = useRef(false);
   const save = useMutation({
     mutationFn: async (body: InviteTeamMemberPayload) =>
       (await api.post(`/orgs/${org.id}/team/invite`, body)).data,
+    onSettled: () => { submitting.current = false; },
     onSuccess: () => {
       void cache.invalidateQueries({ queryKey: ["org", org.id] });
     },
@@ -100,6 +104,7 @@ function Content() {
   );
 
   const submit = () => {
+    if (submitting.current || save.isPending || save.isSuccess || (asStaff && (roles.isPending || roles.error))) return;
     setError("");
     if (!email.trim() || !first.trim() || !last.trim()) {
       setError("Email, first name, and last name are required.");
@@ -125,6 +130,7 @@ function Content() {
       setError("A worker needs at least one branch.");
       return;
     }
+    submitting.current = true;
     save.mutate({
       email: email.trim(),
       first_name: first.trim(),
@@ -178,7 +184,6 @@ function Content() {
               onChangeText={setEmail}
             />
             <ResponsiveFields>
-              {" "}
               <Field
                 label={t("First name")}
                 maxLength={100}
@@ -345,19 +350,19 @@ function Content() {
             </Muted>
             <Label>{email.trim()}</Label>
             {error || save.error ? (
-              <Label accessibilityRole="alert">
-                {save.error
-                  ? errorText(
+              <Label accessibilityRole="alert" style={{ color: colors.danger }}>
+                {error
+                  ? t(error)
+                  : errorText(
                       save.error,
                       t("Invitation wasn’t sent. Try again."),
-                    )
-                  : t(error)}
+                    )}
               </Label>
             ) : null}
             <Button
               label={t("Send invitation")}
               loading={save.isPending}
-              disabled={!asStaff && !asWorker}
+              disabled={(!asStaff && !asWorker) || save.isPending || (asStaff && (roles.isPending || !!roles.error))}
               onPress={submit}
             />
           </Card>

@@ -1,3 +1,6 @@
+import { isAxiosError } from "axios";
+import { LocalValidationError } from "../lib/validationError";
+import { usePaginatedQuery } from "../hooks/usePaginatedQuery";
 import { usePreferences } from "../lib/preferences";
 import { summarizeBranchSchedule } from "../lib/branchPresentation";
 import { CollapsibleContent } from "./CollapsibleContent";
@@ -44,9 +47,13 @@ type BranchWorker = {
 export function BranchTools({
   branch: b,
   section,
+  loadError,
+  retry,
 }: {
   branch: Branch;
   section?: "workers" | "services";
+  loadError?: string;
+  retry?: () => void;
 }) {
   const locale = usePreferences(state => state.locale);
   const t = useT(),
@@ -73,7 +80,7 @@ export function BranchTools({
   const allowed = permits(org, [
       tab === "workers" ? "VIEW_WORKERS" : "VIEW_SERVICES",
     ]),
-    q = useQuery({
+    q = usePaginatedQuery({
       queryKey: [
         "org",
         org.id,
@@ -103,7 +110,16 @@ export function BranchTools({
             },
           )
         ).data,
-    });
+    }, page, setPage, ["org", org.id, "branch-directory", b.id, tab, query, tab === "services" ? serviceStatus : status]);
+  const readError = loadError || (q.error ? errorText(q.error, t("Unable to load. Try again.")) : undefined);
+  const recover = () => { retry?.(); void q.refetch(); };
+  const accessDenied = isAxiosError(q.error) && [401, 403].includes(q.error.response?.status ?? 0);
+  if (!allowed)
+    return (
+      <Card title={t("Access denied")}>
+        <Muted>{t("Your role does not have access to this page.")}</Muted>
+      </Card>
+    );
   return (
     <Card
       title={t(
@@ -156,10 +172,10 @@ export function BranchTools({
           }}
         />
       ) : null}
-      {q.error ? (
+      {readError && !loadError ? (
         <ErrorState
-          message={errorText(q.error, t("Unable to load. Try again."))}
-          onRetry={() => void q.refetch()}
+          message={readError}
+          onRetry={recover}
         />
       ) : null}
       <SearchBar
@@ -201,7 +217,8 @@ export function BranchTools({
           label={t("Add worker")}
           leading={<Plus size={16} color="#fff" />}
           style={{ alignSelf: "flex-start" }}
-          onPress={() => setAdd(true)}
+          disabled={!!readError}
+          onPress={() => !readError && setAdd(true)}
         />
       ) : null}
       {q.isPending && allowed ? <LoadingState /> : null}
@@ -214,7 +231,7 @@ export function BranchTools({
           )}
         </Muted>
       ) : null}
-      {q.data?.items.map((r) => {
+      {!accessDenied && q.data?.items.map((r) => {
         const name =
           tab === "workers"
             ? `${r.user.first_name} ${r.user.last_name}`
@@ -323,7 +340,7 @@ export function BranchTools({
               ) : null}
               <Icon size={18} color={colors["text-muted"]} />
             </Pressable>
-            {tab === "services" && open ? <BranchServiceAvailability serviceId={r.id} branch={b} /> : null}
+            {tab === "services" && open ? <BranchServiceAvailability serviceId={r.id} branch={b} loadError={readError} retry={recover} /> : null}
             </View>
             <CollapsibleContent open={open} lazy>
               <View
@@ -334,12 +351,13 @@ export function BranchTools({
                   borderColor: colors.border,
                 }}
               >
-                <BranchRecordPanel branch={b} kind={tab} id={r.id} />
+                <BranchRecordPanel branch={b} kind={tab} id={r.id} loadError={readError} retry={recover} />
                 {tab === "workers" && permits(org, ["UPDATE_WORKER"]) ? (
                   <Button
                     variant="ghost"
                     label={t("Remove from branch")}
-                    onPress={() => setRemove(r)}
+                    disabled={!!readError}
+                    onPress={() => !readError && setRemove(r)}
                   />
                 ) : null}
               </View>
@@ -349,34 +367,35 @@ export function BranchTools({
       })}
       {allowed ? (
         <Pagination
-          page={page}
+          page={q.displayPage}
           total={q.data?.total}
           pageSize={20}
           hasMore={!!q.data?.has_more}
-          onChange={setPage}
+          onChange={q.changePage}
           onRefresh={() => void q.refetch()}
           busy={q.isFetching}
         />
       ) : null}
 
       <SheetPresence>
-        {add ? (
-          <AssignWorker branchId={b.id} onClose={() => setAdd(false)} />
+        {add && !accessDenied ? (
+          <AssignWorker loadError={readError} retry={recover} branchId={b.id} onClose={() => setAdd(false)} />
         ) : null}
       </SheetPresence>
       <SheetPresence>
-        {remove ? (
+        {remove && !accessDenied ? (
           <FormSheet
+            disabled={!!readError}
+            summary={readError ? <ErrorState message={readError} onRetry={recover} /> : undefined}
             title="Remove from branch"
             description={`${remove.user.first_name} ${remove.user.last_name} · ${b.name}`}
             fields={[]}
             permissions={["UPDATE_WORKER"]}
             onClose={() => setRemove(null)}
-            write={() =>
-              api.delete(
-                `/orgs/${org.id}/branches/${b.id}/workers/${remove.id}`,
-              )
-            }
+            write={() => {
+              if (readError) throw new LocalValidationError(readError);
+              return api.delete(`/orgs/${org.id}/branches/${b.id}/workers/${remove.id}`);
+            }}
           />
         ) : null}
       </SheetPresence>
@@ -385,9 +404,13 @@ export function BranchTools({
 }
 function AssignWorker({
   branchId,
+  loadError,
+  retry,
   onClose,
 }: {
   branchId: string;
+  loadError?: string;
+  retry?: () => void;
   onClose: () => void;
 }) {
   const t = useT(),
@@ -395,10 +418,11 @@ function AssignWorker({
     [worker, setWorker] = useState<WorkerSummary | null>(null),
     [primary, setPrimary] = useState(false),
     [confirm, setConfirm] = useState(false),
-    locked = action.busy || action.uncertain;
+    locked = !!loadError || action.busy || action.uncertain;
   return (
     <Sheet title={t("Add worker to branch")} busy={action.busy} onClose={onClose}>
       {dismiss => <>
+      {loadError ? <ErrorState message={loadError} onRetry={() => retry?.()} /> : null}
       <Muted>{t("Pick from your organization's team.")}</Muted>
       <BranchWorkerPicker
         branchId={branchId}
@@ -423,13 +447,13 @@ function AssignWorker({
       />
       <ActionFeedback action={action} />
       <View style={{flexDirection:"row",justifyContent:"flex-end",gap:8}}>
-      <Button label={t("Cancel")} variant="secondary" disabled={locked} onPress={() => { if(!locked)dismiss(); }} />
+      <Button label={t("Cancel")} variant="secondary" disabled={action.busy || action.uncertain} onPress={() => { if(!action.busy && !action.uncertain)dismiss(); }} />
       <Button
         label={t("Add")}
         loading={action.busy}
         disabled={locked || !worker || !confirm}
         onPress={() =>
-          void action
+          !locked && void action
             .run(() =>
               api.post(`/orgs/${action.org.id}/branches/${branchId}/workers`, {
                 worker_id: worker!.id,
@@ -529,7 +553,7 @@ export function AddressSearch({
   );
 }
 
-function BranchServiceAvailability({ serviceId, branch }: { serviceId: string; branch: Branch }) {
+function BranchServiceAvailability({ serviceId, branch, loadError, retry }: { serviceId: string; branch: Branch; loadError?: string; retry?: () => void }) {
   const t = useT(), { colors } = useTheme();
   const [target, setTarget] = useState<BranchLifecycleTarget | null>(null);
   const org = useOrganization((s) => s.organization)!;
@@ -544,12 +568,12 @@ function BranchServiceAvailability({ serviceId, branch }: { serviceId: string; b
   if (!q.data || q.isError || !permits(org, ["UPDATE_SERVICE"]) || (org.branch_scope !== null && !org.branch_scope.includes(branch.id))) return null;
   const active = !!assignment?.is_active;
   return <>
-    <Button label={t(active ? "Active" : "Activate")} variant="ghost" size="sm"
+    <Button disabled={!!loadError} label={t(active ? "Active" : "Activate")} variant="ghost" size="sm"
       textColor={active ? colors.success : colors["text-muted"]}
       leading={active ? <Check size={14} color={colors.success} /> : <Plus size={14} color={colors["text-muted"]} />}
       style={{ borderRadius: 8, minWidth: 112, backgroundColor: active ? colors["success-subtle"] : "transparent", borderWidth: active ? 0 : 1, borderStyle: "dashed", borderColor: colors.border }}
       onPress={() => setTarget({ branch, action: active ? "deactivate" : assignment ? "activate" : "assign", attachment: assignment ? { id: assignment.id, is_active: assignment.is_active } : null })} />
-    <SheetPresence>{target ? renderBranchLifecycle({ service: q.data, target, org, userId: user.id, t, colors, onClose: () => setTarget(null) }) : null}</SheetPresence>
+    <SheetPresence>{target ? renderBranchLifecycle({ loadError, retry, service: q.data, target, org, userId: user.id, t, colors, onClose: () => setTarget(null) }) : null}</SheetPresence>
   </>;
 }
 
@@ -557,10 +581,14 @@ function BranchRecordPanel({
   branch,
   kind,
   id,
+  loadError: parentError,
+  retry,
 }: {
   branch: Branch;
   kind: "workers" | "services";
   id: string;
+  loadError?: string;
+  retry?: () => void;
 }) {
   const t = useT(),
     org = useOrganization((s) => s.organization)!,
@@ -575,21 +603,25 @@ function BranchRecordPanel({
       ).data,
   });
   if (q.isPending) return <LoadingState />;
-  if (q.error || !q.data)
+  if (!q.data || (isAxiosError(q.error) && [401, 403].includes(q.error.response?.status ?? 0)))
     return (
       <ErrorState
         message={errorText(q.error, t("Unable to load. Try again."))}
         onRetry={() => void q.refetch()}
       />
     );
+  const readError = parentError || (q.error ? errorText(q.error, t("Unable to load. Try again.")) : undefined);
+  const recover = () => { retry?.(); void q.refetch(); };
+  const loadError = readError && !parentError ? <ErrorState message={readError} onRetry={recover} /> : null;
   if (kind === "workers")
-    return <WorkerSchedules worker={q.data as Worker} branchId={branch.id} />;
+    return <>{loadError}<WorkerSchedules disabled={!!readError} loadError={readError} retry={recover} worker={q.data as Worker} branchId={branch.id} /></>;
   const service = q.data as ServiceDetail;
   const assignment = service.branch_services.find(
     (b) => b.branch_id === branch.id,
   );
   return (
     <>
+      {loadError}
       {!assignment?.is_active ? (
         <>
           <Muted>{t("Offer this service at {{branch}} before configuring branch settings or assigning workers.", { branch: branch.name })}</Muted>
@@ -598,10 +630,13 @@ function BranchRecordPanel({
       ) : (
         <>
           <ServiceAssignments
+            readOnly={!!readError}
+            loadError={readError}
+            retry={recover}
             service={service}
             branchId={branch.id}
             availabilityInHeader
-            reload={() => q.refetch()}
+            reload={() => q.refetch({ throwOnError: true })}
           />
         </>
       )}

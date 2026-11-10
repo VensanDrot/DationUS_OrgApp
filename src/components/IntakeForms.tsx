@@ -1,3 +1,4 @@
+import { usePaginatedQuery } from "../hooks/usePaginatedQuery";
 import { SheetPresence } from "./SheetPresence";
 import { View, useWindowDimensions } from "react-native";
 import { Trash2, ArrowLeft, FileCheck2 } from "lucide-react-native";
@@ -9,7 +10,7 @@ import { useUnsavedChanges } from "../hooks/useUnsavedChanges";
 import { useState } from "react";
 import { router } from "expo-router";
 import { randomUUID } from "expo-crypto";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { OrganizationGate } from "./OrganizationGate";
 import { PageHeader, ErrorState, EmptyState } from "./PageElements";
 import { Screen, Card, Label, Muted, Button } from "./ui";
@@ -59,7 +60,7 @@ function Content({ serviceId }: { serviceId?: string }) {
   const org = useOrganization((s) => s.organization)!,
     t = useT(),
     [page, setPage] = useState(1);
-  const list = useQuery({
+  const list = usePaginatedQuery({
     queryKey: ["org", org.id, "intake-services", page],
     enabled: !serviceId,
     queryFn: async ({ signal }) =>
@@ -73,11 +74,10 @@ function Content({ serviceId }: { serviceId?: string }) {
           total: number;
         }>(`/orgs/${org.id}/intake/services`, { params: { page }, signal })
       ).data,
-  });
-  const detail = useQuery<Detail>({
+  }, page, setPage, ["org", org.id, "intake-services"]);
+  const detail = usePaginatedQuery<Detail>({
     queryKey: ["org", org.id, "intake-form", serviceId, page],
     enabled: !!serviceId,
-    placeholderData: (previous) => previous,
     queryFn: async ({ signal }) =>
       (
         await api.get<Detail>(`/orgs/${org.id}/intake/services/${serviceId}`, {
@@ -85,7 +85,7 @@ function Content({ serviceId }: { serviceId?: string }) {
           signal,
         })
       ).data,
-  });
+  }, page, setPage, ["org", org.id, "intake-form", serviceId]);
   const error = serviceId ? detail.error : list.error;
   return (
     <Screen>
@@ -127,9 +127,10 @@ function Content({ serviceId }: { serviceId?: string }) {
           <Editor
             key={`${serviceId}:${detail.data.form?.revision ?? 0}`}
             data={detail.data}
-            page={page}
-            setPage={setPage}
+            page={detail.displayPage}
+            setPage={detail.changePage}
             fetching={detail.isFetching}
+            readFailed={Boolean(detail.error)}
           />
         ) : detail.isPending ? (
           <LoadingState />
@@ -177,10 +178,10 @@ function Content({ serviceId }: { serviceId?: string }) {
           <Pagination
             total={list.data?.total ?? 0}
             pageSize={25}
-            page={page}
-            hasMore={page * 25 < (list.data?.total ?? 0)}
+            page={list.displayPage}
+            hasMore={list.displayPage * 25 < (list.data?.total ?? 0)}
             busy={list.isFetching}
-            onChange={setPage}
+            onChange={list.changePage}
             onRefresh={() => {
               void list.refetch();
             }}
@@ -195,11 +196,13 @@ function Editor({
   page,
   setPage,
   fetching,
+  readFailed,
 }: {
   data: Detail;
   page: number;
   setPage: (v: number) => void;
   fetching: boolean;
+  readFailed: boolean;
 }) {
   const org = useOrganization((s) => s.organization)!,
     t = useT(),
@@ -289,7 +292,7 @@ function Editor({
               value={title}
               maxLength={150}
               onChangeText={setTitle}
-              editable={!save.isPending}
+              editable={!readFailed && !save.isPending}
             />
             <Field
               label={t("Introduction")}
@@ -298,7 +301,7 @@ function Editor({
               style={{ minHeight: 68, textAlignVertical: "top" }}
               maxLength={2000}
               onChangeText={setDescription}
-              editable={!save.isPending}
+              editable={!readFailed && !save.isPending}
             />
             <CheckField
               label={t("Assign to new bookings")}
@@ -307,13 +310,13 @@ function Editor({
                 setActive(v);
                 if (!v) setAssign(false);
               }}
-              disabled={save.isPending}
+              disabled={readFailed || save.isPending}
             />
             <CheckField
               label={t("Also assign to upcoming bookings without a form")}
               value={assign}
               onChange={setAssign}
-              disabled={!active || save.isPending}
+              disabled={readFailed || !active || save.isPending}
             />
             <Muted>
               {t(
@@ -340,14 +343,14 @@ function Editor({
                   label=""
                   accessibilityLabel={`${t("Remove question")} ${index + 1}`}
                   leading={<Trash2 size={16} color={colors["text-muted"]} />}
-                  disabled={save.isPending}
+                  disabled={readFailed || save.isPending}
                   onPress={() => setFields(fields.filter((x) => x.id !== f.id))}
                 />
               </View>
               <Field
                 label={t("Question or consent text")}
                 value={f.label}
-                editable={!save.isPending}
+                editable={!readFailed && !save.isPending}
                 multiline
                 style={{ minHeight: 68, textAlignVertical: "top" }}
                 maxLength={500}
@@ -356,7 +359,7 @@ function Editor({
               <OptionPicker
                 label={t("Question type")}
                 value={f.type}
-                disabled={save.isPending}
+                disabled={readFailed || save.isPending}
                 onChange={(v) =>
                   v !== f.type && change(f.id, { type: v as Question["type"], options: [] })
                 }
@@ -371,7 +374,7 @@ function Editor({
                   label={t("Options, one per line")}
                   helperText={t("Enter 2–20 different options, one per line, up to 150 characters each. Do not leave any lines blank.")}
                   value={f.options.join("\n")}
-                  editable={!save.isPending}
+                  editable={!readFailed && !save.isPending}
                   multiline
                   style={{ minHeight: 68, textAlignVertical: "top" }}
                   maxLength={20 * 150 + 19}
@@ -381,7 +384,7 @@ function Editor({
               <CheckField
                 label={t("Required answer")}
                 value={f.required}
-                disabled={save.isPending}
+                disabled={readFailed || save.isPending}
                 onChange={(required) => change(f.id, { required })}
               />
             </Card>
@@ -391,7 +394,7 @@ function Editor({
               <Button
                 variant="outline"
                 label={t("Add question")}
-                disabled={fields.length >= 30 || save.isPending}
+                disabled={readFailed || fields.length >= 30 || save.isPending}
                 onPress={() =>
                   setFields([
                     ...fields,
@@ -407,9 +410,10 @@ function Editor({
               />
               <Button
                 label={t("Publish version")}
-                disabled={!valid}
+                disabled={readFailed || !valid || save.isPending}
                 loading={save.isPending}
                 onPress={() => {
+                  if (readFailed || !valid || save.isPending) return;
                   save.reset();
                   setConfirm(true);
                 }}
@@ -502,8 +506,8 @@ function Editor({
           <Button
             label={t("Publish version")}
             loading={save.isPending}
-            disabled={!valid}
-            onPress={() => save.mutate()}
+            disabled={readFailed || !valid || save.isPending}
+            onPress={() => { if (!readFailed && valid && !save.isPending) save.mutate(); }}
           />
         </Sheet>
       ) : null}</SheetPresence>

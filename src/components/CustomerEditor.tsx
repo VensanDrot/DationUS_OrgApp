@@ -1,3 +1,4 @@
+import { isAxiosError } from "axios";
 import { CustomerContactRows } from "./CustomerContactRows";
 import { ScreenFooter } from "./ScreenFooter";
 import { ResponsiveFields } from "./ResponsiveFields";
@@ -13,6 +14,7 @@ import { router } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Screen, Card, Label, Muted, Button } from "./ui";
 import { Field } from "./Field";
+import { useTheme } from "../design/theme";
 import { PageHeader, ErrorState } from "./PageElements";
 import { api, errorText, useSession } from "../lib/session";
 import { permits, useOrganization } from "../lib/organizations";
@@ -20,6 +22,7 @@ import { useT } from "../lib/i18n";
 import { useUnsavedChanges } from "../hooks/useUnsavedChanges";
 import {
   customerDraft,
+  customerSearchTerms,
   customerEditorPayload,
   customerWriteUncertain,
   type CustomerDraft,
@@ -45,7 +48,8 @@ export function CustomerEditor({ id }: { id?: string }) {
         )
       ).data,
   });
-  if (id && !q.data)
+  const accessDenied = isAxiosError(q.error) && [401, 403].includes(q.error.response?.status ?? 0);
+  if (id && (!q.data || accessDenied))
     return (
       <Screen>
         <PageHeader title={t("Edit customer")} />
@@ -63,10 +67,11 @@ export function CustomerEditor({ id }: { id?: string }) {
         )}
       </Screen>
     );
-  return <Form key={`${org.id}:${user.id}:${id ?? "new"}`} customer={q.data} />;
+  return <Form key={`${org.id}:${user.id}:${id ?? "new"}`} customer={q.data} loadError={id && q.error ? errorText(q.error, t("Unable to load. Try again.")) : undefined} retry={() => void q.refetch()} />;
 }
-function Form({ customer }: { customer?: CustomerDetail }) {
+function Form({ customer, loadError, retry }: { customer?: CustomerDetail; loadError?: string; retry?: () => void }) {
   const t = useT();
+  const { colors } = useTheme();
   const org = useOrganization((s) => s.organization)!;
   const cache = useQueryClient();
   const actor = useSession((s) => s.user?.id),
@@ -93,17 +98,19 @@ function Form({ customer }: { customer?: CustomerDetail }) {
   );
   const [active, setActive] = useState(customer?.is_active ?? true);
   const [sendInvite, setSendInvite] = useState(true);
-  const [dismissed, setDismissed] = useState(false);
+  const [dismissed, setDismissed] = useState<string | null>(null);
   const [draft, setDraft] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
   const [uncertain, setUncertain] = useState(false);
   const [error, setError] = useState("");
+  const locked = busy || uncertain || !!loadError;
   const [matches, setMatches] = useState<DuplicateCustomerError["matches"]>([]);
   const suggestions = useCustomerDuplicateCheck(
     draft,
     !customer && !busy && !uncertain,
   );
+  const duplicateIdentity = JSON.stringify(customerSearchTerms(draft));
   const dirty =
     JSON.stringify(draft) !== JSON.stringify(initial) ||
     active !== (customer?.is_active ?? true);
@@ -120,7 +127,7 @@ function Form({ customer }: { customer?: CustomerDetail }) {
     setMatches([]);
   };
   async function save(force = false) {
-    if (flight.current || busy || uncertain || saved || !allowed()) return;
+    if (flight.current || locked || saved || !allowed()) return;
     let body;
     try {
       body = customerEditorPayload(
@@ -172,7 +179,7 @@ function Form({ customer }: { customer?: CustomerDetail }) {
           )
         : await api.post<{ id: string }>(`/orgs/${org.id}/customers`, {
             ...body,
-          });
+          }, { params: body.force ? { force: true } : undefined });
       if (!allowed()) return;
       setSaved(response.data.id);
       showSuccess("Changes saved", org.id);
@@ -187,9 +194,12 @@ function Form({ customer }: { customer?: CustomerDetail }) {
       } else if (
         failure.response?.status === 409 &&
         failure.response.data?.matches
-      )
+      ) {
         setMatches(failure.response.data.matches);
-      setError(errorText(e, t("Unable to save. Try again.")));
+        setError("");
+      } else {
+        setError(errorText(e, t("Unable to save. Try again.")));
+      }
     } finally {
       flight.current = false;
       setBusy(false);
@@ -229,19 +239,7 @@ function Form({ customer }: { customer?: CustomerDetail }) {
         title={t(customer ? "Edit customer" : "Add customer")}
         description={t("No account needed — they can claim one later.")}
       />
-      {uncertain ? (
-        <Card>
-          <Label accessibilityRole="alert">
-            {t(
-              "We could not confirm whether the save completed. Check the customer list before trying again.",
-            )}
-          </Label>
-          <Button
-            label={t("Check customers")}
-            onPress={() => router.replace("/customers")}
-          />
-        </Card>
-      ) : null}
+      {loadError ? <ErrorState message={loadError} onRetry={() => retry?.()} /> : null}
       <Card title={t("Name")}>
         <ResponsiveFields columns={2}>
           <Field
@@ -249,14 +247,14 @@ function Form({ customer }: { customer?: CustomerDetail }) {
             label={t("First name")}
             value={draft.first}
             maxLength={255}
-            editable={!busy && !uncertain}
+            editable={!locked}
             onChangeText={(first) => change({ ...draft, first })}
           />
           <Field
             label={t("Last name")}
             value={draft.last}
             maxLength={255}
-            editable={!busy && !uncertain}
+            editable={!locked}
             onChangeText={(last) => change({ ...draft, last })}
           />
         </ResponsiveFields>
@@ -274,11 +272,11 @@ function Form({ customer }: { customer?: CustomerDetail }) {
             ],
             has_more: false,
           })}
-          disabled={busy || uncertain}
+          disabled={locked}
           onChange={(v) => setActive(v.id === "true")}
         />
       </Card>
-      {!dismissed && suggestions.matches.length ? (
+      {dismissed !== duplicateIdentity && suggestions.matches.length ? (
         <Card>
           <Label>{t("This might already exist")}</Label>
           <Muted>
@@ -302,7 +300,7 @@ function Form({ customer }: { customer?: CustomerDetail }) {
           <Button
             variant="outline"
             label={t("This is a different person")}
-            onPress={() => setDismissed(true)}
+            onPress={() => setDismissed(duplicateIdentity)}
           />
         </Card>
       ) : null}
@@ -312,7 +310,7 @@ function Form({ customer }: { customer?: CustomerDetail }) {
             key={kind}
             kind={kind}
             rows={draft[kind]}
-            disabled={busy || uncertain}
+            disabled={locked}
             onChange={(rows) => change({ ...draft, [kind]: rows })}
           />
         ))}
@@ -328,7 +326,7 @@ function Form({ customer }: { customer?: CustomerDetail }) {
           value={draft.notes}
           maxLength={1000}
           multiline
-          editable={!busy && !uncertain}
+          editable={!locked}
           onChangeText={(notes) => change({ ...draft, notes })}
         />
       </Card>
@@ -338,7 +336,7 @@ function Form({ customer }: { customer?: CustomerDetail }) {
           <ToggleField
             label={t("Email them an invitation now")}
             value={sendInvite && inviteEnabled}
-            disabled={!inviteEnabled || busy || uncertain}
+            disabled={!inviteEnabled || locked}
             onChange={setSendInvite}
           />
           <Muted>
@@ -349,9 +347,6 @@ function Form({ customer }: { customer?: CustomerDetail }) {
             )}
           </Muted>
         </Card>
-      ) : null}
-      {error && !uncertain ? (
-        <Label accessibilityRole="alert">{error}</Label>
       ) : null}
       {matches.length ? (
         <Card>
@@ -374,7 +369,7 @@ function Form({ customer }: { customer?: CustomerDetail }) {
           {!customer ? (
             <Button
               label={t("Create anyway")}
-              disabled={busy || uncertain}
+              disabled={locked}
               loading={busy}
               onPress={() => void save(true)}
             />
@@ -382,20 +377,35 @@ function Form({ customer }: { customer?: CustomerDetail }) {
         </Card>
       ) : null}
       <ScreenFooter>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {uncertain ? (
+          <View style={{ gap: 8 }}>
+            <Label accessibilityRole="alert" style={{ color: colors.danger, fontSize: 14 }}>
+              {t("We could not confirm whether the save completed. Check the customer list before trying again.")}
+            </Label>
+            <Button label={t("Check customers")} onPress={() => router.replace("/customers")} />
+          </View>
+        ) : null}
+        {error && !uncertain ? (
+          <Label accessibilityRole="alert" style={{ color: colors.danger, marginBottom: 8, fontSize: 14 }}>
+            {error}
+          </Label>
+        ) : null}
+        {!uncertain ? <View style={{ flexDirection: "row", gap: 8 }}>
           <Button
-            label={t(customer ? "Save changes" : "Add customer")}
-            loading={busy}
-            disabled={uncertain || !dirty || !draft.first.trim()}
-            onPress={() => void save()}
-          />
-          <Button
-            variant="outline"
+            style={{ flex: 1, width: 0 }}
+            variant="secondary"
             label={t("Cancel")}
             disabled={busy}
             onPress={() => router.replace("/customers")}
           />
-        </View>
+          <Button
+            style={{ flex: 1, width: 0 }}
+            label={t(customer ? "Save changes" : "Add customer")}
+            loading={busy}
+            disabled={locked || !dirty || !draft.first.trim()}
+            onPress={() => void save()}
+          />
+        </View> : null}
       </ScreenFooter>
     </Screen>
   );

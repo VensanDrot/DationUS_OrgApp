@@ -1,10 +1,12 @@
 import { appLinkReturn } from "../lib/appLink";
 import { LoadingState } from "../components/LoadingState";
 import { usePendingInvite } from "../lib/pendingInvite";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
+import { CheckField } from "../components/WorkflowControls";
+import { useTheme } from "../design/theme";
 import { Screen, Title, Label, Muted, Card, Button } from "../components/ui";
 import { api, useSession, errorText } from "../lib/session";
 import { usePreferences } from "../lib/preferences";
@@ -21,11 +23,13 @@ type Document = {
 };
 export default function LegalAcceptance() {
   const t = useT();
+  const {colors} = useTheme();
+  const flight = useRef(false);
   const {returnTo} = useLocalSearchParams<{returnTo?:string}>();
   const pendingInvite = usePendingInvite((s) => s.token);
   const user = useSession((s) => s.user);
   const locale = usePreferences((s) => s.locale);
-  const [agreed, setAgreed] = useState(false);
+  const [agreedVersion, setAgreedVersion] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const q = useQuery({
@@ -37,6 +41,9 @@ export default function LegalAcceptance() {
       ]).then((rows) => rows.map((r) => r.data)),
     enabled: !!user,
   });
+  const versions = q.data?.map(doc => doc.version).join("\u0000") ?? "";
+  const agreed = !!versions && agreedVersion === versions;
+  const readBlocked = !q.data || q.isError || q.isFetching;
   if (!user) return <Redirect href="/login" />;
   if (!user.legal?.acceptance_required)
     return (
@@ -79,25 +86,22 @@ export default function LegalAcceptance() {
           ))}
         </Card>
       ))}
-      <Pressable
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked: agreed }}
-        disabled={!q.data || busy}
-        onPress={() => setAgreed(!agreed)}
-      >
-        <Label>
-          {agreed ? "☑" : "☐"}{" "}
-          {t("I accept the Terms of Use and Privacy Policy.")}
-        </Label>
-      </Pressable>
-      {error ? <Label accessibilityRole="alert">{error}</Label> : null}
+      <CheckField
+        label={t("I accept the Terms of Use and Privacy Policy.")}
+        value={agreed}
+        disabled={readBlocked || busy}
+        onChange={(value) => setAgreedVersion(value ? versions : "")}
+      />
+      {error ? <Label accessibilityRole="alert" style={{color:colors.danger}}>{error}</Label> : null}
       <Button
         label={t("Accept and continue")}
-        disabled={!agreed || !q.data}
+        disabled={!agreed || readBlocked || busy}
         loading={busy}
         onPress={async () => {
-          if (!q.data) return;
+          if (flight.current || !agreed || readBlocked || !q.data) return;
+          flight.current = true;
           setBusy(true);
+          setError("");
           try {
             const { data } = await api.post<LegalStatus>("/auth/legal/accept", {
               accepted_terms_version: q.data[0].version,
@@ -107,9 +111,10 @@ export default function LegalAcceptance() {
               useSession.setState({ user: { ...user, legal: data } });
           } catch (e) {
             setError(errorText(e, t("Unable to save. Try again.")));
-            setAgreed(false);
+            setAgreedVersion("");
             void q.refetch();
           } finally {
+            flight.current = false;
             setBusy(false);
           }
         }}

@@ -1,3 +1,4 @@
+import { useSettingsMutation, useSettingsRead } from "./SettingsReadContext";
 import { SheetPresence } from "./SheetPresence";
 import { router } from "expo-router";
 import { permits, useOrganization } from "../lib/organizations";
@@ -5,7 +6,7 @@ import { LoadingState } from "./LoadingState";
 import { useState } from "react";
 import { View } from "react-native";
 import { useTheme } from "../design/theme";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Linking from "expo-linking";
 import { Card, Title, Muted, Button, Label } from "./ui";
 import { Field } from "./Field";
@@ -21,6 +22,7 @@ import { useSettingsSave, SaveFeedback } from "./SettingsForms";
 import type { OrgSettings } from "../types/org.types";
 import type { StripeStatus } from "../types/stripe.types";
 export function OrganizationPayments({ org }: { org: OrgSettings }) {
+  const settingsRead = useSettingsRead();
   const access = useOrganization((s) => s.organization);
   const t = useT(),
     client = useQueryClient(),
@@ -34,7 +36,7 @@ export function OrganizationPayments({ org }: { org: OrgSettings }) {
   });
   const refresh = () =>
     client.invalidateQueries({ queryKey: ["org", org.id, "stripe-status"] });
-  const connect = useMutation({
+  const connect = useSettingsMutation({
     mutationFn: async () => {
       const { data } = await api.post<{ onboarding_url: string }>(
         `/orgs/${org.id}/stripe/connect`,
@@ -46,6 +48,7 @@ export function OrganizationPayments({ org }: { org: OrgSettings }) {
         !(url.hostname === "stripe.com" || url.hostname.endsWith(".stripe.com"))
       )
         throw new Error("Invalid Stripe onboarding URL");
+      settingsRead?.assertCurrent();
       await Linking.openURL(data.onboarding_url);
     },
     onSuccess: () => {
@@ -57,7 +60,7 @@ export function OrganizationPayments({ org }: { org: OrgSettings }) {
       void refresh();
     },
   });
-  const acknowledge = useMutation({
+  const acknowledge = useSettingsMutation({
     mutationFn: () =>
       api.post(`/orgs/${org.id}/stripe/fees/acknowledge`, {
         fees_acknowledged: true,
@@ -139,7 +142,7 @@ export function OrganizationPayments({ org }: { org: OrgSettings }) {
                   "I understand that Stripe fees reduce my Stripe payout, while any Dation booking fee is shown and charged separately during customer-initiated checkout. Automatic and staff-triggered saved-card charges do not add it.",
                 )}
                 value={accepted}
-                disabled={connect.isPending || acknowledge.isPending}
+                disabled={connect.isLocked || acknowledge.isLocked}
                 onChange={setAccepted}
               />
             )}
@@ -150,14 +153,14 @@ export function OrganizationPayments({ org }: { org: OrgSettings }) {
                     ? "Continue Stripe setup"
                     : "Connect with Stripe",
                 )}
-                disabled={!accepted && !data.fee_acknowledgement_current}
+                disabled={connect.isLocked || acknowledge.isLocked || !accepted && !data.fee_acknowledgement_current}
                 loading={connect.isPending}
                 onPress={() => connect.mutate()}
               />
             ) : !data.fee_acknowledgement_current ? (
               <Button
                 label={t("Acknowledge payment fees")}
-                disabled={!accepted}
+                disabled={connect.isLocked || acknowledge.isLocked || !accepted}
                 loading={acknowledge.isPending}
                 onPress={() => acknowledge.mutate()}
               />
@@ -258,6 +261,7 @@ function ManualFees({ org }: { org: OrgSettings }) {
       </Muted>
       <OptionPicker
         label={t("External processing fee")}
+        disabled={save.isLocked}
         value={mode}
         onChange={(v) => setMode(v as typeof mode)}
         options={[
@@ -273,7 +277,7 @@ function ManualFees({ org }: { org: OrgSettings }) {
           value={exact}
           onChangeText={setExact}
           keyboardType="decimal-pad"
-          editable={!save.isPending}
+          editable={!save.isLocked}
         />
       )}
       {mode === "RATE" && (
@@ -283,14 +287,14 @@ function ManualFees({ org }: { org: OrgSettings }) {
             value={rate}
             onChangeText={setRate}
             keyboardType="decimal-pad"
-            editable={!save.isPending}
+            editable={!save.isLocked}
           />
           <Field
             label={t("Fixed fee ($)")}
             value={fixed}
             onChangeText={setFixed}
             keyboardType="decimal-pad"
-            editable={!save.isPending}
+            editable={!save.isLocked}
           />
         </>
       )}
@@ -298,7 +302,7 @@ function ManualFees({ org }: { org: OrgSettings }) {
       <Button
         label={t("Save changes")}
         loading={save.isPending}
-        disabled={!dirty || !valid}
+        disabled={save.isLocked || !dirty || !valid}
         onPress={() => save.mutate(body)}
       />
     </Card>
@@ -335,11 +339,11 @@ function TaxSettings({
     [endConfirmed, setEndConfirmed] = useState(false);
   const refresh = () =>
     client.invalidateQueries({ queryKey: ["org", orgId, "stripe-status"] });
-  const save = useMutation({
+  const save = useSettingsMutation({
     mutationFn: () => api.put(`/orgs/${orgId}/stripe/tax/settings`, address),
     onSuccess: refresh,
   });
-  const add = useMutation({
+  const add = useSettingsMutation({
     mutationFn: () =>
       api.post(`/orgs/${orgId}/stripe/tax/registrations`, {
         state,
@@ -351,7 +355,7 @@ function TaxSettings({
       void refresh();
     },
   });
-  const end = useMutation({
+  const end = useSettingsMutation({
     mutationFn: () =>
       api.post(`/orgs/${orgId}/stripe/tax/registrations/${ending}/end`, {
         confirmed: true,
@@ -366,6 +370,7 @@ function TaxSettings({
   });
   const dirty = JSON.stringify(address) !== JSON.stringify(original),
     busy = save.isPending || add.isPending || end.isPending;
+  const locked = save.isLocked || add.isLocked || end.isLocked;
   useUnsavedChanges(
     dirty || state || confirmed || reason || endConfirmed
       ? JSON.stringify({ address, state, confirmed, reason, endConfirmed })
@@ -381,7 +386,7 @@ function TaxSettings({
           router.push({ pathname: "/docs", params: { section: "stripe-tax" } })
         }
       />
-      <Title>{t(tax.ready ? "Stripe Tax ready" : "Stripe Tax setup")}</Title>
+      <Title>{tax.ready ? t("Stripe Tax ready") : `${t("Stripe Tax setup")}${tax.livemode === false ? ` · ${t("Sandbox")}` : ""}`}</Title>
       <Muted>
         {t(
           "The tax head office may be different from every service branch. Branch addresses still determine where in-person appointments are taxed.",
@@ -391,13 +396,15 @@ function TaxSettings({
         <Field
           key={key}
           label={t(["Street address", "Unit or suite", "City", "ZIP"][i])}
+          required={key !== "line2"}
           value={address[key]}
-          editable={!busy}
+          editable={!locked}
           onChangeText={(v) => setAddress({ ...address, [key]: v })}
         />
       ))}
       <OptionPicker
         label={t("State")}
+        disabled={locked}
         value={address.state}
         onChange={(v) => setAddress({ ...address, state: v })}
         options={states.map((value) => ({ value, label: value }))}
@@ -405,6 +412,7 @@ function TaxSettings({
       <Button
         label={t("Save tax head office")}
         disabled={
+          busy ||
           !dirty ||
           !address.line1.trim() ||
           !address.city.trim() ||
@@ -427,7 +435,9 @@ function TaxSettings({
           <Button
             variant="ghost"
             label={t("End registration")}
+            disabled={locked}
             onPress={() => {
+              end.reset();
               setEnding(r.id);
               setReason("");
               setEndConfirmed(false);
@@ -435,8 +445,10 @@ function TaxSettings({
           />
         </Card>
       ))}
+      {!tax.active_registrations.length ? <Muted>{t("No active registrations. Stripe Tax will not collect tax until an applicable registration is added.")}</Muted> : null}
       <OptionPicker
         label={t("State to register")}
+        disabled={locked}
         value={state}
         onChange={(v) => {
           setState(v);
@@ -453,13 +465,13 @@ function TaxSettings({
             : "I confirm this business is legally registered to collect sales tax in this jurisdiction.",
         )}
         value={confirmed}
-        disabled={busy}
+        disabled={locked}
         onChange={setConfirmed}
       />
       {tax.settings_status !== "active" && <Muted>{t("Save the tax head office before adding a registration.")}</Muted>}
       <Button
         label={t(tax.livemode === false ? "Add sandbox registration" : "Add registration")}
-        disabled={!state || !confirmed || busy || tax.settings_status !== "active"}
+        disabled={!state || !confirmed || locked || tax.settings_status !== "active"}
         loading={add.isPending}
         onPress={() => add.mutate()}
       />
@@ -494,13 +506,13 @@ function TaxSettings({
             value={reason}
             maxLength={500}
             multiline
-            editable={!end.isPending}
+            editable={!end.isLocked}
             onChangeText={setReason}
           />
           <CheckField
             label={t(tax.livemode === false ? "I understand this changes Stripe sandbox calculations only." : "I confirm the business has separately handled any required deregistration or tax-authority obligations.")}
             value={endConfirmed}
-            disabled={end.isPending}
+            disabled={end.isLocked}
             onChange={setEndConfirmed}
           />
           {end.error && (
@@ -511,14 +523,14 @@ function TaxSettings({
           <Button
             variant="ghost"
             label={t("Cancel")}
-            disabled={end.isPending}
+            disabled={end.isLocked}
             onPress={() => { setEnding(null); setReason(""); setEndConfirmed(false); }}
           />
           <Button
             variant="danger"
             label={t("End registration")}
             loading={end.isPending}
-            disabled={reason.trim().length < 3 || !endConfirmed}
+            disabled={end.isLocked || reason.trim().length < 3 || !endConfirmed}
             onPress={() => end.mutate()}
           />
         </Sheet>

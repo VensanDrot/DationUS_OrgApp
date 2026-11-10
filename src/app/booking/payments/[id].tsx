@@ -1,3 +1,4 @@
+import { isAxiosError } from "axios";
 import { LoadingState } from "../../../components/LoadingState";
 import { router, useLocalSearchParams } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
@@ -30,7 +31,7 @@ function Details({ id, action, principal }: { id: string; action?: string; princ
   const user = useSession((s) => s.user)!;
   const t = useT();
   const query = useQuery({
-    queryKey: ["org", org.id, user.id, "booking", id],
+    queryKey: ["org", org.id, user.id, "booking", id, { branchScope: org.branch_scope, permissions: [...org.effective_permissions].sort() }],
     queryFn: async ({ signal }) =>
       (
         await api.get<BookingDetail>(
@@ -39,7 +40,11 @@ function Details({ id, action, principal }: { id: string; action?: string; princ
         )
       ).data,
   });
-  if (query.isError && !query.data)
+  const readStatus = isAxiosError(query.error)
+    ? query.error.response?.status
+    : undefined;
+  const hideCachedBooking = [401, 403, 404].includes(readStatus ?? 0);
+  if (query.isError && (!query.data || hideCachedBooking))
     return (
       <Screen>
         <BackButton

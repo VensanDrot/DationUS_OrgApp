@@ -38,3 +38,12 @@ test('a sole eligible workspace opens automatically through the existing leave a
  f.pending.shift().resolve({data:f.access});await flush();
  assert.equal(f.routes[0],'/bookings');
 });
+
+ test('revoked workspace access shows one explanation with Retry',async()=>{
+ const f=await ready();f.button().props.onPress();f.leave();
+ f.pending.shift().resolve({data:{orgs:[],worker_orgs:[]}});await flush();
+ const rendered=nodes(f.render());
+ assert.equal(rendered.filter(n=>n.type==='Muted'&&n.props.children==='Your role does not have access to this page.').length,1);
+ assert.ok(rendered.some(n=>n.type==='Button'&&n.props.label==='Retry'));
+ assert.equal(f.selected.length,0);
+ });

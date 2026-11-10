@@ -38,7 +38,8 @@ function ClassDetail({ id }: { id: string }) {
         )
       ).data,
   });
-  const session = q.data;
+  const status = (q.error as { response?: { status?: number } } | null)?.response?.status;
+  const session = status === 401 || status === 403 || status === 404 ? undefined : q.data;
   return (
     <Screen
       maxWidth={768}
@@ -54,16 +55,10 @@ function ClassDetail({ id }: { id: string }) {
             : undefined
         }
       />
-      {q.isPending ? (
-        <LoadingState />
-      ) : q.error ? (
-        <ErrorState
-          message={errorText(q.error, t("Roster could not be loaded"))}
-          onRetry={() => void q.refetch()}
-        />
-      ) : session ? (
+      {q.error ? <ErrorState message={errorText(q.error, t("Roster could not be loaded"))} onRetry={() => void q.refetch()} /> : null}
+      {q.isPending ? <LoadingState /> : session ? (
         <>
-          <ClassActions session={session} inlineSettings />
+          <ClassActions session={session} inlineSettings disabled={!!q.error} onRetry={() => void q.refetch()} />
           <View style={{ gap: 12 }}>
             {session.bookings.length ? (
               <View

@@ -334,7 +334,7 @@
       },
       {
         "heading": false,
-        "text": "Choose whether the future public website may accept bookings.",
+        "text": "Choose whether your public website may accept bookings.",
         "kind": "numbered",
         "href": "",
         "ordinal": 3
@@ -957,7 +957,7 @@
     "paragraphs": [
       {
         "heading": false,
-        "text": "The customer-facing booking website is not live yet. These settings define the resolver, preview, terms, and immutable booking snapshots it will use. Staff bookings and current payment requests continue normally.",
+        "text": "The customer website supports online booking with Pay now or Pay later when allowed by the booking policy.",
         "kind": "note",
         "href": ""
       },
@@ -1225,8 +1225,8 @@
   },
   {
     "id": "readiness",
-    "title": "What is live today",
-    "summary": "A clear boundary between working features and future customer booking work.",
+    "title": "Supported features",
+    "summary": "Implemented booking and business tools. Deployment availability may vary.",
     "keywords": "live ready planned future customer website checkout hold automation",
     "paragraphs": [
       {

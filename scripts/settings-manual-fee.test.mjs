@@ -1,0 +1,20 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import ts from 'typescript';
+const jsx=(type,props)=>({type,props});
+const nodes=x=>Array.isArray(x)?x.flatMap(nodes):x?.props?[x,...nodes(x.props.children)]:[];
+test('manual-fee mode and amount controls share the current settings read/pending lock',()=>{
+ const save={isLocked:true,isPending:false,error:null,isSuccess:false,mutate(){throw Error('unexpected write');}};
+ const deps={'react/jsx-runtime':{jsx,jsxs:jsx},react:{useState:value=>[value,()=>{}]},'./SettingsForms':{useSettingsSave:()=>save,SaveFeedback:'SaveFeedback'},'../lib/i18n':{useT:()=>s=>s},'../hooks/useUnsavedChanges':{useUnsavedChanges(){}},'../lib/money':{parseUsd:s=>Number(s)*100}};
+ const exports={};
+ vm.runInNewContext(ts.transpileModule(readFileSync('src/components/OrganizationPayments.tsx','utf8')+'\nexports.ManualFees=ManualFees;',{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports,require:k=>deps[k]??new Proxy({},{get:(_,key)=>key})});
+ const org={manual_payment_fee_mode:'EXACT',manual_payment_fee_cents:100,manual_payment_fee_rate_bps:null,manual_payment_fee_fixed_cents:null};
+ let tree=nodes(exports.ManualFees({org}));
+ assert.equal(tree.find(n=>n.type==='OptionPicker').props.disabled,true);
+ assert.equal(tree.find(n=>n.type==='Field').props.editable,false);
+ save.isLocked=false;tree=nodes(exports.ManualFees({org}));
+ assert.equal(tree.find(n=>n.type==='OptionPicker').props.disabled,false);
+ assert.equal(tree.find(n=>n.type==='Field').props.editable,true);
+});

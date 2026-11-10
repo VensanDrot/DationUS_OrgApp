@@ -104,7 +104,7 @@ const nodes = (n) =>
       ? n.flatMap(nodes)
       : [n, ...nodes(n.props?.children)];
 const settle = () => new Promise((r) => setImmediate(r));
-function fixture({ fail = false, denied = false, full = false } = {}) {
+function fixture({ fail = false, denied = false, full = false, parentError } = {}) {
   let cursor = 0,
     refreshes = 0,
     access = 0;
@@ -120,7 +120,10 @@ function fixture({ fail = false, denied = false, full = false } = {}) {
     },
   };
   const { PhotoGallery } = load("src/components/PhotoGallery.tsx", {
+    axios: { isAxiosError: e => !!e?.isAxiosError },
+    "./PageElements": { ErrorState: "ErrorState" },
     react: {
+      useLayoutEffect: fn => fn(),
       useState: (init) => {
         const i = cursor++;
         if (!(i in hooks)) hooks[i] = init;
@@ -181,6 +184,7 @@ function fixture({ fail = false, denied = false, full = false } = {}) {
   const render = () => {
     cursor = 0;
     return PhotoGallery({
+      loadError: parentError,
       entity: "SERVICE",
       id: "service-a",
       authorize: async () => {
@@ -292,4 +296,63 @@ test("drag cannot bypass denied access or repeat an uncertain write", async () =
   await failed.drop(["b", "a"], ["a", "b"]);
   await failed.drop(["b", "a"], ["a", "b"]);
   assert.equal(failed.writes.length, 1);
+});
+
+
+test("cached gallery read failures retain photos but block edits until a successful refresh", async () => {
+  const f = fixture();
+  f.button("Remove").props.onPress();
+  f.query.error = new Error("503");
+  const tree = nodes(f.render());
+  assert.equal(tree.filter((node) => node.type === "Image").length, 2);
+  assert.equal(tree.find((node) => node.type === "ReorderablePhotos").props.disabled, true);
+  assert.equal(tree.find((node) => node.type === "EntityImage").props.disabled, true);
+  for (const label of ["Make cover", "Move later", "Remove"]) {
+    assert.equal(f.button(label).props.disabled, true);
+  }
+  const confirm = tree.find((node) => node.type === "Button" && node.props.variant === "danger");
+  assert.equal(confirm.props.disabled, true);
+  confirm.props.onPress();
+  f.button("Make cover").props.onPress();
+  await f.drop(["b", "a"], ["a", "b"]);
+  await settle();
+  assert.equal(f.writes.length, 0);
+  assert.equal(f.button("Refresh photos").props.disabled, false);
+  f.query.refetch = async () => { f.query.error = null; return {}; };
+  f.button("Refresh photos").props.onPress();
+  await settle();
+  assert.equal(f.button("Make cover").props.disabled, false);
+  assert.equal(nodes(f.render()).find((node) => node.type === "EntityImage").props.disabled, false);
+  f.button("Make cover").props.onPress();
+  await settle();
+  assert.equal(f.writes.length, 1);
+});
+
+test('open removal sheet exposes read recovery without closing or writing',async()=>{
+ const f=fixture();f.button('Remove').props.onPress();f.query.error=Error('Offline');
+ const sheet=nodes(f.render()).find(n=>n.type==='Sheet');const inner=nodes(sheet.props.children);
+ assert.ok(inner.some(n=>n.props.accessibilityRole==='alert'));
+ const retry=inner.find(n=>n.props.label==='Refresh photos');assert.ok(retry);assert.equal(retry.props.disabled,false);
+ f.query.refetch=async()=>{f.query.error=null;return {}};retry.props.onPress();await settle();
+ assert.ok(nodes(f.render()).some(n=>n.type==='Sheet'));assert.equal(f.writes.length,0);
+ assert.equal(nodes(f.render()).find(n=>n.type==='Button'&&n.props.variant==='danger').props.disabled,false);
+});
+test('a removed photo in an open confirmation requests refresh rather than throwing or writing',async()=>{
+ const f=fixture();f.button('Remove').props.onPress();f.query.data.keys=['b'];
+ nodes(f.render()).find(n=>n.type==='Button'&&n.props.variant==='danger').props.onPress();await settle();
+ assert.equal(f.writes.length,0);const sheet=nodes(f.render()).find(n=>n.type==='Sheet');
+ assert.ok(nodes(sheet.props.children).some(n=>n.props.label==='Refresh photos'));
+ assert.equal(nodes(sheet.props.children).find(n=>n.props.variant==='danger').props.disabled,true);
+});
+
+
+test('cached gallery denial hides photos and clears an open removal after recovery',async()=>{
+ const f=fixture();f.button('Remove').props.onPress();f.query.error={isAxiosError:true,response:{status:403}};
+ let tree=nodes(f.render());assert.equal(tree.some(n=>['Image','Sheet','EntityImage','ReorderablePhotos'].includes(n.type)),false);
+ f.query.refetch=async()=>{f.query.error=null;return{}};tree.find(n=>n.type==='ErrorState').props.onRetry();await settle();
+ tree=nodes(f.render());assert.equal(tree.some(n=>n.type==='Sheet'),false);assert.equal(tree.filter(n=>n.type==='Image').length,2);assert.equal(f.writes.length,0);
+});
+test('failed parent read locks gallery direct mutations and uploads',async()=>{
+ const f=fixture({parentError:'Offline'});const tree=nodes(f.render());assert.equal(tree.find(n=>n.type==='EntityImage').props.disabled,true);
+ f.button('Make cover').props.onPress();await f.drop(['b','a'],['a','b']);await settle();assert.equal(f.writes.length,0);
 });

@@ -34,6 +34,15 @@ import {
   type BookingChannel,
 } from "../../lib/workerBookingDraft";
 import type { BookingAvailability } from "../../types/booking.types";
+function workerBookingScope() {
+  const state = useOrganization.getState();
+  const worker = state.workerOrganization;
+  return JSON.stringify([
+    useSession.getState().user?.id, state.mode, worker?.id, worker?.worker_id,
+    [...(worker?.permissions ?? [])].sort(),
+    (worker?.branches ?? []).map((item) => item.id).sort(),
+  ]);
+}
 export default function Page() {
   const org = useOrganization((s) => s.workerOrganization),
     t = useT();
@@ -83,9 +92,22 @@ function Form({ org }: { org: WorkerOrganization }) {
     [error, setError] = useState(""),
     [created, setCreated] = useState<OwnBookingCreated | null>(null);
   const flight = useRef(false),
+    mounted = useRef(false),
+    scopeEpoch = useRef(0),
     storageKey = `dation.worker-booking.${user.id}.${org.id}.${org.worker_id}`;
   useEffect(() => {
     let active = true;
+    mounted.current = true;
+    let fingerprint = workerBookingScope();
+    const changed = () => {
+      const next = workerBookingScope();
+      if (next !== fingerprint) {
+        fingerprint = next;
+        scopeEpoch.current += 1;
+      }
+    };
+    const unsubscribeSession = useSession.subscribe(changed);
+    const unsubscribeOrganization = useOrganization.subscribe(changed);
     void SecureStore.getItemAsync(storageKey)
       .then((v) => {
         if (active) {
@@ -100,13 +122,27 @@ function Form({ org }: { org: WorkerOrganization }) {
       });
     return () => {
       active = false;
+      mounted.current = false;
+      scopeEpoch.current += 1;
+      unsubscribeSession();
+      unsubscribeOrganization();
     };
   }, [storageKey, attempt]);
+  function current(version: number, permission = "CREATE_OWN_BOOKING", branchId = branch?.id) {
+    const state = useOrganization.getState();
+    const worker = state.workerOrganization;
+    return mounted.current && version === scopeEpoch.current &&
+      useSession.getState().user?.id === user.id && state.mode === "worker" &&
+      worker?.id === org.id && worker.worker_id === org.worker_id &&
+      worker.permissions.includes(permission) &&
+      (!branchId || worker.branches.some((item) => item.id === branchId));
+  }
+  const [initialSelection] = useState(() => ({ branch: branch?.id, date, channel }));
   useUnsavedChanges(
     !created &&
       !resolvedCreated &&
       !pending &&
-      (service || customer || first || last || email || phone || notes)
+      (service || customer || first || last || email || phone || notes || branch?.id !== initialSelection.branch || date !== initialSelection.date || channel !== initialSelection.channel)
       ? JSON.stringify([
           branch?.id,
           service?.id,
@@ -165,16 +201,19 @@ function Form({ org }: { org: WorkerOrganization }) {
     channel === "WALK_IN"
       ? q.data?.slots[0]
       : q.data?.slots.find((s) => s.starts_at === slot?.id);
-  async function resolveRequest(payload: OwnBookingPayload) {
+  async function resolveRequest(payload: OwnBookingPayload, version: number) {
+    if (!current(version, "CREATE_OWN_BOOKING", payload.branch_id)) return;
     const status = await resolveBookingDraft(
       payload,
       async (body) =>
         (await api.post(`/worker/${org.id}/booking-requests/resolve`, body))
           .data,
       async () => {
-        await SecureStore.deleteItemAsync(storageKey);
+        if (current(version, "CREATE_OWN_BOOKING", payload.branch_id))
+          await SecureStore.deleteItemAsync(storageKey);
       },
     );
+    if (!current(version, "CREATE_OWN_BOOKING", payload.branch_id)) return;
     setPending(null);
     setSlot(null);
     setCustomer(null);
@@ -187,53 +226,64 @@ function Form({ org }: { org: WorkerOrganization }) {
     }
   }
   async function recover() {
-    if (flight.current || !pending) return;
+    const version = scopeEpoch.current;
+    if (flight.current || !pending || !current(version, "CREATE_OWN_BOOKING", pending.branch_id)) return;
     flight.current = true;
     setBusy(true);
     setError("");
     try {
-      await resolveRequest(pending);
+      await resolveRequest(pending, version);
     } catch (e) {
+      if (!current(version)) return;
       setError(
         errorText(e, t("Unable to confirm booking request. Try again.")),
       );
     } finally {
       flight.current = false;
-      setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   }
   async function submit(payload: OwnBookingPayload) {
-    if (flight.current) return;
+    const version = scopeEpoch.current;
+    if (flight.current || !current(version, "CREATE_OWN_BOOKING", payload.branch_id)) return;
     flight.current = true;
     setBusy(true);
     setError("");
+    setPending(payload);
+    let stored = false;
     try {
       await SecureStore.setItemAsync(storageKey, JSON.stringify(payload));
-      setPending(payload);
+      stored = true;
+      if (!current(version, "CREATE_OWN_BOOKING", payload.branch_id)) return;
       const { data } = await api.post<OwnBookingCreated>(
         `/worker/${org.id}/bookings`,
         payload,
       );
+      if (!current(version, "CREATE_OWN_BOOKING", payload.branch_id)) return;
       await SecureStore.deleteItemAsync(storageKey);
+      if (!current(version, "CREATE_OWN_BOOKING", payload.branch_id)) return;
       setPending(null);
       setCreated(data);
       void cache.invalidateQueries({ queryKey: ["worker", org.id] });
     } catch (e) {
+      if (!current(version, "CREATE_OWN_BOOKING", payload.branch_id)) return;
+      if (!stored) setPending(null);
       setError(errorText(e, t("Unable to save. Try again.")));
       if (isAxiosError(e) && shouldResolveBookingFailure(e.response?.status)) {
         try {
-          await resolveRequest(payload);
+          await resolveRequest(payload, version);
         } catch {
           /* Keep the original request until its outcome is confirmed. */
         }
       }
     } finally {
-      setBusy(false);
+      if (mounted.current) setBusy(false);
       flight.current = false;
     }
   }
   async function start() {
-    if (flight.current || !created) return;
+    const version = scopeEpoch.current;
+    if (flight.current || !created || !current(version, "START_OWN_APPOINTMENT")) return;
     flight.current = true;
     setBusy(true);
     setError("");
@@ -241,13 +291,15 @@ function Form({ org }: { org: WorkerOrganization }) {
       await api.patch(`/worker/${org.id}/bookings/${created.id}/status`, {
         status: "IN_PROGRESS",
       });
+      if (!current(version, "START_OWN_APPOINTMENT")) return;
       setCreated({ ...created, status: "IN_PROGRESS" });
       void cache.invalidateQueries({ queryKey: ["worker", org.id] });
     } catch (e) {
-      setError(errorText(e, t("Unable to save. Try again.")));
+      if (current(version, "START_OWN_APPOINTMENT"))
+        setError(errorText(e, t("Unable to save. Try again.")));
     } finally {
       flight.current = false;
-      setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   }
   const filtered = (items: ChoiceItem[], search: string) => ({
@@ -413,6 +465,7 @@ function Form({ org }: { org: WorkerOrganization }) {
             {channel === "PHONE" ? (
               <DateField
                 label={t("Date")}
+                minimumDate={new Date(`${bookingDate(branch?.timezone ?? "UTC")}T00:00:00`)}
                 value={date}
                 onChange={(v) => {
                   setDate(v);
@@ -608,6 +661,7 @@ function Form({ org }: { org: WorkerOrganization }) {
               <>
                 <Field
                   label={t("First name")}
+                  required
                   value={first}
                   onChangeText={setFirst}
                   maxLength={255}

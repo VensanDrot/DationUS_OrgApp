@@ -10,7 +10,7 @@ import { isAxiosError } from "axios";
 import { View, Pressable, ActivityIndicator } from "react-native";
 import { Eye, EyeOff, Check, ArrowRight, Fingerprint } from "lucide-react-native";
 import { AuthLayout } from "../components/AuthLayout";
-import { Muted, Button, Label } from "../components/ui";
+import { Muted, Button, Label, Title } from "../components/ui";
 import { Field } from "../components/Field";
 import { useT } from "../lib/i18n";
 import { signIn, useSession, errorText, unlockWithBiometrics, supportsBiometrics } from "../lib/session";
@@ -64,7 +64,7 @@ export default function Login() {
   if (user && trustNotice)
     return (
       <AuthLayout>
-        <Label>{t("Trusted devices")}</Label>
+        <Title>{t("Trusted devices")}</Title>
         <Muted>{t("You’re signed in, but this device could not be remembered. You may need an email code next time.")}</Muted>
         <Button label={t("Continue")} onPress={() => setTrustNotice(false)} />
       </AuthLayout>

@@ -32,10 +32,11 @@ const all = (n) =>
     : Array.isArray(n)
       ? n.flatMap(all)
       : [n, ...all(n.props?.children)];
-function fixture({ stripe = false, pack = false, compact = false } = {}) {
+function fixture({ stripe = false, pack = false, compact = false, recoveryStatus } = {}) {
   let cursor = 0;
   const hooks = [],
     posts = [];
+  const action = { clearError() {}, org: { id: "org" }, allowed: true, busy: false, uncertain: false };
   const enrollment = {
     id: "e",
     transactions: [
@@ -73,6 +74,8 @@ function fixture({ stripe = false, pack = false, compact = false } = {}) {
     currency: "USD",
     starts_at: "2027-01-01T12:00:00Z",
   };
+  const operation = { busy: false, pending: recoveryStatus ? {url:"original"} : null };
+  const props = { disabled: false, onRetry: undefined };
   const jsx = (type, props) => ({ type, props });
   const deps = {
     react: {
@@ -94,19 +97,14 @@ function fixture({ stripe = false, pack = false, compact = false } = {}) {
     "../lib/money": money,
     "../lib/i18n": { useT: () => (s) => s },
     "../hooks/useWorkspaceAction": {
-      useWorkspaceAction: () => ({
-        clearError() {},
-        org: { id: "org" },
-        allowed: true,
-        busy: false,
-        uncertain: false,
-      }),
+      useWorkspaceAction: () => action,
     },
     "../hooks/useDurablePayment": {
       useDurablePayment: () => ({
-        busy: false,
+        busy: operation.busy,
         ready: true,
-        pending: null,
+        pending: operation.pending,
+        retry: async () => ({ settlement_status: recoveryStatus }),
         error: "",
         submit: async (url, body) => {
           posts.push({ url, body });
@@ -132,7 +130,7 @@ function fixture({ stripe = false, pack = false, compact = false } = {}) {
   const component = load("src/components/EnrollmentActions.tsx", deps);
   const render = () => {
     cursor = 0;
-    return all(component.EnrollmentActions({ enrollment, compact }));
+    return all(component.EnrollmentActions({ enrollment, compact, ...props }));
   };
   const field = (label) => {
     const result = render().find((n) => n.props?.label === label || (label === "Confirm" && ["Record refund", "Refund through Stripe"].includes(n.props?.label)));
@@ -155,7 +153,7 @@ function fixture({ stripe = false, pack = false, compact = false } = {}) {
     await Promise.resolve();
     await Promise.resolve();
   };
-  return { enrollment, posts, field, change, start, submit, render };
+  return { enrollment, posts, field, change, start, submit, render, action, operation, props };
 }
 test("cancelled session refund can be split across its original payments", async () => {
   const f = fixture();
@@ -263,4 +261,65 @@ test("starting another enrollment action clears the previous success feedback", 
   assert.ok(f.render().some(n => typeof n.props?.children === "string" && n.props.children.startsWith("Payment updated")));
   f.field("Manage refunds").props.onPress();
   assert.equal(f.render().some(n => typeof n.props?.children === "string" && n.props.children.startsWith("Payment updated")), false);
+});
+
+
+for (const settlementStatus of ["SUCCEEDED", "PENDING", "FAILED"]) {
+  test(`recovered enrollment refund reports ${settlementStatus} in the result notice`, async () => {
+    const f = fixture({ recoveryStatus: settlementStatus });
+    f.field("Retry the same payment").props.onPress();
+    await Promise.resolve(); await Promise.resolve();
+    assert.ok(f.render().some(node => node.type === "Label" && node.props.children === `Payment updated · ${settlementStatus}`));
+  });
+}
+
+
+for (const status of ["ACTIVE", "PAST_DUE", "PAUSED", "PENDING", "CANCELLED", "COMPLETED"]) {
+  test(`renewal eligibility matches backend for ${status}`, () => {
+    const f = fixture();
+    Object.assign(f.enrollment, { billing_mode: "MEMBERSHIP", status, cycle_ends_at: "2020-01-01T00:00:00Z", cancel_at_cycle_end: false });
+    assert.equal(f.render().some(node => node.props?.label === "Renew cycle"), ["ACTIVE", "PAST_DUE"].includes(status));
+  });
+}
+
+for (const pack of [true, false]) {
+  test(`${pack ? "visit pack requires full balance" : "course permits partial payment"} before submission`, () => {
+    const f = fixture({ pack }); f.enrollment.balance_cents = 10000;
+    f.field("Record payment").props.onPress();
+    assert.equal(f.render().some(node => node.type === "Muted" && node.props.children === "Visit packs require one full upfront payment."), pack);
+    f.change("Amount (USD)", "50"); f.change("I confirm the details above.", true);
+    const submit = () => f.render().filter(node => node.props?.label === "Record payment").at(-1);
+    assert.equal(submit().props.disabled, pack);
+    if (pack) { submit().props.onPress(); assert.equal(f.posts.length, 0); }
+    f.change("Amount (USD)", "100"); f.change("I confirm the details above.", true);
+    assert.equal(submit().props.disabled, false);
+    f.change("Amount (USD)", "101"); f.change("I confirm the details above.", true);
+    assert.equal(submit().props.disabled, true);
+  });
+}
+
+test("uncertain status action can close after refresh guidance but cannot submit again or close while busy", () => {
+  const f = fixture(); f.field("Pause").props.onPress();
+  f.change("Reason", "Requested pause"); f.change("I confirm the details above.", true);
+  f.action.uncertain = true;
+  assert.equal(f.field("Confirm pause").props.disabled, true);
+  f.action.busy = true;
+  assert.equal(f.field("Keep enrollment").props.disabled, true);
+  f.field("Keep enrollment").props.onPress();
+  assert.ok(f.render().some(node => node.type === "Sheet"));
+  f.action.busy = false;
+  assert.equal(f.field("Keep enrollment").props.disabled, false);
+  f.field("Keep enrollment").props.onPress();
+  assert.equal(f.render().some(node => node.type === "Sheet"), false);
+  assert.equal(f.action.uncertain, true);
+});
+
+test("active durable request retains locked refund sheet, while uncertain recovery retains the existing summary flow", () => {
+ const f=fixture();f.start();f.operation.pending={url:"original"};f.operation.busy=true;
+ let tree=f.render();assert.equal(tree.find(n=>n.type==="Sheet").props.busy,true);assert.equal(f.field("Reason").props.editable,false);assert.equal(f.field("Cancel").props.disabled,true);
+ f.operation.busy=false;assert.equal(f.render().some(n=>n.type==="Sheet"),false);assert.ok(f.field("Retry the same payment"));
+});
+test("in-sheet enrollment Retry preserves refund draft and targets parent recovery", () => {
+ const f=fixture();f.start();let retries=0;f.props.disabled=true;f.props.onRetry=()=>retries++;
+ const sheet=f.render().find(n=>n.type==="Sheet");const retry=all(sheet).find(n=>n.type==="Button"&&n.props.label==="Retry");assert.ok(retry);retry.props.onPress();assert.equal(retries,1);assert.equal(f.field("Reason").props.value,"Cancelled session");assert.equal(f.field("Reason").props.editable,false);f.props.disabled=false;assert.equal(f.field("Reason").props.editable,true);
 });

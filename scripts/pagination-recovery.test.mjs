@@ -42,3 +42,15 @@ test("stale-page recovery cannot navigate while loading", () => {
   (first.props.onClick || first.props.onPress)();
   assert.deepEqual(calls, []);
 });
+
+
+test('merged directory summary reports actual visible people and preserves next-page navigation',()=>{
+ const calls=[];const tree=walk(render({page:1,pageSize:20,total:23,busy:false,summaryText:'People on this page: 21',onChange:p=>calls.push(p)}));
+ assert.ok(tree.some(n=>n.props?.children==='People on this page: 21'));
+ assert.equal(tree.some(n=>typeof n.props?.children==='string'&&n.props.children.startsWith('Showing ')),false);
+ tree.find(n=>n.props?.accessibilityLabel==='Next page').props.onPress();assert.deepEqual(calls,[2]);
+});
+
+test('compact pagination exposes a spoken page count instead of a slash-only label',()=>{
+ const tree=render({page:2,pageSize:25,total:100,onChange(){},busy:false});assert.ok(walk(tree).some(n=>n.props?.accessibilityLabel==='Page 2 of 4'));
+});

@@ -14,10 +14,14 @@ import type { ClassEnrollment } from "../types/class-enrollment.types";
 export function EnrollmentReview({
   enrollment: e,
   sessionId,
+  disabled = false,
+  onRetry,
   onClose,
 }: {
   enrollment: ClassEnrollment;
   sessionId: string;
+  disabled?: boolean;
+  onRetry?: () => void;
   onClose: () => void;
 }) {
   const org = useOrganization((s) => s.organization)!,
@@ -33,7 +37,7 @@ export function EnrollmentReview({
       return cents === undefined ? "" : (cents / 100).toFixed(2);
     });
   const [initialAmount]=useState(amount),[closeRequest,setCloseRequest]=useState<(()=>void)|null>(null);
-  const dirty=!!reason||!eligible||revoked||amount!==initialAmount,locked=action.busy||action.uncertain||!action.allowed;
+  const dirty=!!reason||!eligible||revoked||amount!==initialAmount,locked=disabled||action.busy||action.uncertain||!action.allowed;
   useUnsavedChanges(dirty?JSON.stringify({reason,eligible,revoked,amount}):null,action.busy);
   const requestClose=(dismiss:()=>void)=>{if(action.busy)return;if(dirty)setCloseRequest(()=>()=>dismiss());else dismiss();};
   const cents = Math.round(Number(amount) * 100),
@@ -55,6 +59,8 @@ export function EnrollmentReview({
       onClose={onClose}
       beforeClose={requestClose}
     >{dismiss=><>
+      {disabled ? <Label accessibilityRole="alert">{t("Unable to load. Try again.")}</Label> : null}
+      {disabled && onRetry ? <Button label={t("Retry")} variant="outline" disabled={action.busy} onPress={onRetry} /> : null}
       {closeRequest?<View style={{gap:12}}><Label accessibilityRole="alert">{t("Discard changes?")}</Label><Button label={t("Keep editing")} onPress={()=>setCloseRequest(null)}/><Button variant="danger" label={t("Discard changes")} disabled={action.busy} onPress={closeRequest}/></View>:null}
       <Muted>
         {t("Session")}: {enrollmentSessionLabel(e,sessionId,locale)}

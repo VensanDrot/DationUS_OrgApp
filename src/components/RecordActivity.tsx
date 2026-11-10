@@ -1,3 +1,4 @@
+import { usePaginatedQuery } from "../hooks/usePaginatedQuery";
 import { ServiceAuditHistory } from "./ServiceAuditHistory";
 import { ReviewsPanel } from "./ReviewsPanel";
 import {
@@ -6,7 +7,6 @@ import {
 } from "../lib/serviceHistory";
 import { usePreferences } from "../lib/preferences";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { api, errorText } from "../lib/session";
 import { useOrganization } from "../lib/organizations";
 import { useT } from "../lib/i18n";
@@ -34,7 +34,7 @@ function HistoryActivity({
     org = useOrganization((s) => s.organization)!,
     [page, setPage] = useState(1),
     locale = usePreferences((s) => s.locale);
-  const q = useQuery({
+  const q = usePaginatedQuery({
     queryKey: ["org", org.id, kind, id, reviews ? "reviews" : "history", page],
     queryFn: async ({ signal }) =>
       (
@@ -64,7 +64,7 @@ function HistoryActivity({
           signal,
         })
       ).data,
-  });
+  }, page, setPage, ["org", org.id, kind, id, reviews ? "reviews" : "history"]);
   return (
     <Card>
       <Label>{t(reviews ? "Reviews" : "Change history")}</Label>
@@ -156,10 +156,10 @@ function HistoryActivity({
       <Pagination
         total={q.data?.total ?? 0}
         pageSize={20}
-        page={page}
-        hasMore={!!q.data && page * 20 < q.data.total}
+        page={q.displayPage}
+        hasMore={!!q.data && q.displayPage * 20 < q.data.total}
         busy={q.isFetching}
-        onChange={setPage}
+        onChange={q.changePage}
         onRefresh={() => void q.refetch()}
       />
     </Card>

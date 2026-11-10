@@ -1,9 +1,9 @@
 import { SheetPresence } from "../components/SheetPresence";
-import { create as axiosCreate } from "axios";
+import { create as axiosCreate, isAxiosError } from "axios";
 import { pickImage, type SelectedImage } from "../lib/pickImage";
 import { imageUpload, type UploadTicket } from "../lib/imageUpload";
 import { useState } from "react";
-import { Image, Pressable, View } from "react-native";
+import { Image, Pressable, View, processColor } from "react-native";
 import { Pencil, Trash2, Tags, Plus } from "lucide-react-native";
 import { useQuery } from "@tanstack/react-query";
 import { OrganizationGate } from "../components/OrganizationGate";
@@ -59,9 +59,10 @@ function Categories() {
     queryFn: async ({ signal }) =>
       (await api.get<ServiceCategory[]>(prefix, { signal })).data,
   });
-  const items = ordered(q.data ?? []),
+  const accessDenied = isAxiosError(q.error) && [401, 403].includes(q.error.response?.status ?? 0);
+  const items = ordered(accessDenied ? [] : q.data ?? []),
     can = (p: string) => permits(org, [p], true),
-    locked = action.busy || action.uncertain || !!edit || !!remove;
+    locked = !!q.error || action.busy || action.uncertain || !!edit || !!remove;
   const reorder = async (keys: string[], expected: string[]) => {
     await action.run(async () => {
       const latest = ordered(
@@ -94,7 +95,7 @@ function Categories() {
   };
   return (
     <Screen
-      onRefresh={locked || dragging ? undefined : () => void q.refetch()}
+      onRefresh={() => { if (!action.busy && !action.uncertain && !edit && !remove && !dragging) void q.refetch(); }}
       refreshing={q.isRefetching}
     >
       <View style={{gap:12}}>
@@ -110,14 +111,15 @@ function Categories() {
           "Drag rows to change order. These start from our defaults — rename, recolor, or remove any of them.",
         )}
       >
-        {q.isPending ? (
-          <LoadingState />
-        ) : q.error ? (
+        {q.error ? (
           <ErrorState
             message={errorText(q.error, t("Unable to load. Try again."))}
             onRetry={() => void q.refetch()}
           />
-        ) : !items.length ? (
+        ) : null}
+        {q.isPending ? (
+          <LoadingState />
+        ) : accessDenied || (q.error && !items.length) ? null : !items.length ? (
           <EmptyState
             title={t("No categories yet")}
             description={t("Create a category to group your services.")}
@@ -197,8 +199,9 @@ function Categories() {
         )}
         <ActionFeedback action={action} />
       </Card>
-      <SheetPresence>{edit ? (
+      <SheetPresence>{edit && !accessDenied ? (
         <CategoryEditor
+          loadError={q.error ? errorText(q.error, t("Unable to load. Try again.")) : undefined}
           category={edit === "new" ? undefined : edit}
           current={
             edit === "new" ? undefined : q.data?.find((c) => c.id === edit.id)
@@ -209,15 +212,20 @@ function Categories() {
           onClose={() => setEdit(null)}
         />
       ) : null}</SheetPresence>
-      <SheetPresence>{remove ? (
+      <SheetPresence>{remove && !accessDenied ? (
         <FormSheet
           title="Remove category?"
+          submitLabel="Remove category"
+          submitVariant="danger"
+          cancelLabel="Cancel"
+          disabled={!!q.error}
+          summary={<><Label style={{ fontWeight: "600" }}>{remove.name}</Label>{q.error ? <ErrorState message={errorText(q.error, t("Unable to load. Try again."))} onRetry={() => void q.refetch()} /> : null}</>}
           description="Services using it will have no category."
           permissions={["DELETE_SERVICE"]}
           wide
           fields={[]}
           onClose={() => setRemove(null)}
-          write={() => api.delete(`${prefix}/${remove.id}`)}
+          write={() => { if (q.error) throw new LocalValidationError(t("Unable to load. Try again.")); return api.delete(`${prefix}/${remove.id}`); }}
         />
       ) : null}</SheetPresence>
     </Screen>
@@ -225,11 +233,13 @@ function Categories() {
 }
 function CategoryEditor({
   category: initialCategory,
+  loadError,
   current,
   refresh,
   onClose,
 }: {
   category?: ServiceCategory;
+  loadError?: string;
   current?: ServiceCategory;
   refresh: () => Promise<void>;
   onClose: () => void;
@@ -253,7 +263,7 @@ function CategoryEditor({
       dirty ? fingerprint : null,
       action.busy || imageBusy,
     ),
-    locked = action.busy || action.uncertain || imageBusy;
+    locked = !!loadError || action.busy || action.uncertain || imageBusy;
   const refreshImage = async () => {
     await refresh();
     if (!initialCategory && category) {
@@ -279,6 +289,7 @@ function CategoryEditor({
       onClose={onClose}
       beforeClose={(dismiss) => requestLeave(() => dismiss())}
     >
+      {loadError ? <ErrorState message={loadError} onRetry={() => void refresh().catch(() => {})} /> : null}
       <Muted>
         {t(
           "Category changes affect service filters and client-facing grouping.",
@@ -313,16 +324,18 @@ function CategoryEditor({
                 purpose: "logo",
               }}
               imageUrl={current ? current.image_url : category.image_url}
-              disabled={action.busy || action.uncertain}
+              disabled={!!loadError || action.busy || action.uncertain}
               onBusyChange={setImageBusy}
               refresh={refreshImage}
               removeImage={async () => {
+                if (loadError) throw new LocalValidationError(loadError);
                 await api.patch(
                   `/orgs/${action.org.id}/service-categories/${category.id}`,
                   { image_url: null },
                 );
               }}
               authorize={async () => {
+                if (loadError) throw new LocalValidationError(loadError);
                 const state = useOrganization.getState();
                 if (
                   useSession.getState().user?.id !== action.user.id ||
@@ -395,9 +408,10 @@ function CategoryEditor({
           />
           <Field
             label={t("Color")}
+            helperText={color.trim() && processColor(color.trim()) == null ? t("Enter a valid color, such as #6366f1.") : undefined}
             value={color}
             onChangeText={setColor}
-            maxLength={7}
+            maxLength={20}
             editable={!locked}
           />
           <ActionFeedback action={action} />
@@ -416,10 +430,10 @@ function CategoryEditor({
               disabled={
                 locked ||
                 !name.trim() ||
-                (!!color && !/^#[0-9a-f]{6}$/i.test(color))
+                color.trim().length > 20 || (color.trim() !== "" && processColor(color.trim()) == null)
               }
               onPress={() =>
-                void action
+                !locked && !!name.trim() && color.trim().length <= 20 && (!color.trim() || processColor(color.trim()) != null) && void action
                   .run(() =>
                     category
                       ? api.patch(
@@ -510,7 +524,7 @@ function CategoryEditor({
           </View>
         </>
       ) : category ? (
-        <OrganizationTranslations
+        <OrganizationTranslations readOnly={!!loadError}
           orgId={action.org.id}
           entityType="SERVICE_CATEGORY"
           entityId={category.id}

@@ -63,7 +63,7 @@ export default function OpenAppLink() {
   return <Screen maxWidth={640}><Title>{t("Open in Dation")}</Title><Muted>{t("Choose a workspace to open this link.")}</Muted>
     {error?<><Muted>{error}</Muted><Button label={t("Retry")} onPress={()=>{setError("");setRetry(v=>v+1);}}/></>:null}
     {!currentAccess&&!error?<Muted>{t("Loading…")}</Muted>:null}
-    {currentAccess && !available.length?<Muted>{t("Your role does not have access to this page.")}</Muted>:null}
+    {currentAccess && !error && !available.length?<Muted>{t("Your role does not have access to this page.")}</Muted>:null}
     {available.map(org=><Button key={org.id} label={org.company_name} disabled={busy} onPress={()=>openOrganization(org)}/>)}
     <Button variant="ghost" label={t("Back to workspace")} onPress={()=>router.replace("/")}/>
   </Screen>;

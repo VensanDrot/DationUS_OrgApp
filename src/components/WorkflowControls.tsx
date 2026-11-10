@@ -17,6 +17,7 @@ export function WorkflowPicker({
   branchId,
   recovery = false,
   placeholder,
+  disabled = false,
 }: {
   orgId: string;
   kind: string;
@@ -26,9 +27,11 @@ export function WorkflowPicker({
   branchId?: string;
   recovery?: boolean;
   placeholder?: string;
+  disabled?: boolean;
 }) {
   return (
     <Choice
+      disabled={disabled}
       label={label}
       placeholder={placeholder}
       minSearchLength={kind === "customer" ? 2 : 0}
@@ -77,6 +80,7 @@ export function OptionPicker({
   const [open, setOpen] = useState(false),
     { colors } = useTheme(),
     list = useRef<ScrollView>(null);
+  if (disabled && open) setOpen(false);
   const selected = options.find((o) => o.value === value);
   return (
     <View style={{ gap: 6 }}>
@@ -109,7 +113,7 @@ export function OptionPicker({
         <ChevronDown size={16} color={colors["text-muted"]} />
       </Pressable>
       <SheetPresence>
-        {open ? (
+        {open && !disabled ? (
           <Sheet title={label} onClose={() => setOpen(false)}>
             {(dismiss) => (
               <ScrollView

@@ -3,6 +3,7 @@ import { CustomerWorkspace } from "../../../components/CustomerWorkspace";
 import { BranchEditor } from "../../../components/BranchEditor";
 import { TabPanel } from "../../../components/TabPanel";
 import { useState } from "react";
+import { isAxiosError } from "axios";
 import { PaymentPolicyOverride } from "../../../components/PaymentPolicyOverride";
 import { BranchTools } from "../../../components/BranchTools";
 import {
@@ -18,7 +19,7 @@ import { RelatedBookings } from "../../../components/RelatedBookings";
 import { ServicePrice } from "../../../components/ServicePrice";
 import { LoadingState } from "../../../components/LoadingState";
 import { ServiceAssignments } from "../../../components/ServiceAssignments";
-import { PageHeader, Tabs } from "../../../components/PageElements";
+import { PageHeader, Tabs, ErrorState } from "../../../components/PageElements";
 import { router, useLocalSearchParams } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { api, errorText, useSession } from "../../../lib/session";
@@ -75,7 +76,10 @@ function Details({ kind, id }: { kind: DirectoryKind; id: string }) {
   const user = useSession((s) => s.user)!;
   const t = useT();
   const q = useQuery({
-    queryKey: ["org", org.id, user.id, kind, id],
+    queryKey: ["org", org.id, user.id, kind, id, {
+      branchScope: org.branch_scope ? [...org.branch_scope].sort() : null,
+      permissions: [...(org.effective_permissions ?? [])].sort(),
+    }],
     queryFn: async ({ signal }) =>
       (
         await api.get<CustomerDetail | ServiceDetail | Branch | Worker>(
@@ -84,7 +88,8 @@ function Details({ kind, id }: { kind: DirectoryKind; id: string }) {
         )
       ).data,
   });
-  const r = q.data;
+  const denied = isAxiosError(q.error) && [401, 403].includes(q.error.response?.status ?? 0);
+  const r = denied ? undefined : q.data;
   const [tab, setTab] = useState("overview");
   const items = [
     { value: "overview", label: t("Overview") },
@@ -186,9 +191,10 @@ function Details({ kind, id }: { kind: DirectoryKind; id: string }) {
       {r ? <Tabs value={tab} onChange={setTab} items={items} /> : null}
       {q.isPending ? <LoadingState /> : null}
       {q.error ? (
-        <Label accessibilityRole="alert">
-          {errorText(q.error, t("Unable to load. Try again."))}
-        </Label>
+        <ErrorState
+          message={errorText(q.error, t("Unable to load. Try again."))}
+          onRetry={() => void q.refetch()}
+        />
       ) : null}
       {r &&
       (kind === "services" || kind === "branches") &&
@@ -378,6 +384,7 @@ function Details({ kind, id }: { kind: DirectoryKind; id: string }) {
           <RelatedBookings key={r.id} customerId={r.id} />
         ) : null}
       </TabPanel>
+      {!q.error ? (
       <Button
         secondary
         label={t("Refresh")}
@@ -386,6 +393,7 @@ function Details({ kind, id }: { kind: DirectoryKind; id: string }) {
           void q.refetch();
         }}
       />
+      ) : null}
     </Screen>
   );
 }

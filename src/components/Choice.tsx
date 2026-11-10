@@ -1,3 +1,4 @@
+import { usePaginatedQuery } from "../hooks/usePaginatedQuery";
 import { Pagination } from "./ListControls";
 import { LoadingState } from "./LoadingState";
 import { ChevronDown, Check } from "lucide-react-native";
@@ -13,7 +14,6 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useQuery } from "@tanstack/react-query";
 import { Label, Button, Muted } from "./ui";
 import { Field } from "./Field";
 import { useTheme } from "../design/theme";
@@ -167,11 +167,11 @@ function Choices({
   const [draft, setDraft] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const q = useQuery({
+  const q = usePaginatedQuery({
     queryKey: [...queryKey, search, page],
     queryFn: () => load(search, page),
     enabled: !searchable || search.trim().length >= minSearchLength,
-  });
+  }, page, setPage, [...queryKey, search]);
   const submitSearch = () => {
     Keyboard.dismiss();
     setSearch(draft.trim());
@@ -256,7 +256,7 @@ function Choices({
         }
       />
       <View style={{ gap: 10, flexShrink: 0 }}>
-        <Pagination page={page} hasMore={!!q.data?.has_more} busy={q.isFetching} onChange={setPage}/>
+        <Pagination page={q.displayPage} hasMore={!!q.data?.has_more} busy={q.isFetching} onChange={q.changePage}/>
         <Button secondary label={t("Close")} onPress={() => close()} />
       </View>
     </SafeAreaView>

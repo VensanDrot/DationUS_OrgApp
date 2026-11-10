@@ -20,9 +20,13 @@ import type { ClassEnrollment } from "../types/class-enrollment.types";
 export function EnrollmentActions({
   enrollment: e,
   compact = false,
+  disabled = false,
+  onRetry,
 }: {
   enrollment: ClassEnrollment;
   compact?: boolean;
+  disabled?: boolean;
+  onRetry?: () => void;
 }) {
   const locale = usePreferences(s => s.locale), {colors, dark} = useTheme();
   const Container = compact ? View : Card;
@@ -50,6 +54,7 @@ export function EnrollmentActions({
       !!e.online_collection_active ||
       !!e.stripe_subscription_id?.startsWith("sub_"),
     busy = action.busy || op.busy,
+    locked = disabled || busy || action.uncertain,
     base = `/orgs/${action.org.id}/class-enrollments/${e.id}`;
   const rows = e.transactions.filter(
       (p) =>
@@ -84,7 +89,7 @@ export function EnrollmentActions({
       deadline <= new Date(e.starts_at);
   const valid =
     mode === "payment"
-      ? cents !== null && cents > 0 && cents <= e.balance_cents
+      ? cents !== null && cents > 0 && cents <= e.balance_cents && (!pack || cents === e.balance_cents)
       : mode === "refund"
         ? !!row &&
           refundCents !== null &&
@@ -102,6 +107,7 @@ export function EnrollmentActions({
           ? validDeadline && reason.trim().length >= 3
           : reason.trim().length >= 3;
   const begin = (m: string) => {
+    if (locked) return;
     setNotice("");
     action.clearError();
     setMode(m);
@@ -116,7 +122,7 @@ export function EnrollmentActions({
     setOverride(false);
   };
   async function submit() {
-    if (!confirmed || !valid) return;
+    if (locked || !confirmed || !valid) return;
     if (mode === "payment" || mode === "refund") {
       const result = await op.submit(
         base + (mode === "payment" ? "/payments" : "/refunds"),
@@ -163,6 +169,7 @@ export function EnrollmentActions({
   if (!action.allowed) return null;
   return (
     <Container style={compact ? {gap: 12} : undefined}>
+      {disabled ? <Label accessibilityRole="alert">{t("Unable to load. Try again.")}</Label> : null}
       {!compact ? <Label>{t("Enrollment actions")}</Label> : null}
       {notice ? <Label>{notice}</Label> : null}
       <ActionFeedback action={action} />
@@ -180,10 +187,13 @@ export function EnrollmentActions({
           <Button
             label={t("Retry the same payment")}
             loading={busy}
+            disabled={locked}
             onPress={() =>
-              void op.retry().then((result) => {
+              !locked && void op.retry().then((result) => {
                 if (result) {
-                  setNotice(t("Payment updated"));
+                  setNotice(
+                    `${t("Payment updated")}${result.settlement_status ? ` · ${t(String(result.settlement_status))}` : ""}`,
+                  );
                   setMode(null);
                 }
               })
@@ -198,7 +208,7 @@ export function EnrollmentActions({
             <Button
               variant="outline"
               label={t("Record payment")}
-              disabled={busy || !op.ready}
+              disabled={locked || !op.ready}
               onPress={() => begin("payment")}
             />
           ) : null}
@@ -206,18 +216,20 @@ export function EnrollmentActions({
             <Button
               variant="outline"
               label={t("Manage refunds")}
-              disabled={busy || !op.ready}
+              disabled={locked || !op.ready}
               onPress={() => begin("refund")}
             />
           ) : null}
           {!online &&
           e.billing_mode === "MEMBERSHIP" &&
+          ["ACTIVE", "PAST_DUE"].includes(e.status) &&
           e.cycle_ends_at &&
           new Date(e.cycle_ends_at) <= new Date() &&
           !e.cancel_at_cycle_end ? (
             <Button
               variant="outline"
               label={t("Renew cycle")}
+              disabled={locked}
               onPress={() => begin("RENEW")}
             />
           ) : null}
@@ -228,12 +240,14 @@ export function EnrollmentActions({
                 <Button
                   variant="outline"
                   label={t("Keep enrollment")}
+              disabled={locked}
                   onPress={() => begin("UNDO_CANCEL")}
                 />
               ) : (
                 <Button
                   variant="outline"
                   label={t(compact ? "Cancel" : "Cancel enrollment")}
+                  disabled={locked}
                   onPress={() => begin("CANCEL")}
                 />
               )}
@@ -241,6 +255,7 @@ export function EnrollmentActions({
                 <Button
                   variant="outline"
                   label={t(e.status === "PAUSED" ? "Resume" : "Pause")}
+                  disabled={locked}
                   onPress={() =>
                     begin(e.status === "PAUSED" ? "RESUME" : "PAUSE")
                   }
@@ -256,6 +271,7 @@ export function EnrollmentActions({
             <Button
               variant="outline"
               label={t("Extend payment deadline")}
+              disabled={locked}
               onPress={() => begin("deadline")}
             />
           ) : null}
@@ -263,13 +279,13 @@ export function EnrollmentActions({
       )}
       {compact && e.transactions.length ? <View style={{flexDirection: "row", flexWrap: "wrap", gap: 8}}>
         {e.transactions.map(transaction => <View key={transaction.id} style={{flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: colors["surface-soft"]}}>
-          <Muted style={{fontSize: 12, lineHeight: 16}}>{transaction.type === "REFUND" ? t("Refund") : transaction.channel === "ONLINE_CHECKOUT" && transaction.provider === "STRIPE" ? "Stripe" : t(transaction.method)} · {new Intl.NumberFormat(locale, {style:"currency",currency:transaction.currency}).format(transaction.amount_cents / 100)}{transaction.settlement_status !== "SUCCEEDED" ? ` · ${t(transaction.settlement_status)}` : ""}</Muted>
-          {rows.some(row => row.id === transaction.id) && (!pack || (e.credits_granted ?? 0) > e.credits_used + e.refunded_visits) ? <Button variant="ghost" label={t("Refund")} disabled={busy || !op.ready || !!op.pending} onPress={() => {
+          <Muted style={{fontSize: 12, lineHeight: 16}}>{transaction.type === "REFUND" ? t("Refund") : transaction.channel === "ONLINE_CHECKOUT" && transaction.provider === "STRIPE" ? "Stripe" : t(transaction.method)} · {new Intl.NumberFormat(locale, {style:"currency",currency:transaction.currency}).format(transaction.amount_cents / 100)}{transaction.type === "REFUND" ? ` · ${t(transaction.settlement_status === "FAILED" ? "Refund failed" : transaction.settlement_status === "SUCCEEDED" ? "Refund completed" : "Refund pending")}` : transaction.settlement_status !== "SUCCEEDED" ? ` · ${t(transaction.settlement_status.toLowerCase())}` : ""}</Muted>
+          {rows.some(row => row.id === transaction.id) && (!pack || (e.credits_granted ?? 0) > e.credits_used + e.refunded_visits) ? <Button variant="ghost" label={t("Refund")} disabled={locked || !op.ready || !!op.pending} onPress={() => {
             begin("refund"); setPayment(transaction.id); setRefundMethod(transaction.method); setAmount((transaction.refundable_cents / 100).toFixed(2));
           }} /> : null}
         </View>)}
       </View> : null}
-      <SheetPresence>{mode && !op.pending ? (
+      <SheetPresence>{mode && (!op.pending || op.busy) ? (
         <Sheet
           title={t(
             mode === "payment"
@@ -283,6 +299,8 @@ export function EnrollmentActions({
           busy={busy}
           onClose={() => setMode(null)}
         >
+          {disabled ? <Label accessibilityRole="alert">{t("Unable to load. Try again.")}</Label> : null}
+          {disabled && onRetry ? <Button label={t("Retry")} variant="outline" disabled={busy} onPress={onRetry} /> : null}
           <Muted>{[e.customer?.first_name, e.customer?.last_name].filter(Boolean).join(" ")} · {e.service?.name}</Muted>
           {statusAction ? <Muted>{t("A reason is required and retained in the enrollment audit trail.")}</Muted> : null}
           {mode === "payment" ? (
@@ -292,7 +310,9 @@ export function EnrollmentActions({
                   "Record money already received. This does not charge a card.",
                 )}
               </Muted>
+              {pack ? <Muted>{t("Visit packs require one full upfront payment.")}</Muted> : null}
               <Field
+                editable={!locked}
                 label={`${t("Amount")} (${e.currency})`}
                 value={amount}
                 onChangeText={(v) => {
@@ -302,6 +322,7 @@ export function EnrollmentActions({
                 keyboardType="decimal-pad"
               />
               <OptionPicker
+                disabled={locked}
                 label={t("Method")}
                 value={method}
                 onChange={(v) => {
@@ -318,6 +339,7 @@ export function EnrollmentActions({
           {mode === "refund" ? (
             <>
               <OptionPicker
+                disabled={locked}
                 label={t("Payment")}
                 value={payment}
                 onChange={(id) => {
@@ -352,6 +374,7 @@ export function EnrollmentActions({
               </Muted>
               {pack ? (
                 <Field
+                editable={!locked}
                   label={t("Visits to refund")}
                   value={visits}
                   onChangeText={(v) => {
@@ -362,6 +385,7 @@ export function EnrollmentActions({
                 />
               ) : e.course_refunds_due.length ? (
                 <OptionPicker
+                disabled={locked}
                   label={t("Cancelled session")}
                   value={session}
                   onChange={(id) => {
@@ -390,6 +414,7 @@ export function EnrollmentActions({
               ) : null}
               {!pack ? (
                 <Field
+                editable={!locked}
                   label={`${t("Refund amount")} (${e.currency})`}
                   value={amount}
                   onChangeText={(v) => {
@@ -408,6 +433,7 @@ export function EnrollmentActions({
           ) : null}
           {mode === "refund" && row && !stripeRefund ? (
             <OptionPicker
+                disabled={locked}
               label={t("Refund method")}
               value={refundMethod}
               onChange={(v) => {
@@ -424,6 +450,7 @@ export function EnrollmentActions({
             <>
               <Muted>{Intl.DateTimeFormat().resolvedOptions().timeZone}</Muted>
               <DateField
+                disabled={locked}
                 label={t("Date")}
                 value={date}
                 onChange={(v) => {
@@ -432,6 +459,7 @@ export function EnrollmentActions({
                 }}
               />
               <TimeField
+                disabled={locked}
                 label={t("Time")}
                 value={time}
                 onChange={(v) => {
@@ -445,6 +473,7 @@ export function EnrollmentActions({
             <>
               <Card style={{ backgroundColor: colors["surface-muted"] }}>
               <CheckField
+                disabled={locked}
                 label={t("Cancel at cycle end")}
                 value={cycleEnd}
                 onChange={(v) => {
@@ -456,6 +485,7 @@ export function EnrollmentActions({
               </Card>
               <Card style={{ borderColor: dark ? "#78350f" : "#fcd34d", backgroundColor: dark ? "rgba(69, 26, 3, 0.3)" : "#fffbeb" }}>
               <CheckField
+                disabled={locked}
                 label={t("Override minimum commitment if active")}
                 value={override}
                 onChange={(v) => {
@@ -469,6 +499,7 @@ export function EnrollmentActions({
           ) : null}
           {statusAction ? <Muted>{t("Paused or past-due enrollments keep reserved seats and credits, but attendance is blocked. Cancellation releases future reservations when it takes effect. Refunds must be handled separately.")}</Muted> : null}
           <Field
+                editable={!locked}
             label={t(mode === "payment" ? "Note" : "Reason")}
             value={reason}
             onChangeText={(v) => {
@@ -480,6 +511,7 @@ export function EnrollmentActions({
             maxLength={500}
           />
           <CheckField
+                disabled={locked}
             label={t("I confirm the details above.")}
             value={confirmed}
             onChange={setConfirmed}
@@ -489,11 +521,11 @@ export function EnrollmentActions({
             <Label accessibilityRole="alert">{op.error}</Label>
           ) : null}
           <View style={{ flexDirection: "row", justifyContent: "flex-end", flexWrap: "wrap", gap: 8 }}>
-          <Button label={t(statusAction ? "Keep enrollment" : "Cancel")} variant="secondary" disabled={busy || action.uncertain} onPress={() => { if (!busy && !action.uncertain) setMode(null); }} />
+          <Button label={t(statusAction ? "Keep enrollment" : "Cancel")} variant="secondary" disabled={busy} onPress={() => { if (!busy) setMode(null); }} />
           <Button
             label={t(mode === "payment" ? "Record payment" : mode === "refund" ? (stripeRefund ? "Refund through Stripe" : "Record refund") : mode === "deadline" ? "Save changes" : statusAction ? statusSubmit : "Confirm")}
             loading={busy}
-            disabled={!valid || !confirmed || action.uncertain}
+            disabled={locked || !valid || !confirmed}
             onPress={() => void submit()}
           />
           </View>

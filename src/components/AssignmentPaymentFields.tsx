@@ -18,10 +18,12 @@ import { ActionFeedback } from "./ActionFeedback";
 
 export function AssignmentPaymentFields({
   service,
+  readOnly = false,
   branchId,
   workerId,
 }: {
   service: ServiceDetail;
+  readOnly?: boolean;
   branchId: string;
   workerId?: string;
 }) {
@@ -37,7 +39,7 @@ export function AssignmentPaymentFields({
         service={service}
         branchId={branchId}
         workerId={workerId}
-        disabled={!allowed}
+        disabled={readOnly || !allowed}
       />
       {!workerId ? <Muted>{t("This price applies to every worker here unless a worker has a specific price.")}</Muted> : null}
     </View>
@@ -113,7 +115,7 @@ function InlinePrice({
           }
           loading={action.busy}
           onPress={() =>
-            void action
+            !locked && void action
               .run(async () => {
                 const rows = (
                   await api.get<ServicePriceRow[]>(

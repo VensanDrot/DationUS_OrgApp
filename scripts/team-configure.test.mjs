@@ -246,3 +246,18 @@ test("leaving worker profile after discard clears the draft while keeping a tab 
  tree=f.render("schedule");assert.equal(f.find(tree,"TabPanel").props.value,"schedule");assert.ok(f.find(tree,"SecondaryPanel"));f.runEffects();
  tree=f.render();assert.equal(f.find(tree,"Field","Profession").props.value,"Stylist");assert.equal(f.find(tree,"Button","Save changes").props.disabled,true);assert.equal(f.writes.length,0);
 });
+
+test("worker lifecycle confirmations name the action and Cancel closes without writing", async () => {
+  for (const label of ["Remove worker", "Deactivate"]) {
+    const f = fixture("workers");
+    f.find(f.render(), "Button", label).props.onPress();
+    const sheet = f.find(f.render(), "Sheet");
+    assert.ok(sheet);
+    assert.ok(f.find(sheet, "Button", label));
+    assert.equal(f.writes.length, 0);
+    f.find(sheet, "Button", "Cancel").props.onPress();
+    await flush();
+    assert.equal(f.find(f.render(), "Sheet"), undefined);
+    assert.equal(f.writes.length, 0);
+  }
+});

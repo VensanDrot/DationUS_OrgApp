@@ -37,6 +37,7 @@ function nodes(node) {
 }
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 function harness(path, component, props) {
+  const categoryQuery = { data: [], isPending: false, error: null };
   const states = [],
     refs = [],
     events = [],
@@ -78,7 +79,7 @@ function harness(path, component, props) {
       router: { push: (x) => events.push(x), replace: (x) => events.push(x) },
     },
     "@tanstack/react-query": {
-      useQuery: () => ({ data: [], isPending: false }),
+      useQuery: (options) => options.queryKey.includes("service-categories") ? categoryQuery : ({ data: [], isPending: false }),
       useQueryClient: () => ({
         invalidateQueries() {},
         setQueryData(_key, data) {
@@ -99,7 +100,7 @@ function harness(path, component, props) {
       useOrganization: Object.assign((f) => f(access), {
         getState: () => access,
       }),
-      permits: () => !blocked,
+      permits: (org, _permissions, wide = false) => !blocked && (!wide || org.branch_scope === null),
     },
     "../lib/session": {
       useSession: Object.assign((f) => f(session), { getState: () => session }),
@@ -184,6 +185,8 @@ function harness(path, component, props) {
   };
   return {
     render,
+    categoryQuery,
+    setBranchScope: scope => { org.branch_scope = scope; },
     events,
     props,
     field: (label) =>
@@ -532,4 +535,43 @@ test("customer business contacts never use merged account rows", () => {
   const editors=h.render().filter(n=>n.type==="CustomerContactRows");
   assert.equal(editors[0].props.rows.length,1);
   assert.equal(JSON.stringify(editors).includes(shared.value),false);
+});
+
+test("service category selection stays disabled until a successful category read", () => {
+ const h=harness("src/components/ServiceCreate.tsx", "ServiceCreate", { service, embedded:true });
+ const picker=()=>h.render().find(n=>n.type==="OptionPicker"&&n.props.label==="Category");
+ h.categoryQuery.isPending=true;
+ assert.equal(picker().props.disabled,true);
+ h.categoryQuery.isPending=false;
+ h.categoryQuery.error=Error("Offline");
+ assert.equal(picker().props.disabled,true);
+ h.categoryQuery.data=[{id:"hair",name:"Hair"}];
+ assert.equal(picker().props.disabled,true);
+ h.categoryQuery.error=null;
+ assert.equal(picker().props.disabled,false);
+ assert.ok(picker().props.options.some(o=>o.value==="hair"));
+});
+
+for (const program of [false, true]) test(`branch-scoped service creator can submit ${program ? 'class program' : 'appointment'} without global assignments`, async () => {
+  const h = harness('src/components/ServiceCreate.tsx', 'ServiceCreate', { program });
+  h.setBranchScope(['branch-a']);
+  h.field(program ? 'Program name' : 'Service name').props.onChangeText('QA scoped creation');
+  h.render().find(n => n.type === 'Tabs').props.onChange('pricing');
+  h.render().find(n => n.type === 'Choice' && n.props.label === 'Tax category').props.onChange({ id: 'txcd_20030000', label: 'General services' });
+  const submit = h.button(program ? 'Create program' : 'Create service');
+  assert.equal(submit.props.disabled, false);
+  submit.props.onPress();
+  await tick();
+  const writes = h.events.filter(e => e?.url === '/orgs/org-a/services');
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].body.branch_ids, undefined);
+  assert.equal(writes[0].body.worker_ids, undefined);
+});
+test('branch-scoped access still cannot save shared service edits', async () => {
+  const h = harness('src/components/ServiceCreate.tsx', 'ServiceCreate', { service: { ...service }, embedded: true });
+  h.setBranchScope(['branch-a']);
+  h.field('Name').props.onChangeText('Global service edit');
+  h.button('Save').props.onPress();
+  await tick();
+  assert.equal(h.events.filter(e => e?.url).length, 0);
 });

@@ -69,6 +69,7 @@ test('booking rows distinguish fees, waived fees and enrollment-covered value',(
 test('Stripe summary never reports reconciled before a successful check or after a check failure',()=>{
  let state={connected:true,scan_in_progress:false,needs_attention_count:0,events:[],disputes:[],payment_operations:[],cursor:{last_checked_at:null,last_error:null}};
  const {StripeReconciliation}=load('src/components/StripeReconciliation.tsx',{
+  axios:{isAxiosError:e=>!!e?.isAxiosError},
   react:{useState:value=>[value,()=>{}]},'react-native':rn,'./SheetPresence':{SheetPresence:'SheetPresence'},
   '@tanstack/react-query':{useQuery:options=>options.queryKey.includes('stripe-refund-preview')?{}:{data:state}},
   '../lib/organizations':{useOrganization:fn=>fn({organization:{id:'o'}}),permits:()=>true},

@@ -1,9 +1,9 @@
+import { usePaginatedQuery } from "../hooks/usePaginatedQuery";
 import { RefreshCw, ArrowRight, CheckCircle2 } from "lucide-react-native";
 import { useTheme } from "../design/theme";
 import { useState } from "react";
 import { View, useWindowDimensions } from "react-native";
 import { router } from "expo-router";
-import { useQuery } from "@tanstack/react-query";
 import { OrganizationGate } from "../components/OrganizationGate";
 import { PageHeader, ErrorState } from "../components/PageElements";
 import { Screen, Card, Label, Muted, Button } from "../components/ui";
@@ -55,7 +55,7 @@ function Content() {
     locale = usePreferences((s) => s.locale),
     [kind, setKind] = useState("ALL"),
     [page, setPage] = useState(1);
-  const q = useQuery({
+  const q = usePaginatedQuery({
     queryKey: [
       "org",
       org.id,
@@ -75,7 +75,7 @@ function Content() {
         }>(`/orgs/${org.id}/action-inbox`, { params: { kind, page }, signal })
       ).data,
     refetchInterval: 60000,
-  });
+  }, page, setPage, ["org", org.id, "action-inbox", org.effective_permissions, org.branch_scope, kind]);
   return (
     <Screen>
       <PageHeader
@@ -195,10 +195,10 @@ function Content() {
       <Pagination
         total={q.data?.total ?? 0}
         pageSize={25}
-        page={q.data?.page ?? page}
+        page={q.displayPage}
         hasMore={(q.data?.page ?? page) * 25 < (q.data?.total ?? 0)}
         busy={q.isFetching}
-        onChange={setPage}
+        onChange={q.changePage}
         onRefresh={() => {
           void q.refetch();
         }}

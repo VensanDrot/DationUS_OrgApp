@@ -11,7 +11,7 @@ import { EnrollmentActions } from "./EnrollmentActions";
 import { EnrollmentReview } from "./EnrollmentReview";
 import { SheetPresence } from "./SheetPresence";
 import type { ClassEnrollment } from "../types/class-enrollment.types";
-export function EnrollmentDirectoryRow({enrollment: e, first}: {enrollment: ClassEnrollment; first: boolean}) {
+export function EnrollmentDirectoryRow({enrollment: e, first, disabled = false, onRetry}: {enrollment: ClassEnrollment; first: boolean; disabled?: boolean; onRetry?: () => void}) {
   const t = useT(), {colors} = useTheme(), locale = usePreferences(s => s.locale), org = useOrganization(s => s.organization)!;
   const [review, setReview] = useState<string | null>(null);
   const canManage = permits(org, ["MANAGE_BILLING"]);
@@ -25,9 +25,9 @@ export function EnrollmentDirectoryRow({enrollment: e, first}: {enrollment: Clas
     </View>
     {e.payment_due_at && e.status === "PENDING" ? <Muted style={{fontSize: 12}}>{t("Payment deadline")}: {new Intl.DateTimeFormat(locale,{dateStyle:"medium",timeStyle:"short",timeZone:e.branch.timezone}).format(new Date(e.payment_due_at))}</Muted> : null}
     {e.course_refund_review_required ? <Muted>{t("The business needs to review the adjustment for a cancelled course session.")}</Muted> : null}
-    {canManage ? e.course_cancellation_adjustments?.filter(a=>a.requires_review).map(a=><Button key={a.session_id} size="sm" variant="secondary" label={t("Review cancelled session")+" · "+enrollmentSessionLabel(e,a.session_id,locale)} onPress={()=>setReview(a.session_id)} />) : null}
+    {canManage ? e.course_cancellation_adjustments?.filter(a=>a.requires_review).map(a=><Button key={a.session_id} size="sm" variant="secondary" label={t("Review cancelled session")+" · "+enrollmentSessionLabel(e,a.session_id,locale)} disabled={disabled} onPress={()=>{if(!disabled)setReview(a.session_id)}} />) : null}
     {e.course_refunds_due.length ? <Muted>{t("Cancelled course sessions awaiting refund: {{count}}",{count:e.course_refunds_due.length})}</Muted> : null}
-    <EnrollmentActions enrollment={e} compact />
-    <SheetPresence>{review ? <EnrollmentReview enrollment={e} sessionId={review} onClose={()=>setReview(null)} /> : null}</SheetPresence>
+    <EnrollmentActions enrollment={e} compact disabled={disabled} onRetry={onRetry} />
+    <SheetPresence>{review ? <EnrollmentReview enrollment={e} sessionId={review} disabled={disabled} onRetry={onRetry} onClose={()=>setReview(null)} /> : null}</SheetPresence>
   </View>;
 }

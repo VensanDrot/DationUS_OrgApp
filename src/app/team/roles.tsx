@@ -8,7 +8,9 @@ import { refreshTeamAccess } from "../../lib/team/refreshAccess";
 import { useUnsavedChanges } from "../../hooks/useUnsavedChanges";
 import { requestLeave } from "../../lib/unsavedChanges";
 import { useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
+import { useWorkspaceAction } from "../../hooks/useWorkspaceAction";
+import { ActionFeedback } from "../../components/ActionFeedback";
 import { OrganizationGate } from "../../components/OrganizationGate";
 import { PageHeader, ErrorState, Tabs } from "../../components/PageElements";
 import { Screen, Card, Label, Muted, Button } from "../../components/ui";
@@ -41,7 +43,6 @@ function Content() {
   const { colors } = useTheme();
   const org = useOrganization((s) => s.organization)!,
     t = useT(),
-    cache = useQueryClient(),
     [selectedDraft, setDraft] = useState<OrgRole | null>(null),
     [tab, setTab] = useState<"configure" | "audit">("configure"),
     [reason, setReason] = useState(""),
@@ -80,37 +81,45 @@ function Content() {
         )
       ).data,
   });
-  const save = useMutation({
-    mutationFn: async () => {
-      if (!draft || !confirm || reason.trim().length < 3)
-        throw new Error("Review the role change first.");
-      const url = `/orgs/${org.id}/roles`,
-        body = {
-          name: draft.name.trim(),
-          description: draft.description?.trim() || null,
-          permissions: draft.permissions,
-          reason: reason.trim(),
-        };
-      if (confirm === "retire")
-        return api.delete(`${url}/${draft.id}`, { data: { reason } });
-      if (confirm === "restore")
-        return api.post<OrgRole>(`${url}/${draft.id}/restore`, { reason });
-      return draft.id
-        ? api.patch<OrgRole>(`${url}/${draft.id}`, body)
-        : api.post<OrgRole>(url, body);
-    },
-    onSuccess: async () => {
+  const action = useWorkspaceAction([
+    confirm === "retire" ? "DELETE_ROLE" : confirm === "restore" || draft?.id ? "UPDATE_ROLE" : "CREATE_ROLE",
+  ], true);
+  const save = {
+    isPending: action.busy,
+    reset: action.clearError,
+    async mutate() {
+      if (!draft || draft.is_fixed || !confirm || reason.trim().length < 3 ||
+        (confirm === "retire" && draft.member_count > 0) ||
+        (confirm === "save" && (!draft.is_active || draft.name.trim().length < 2))) return;
+      const currentRole = q.data?.find(role => role.id === draft.id);
+      if (draft.id && (!currentRole || currentRole.is_fixed ||
+        (confirm === "restore" ? currentRole.is_active : !currentRole.is_active) ||
+        (confirm === "retire" && currentRole.member_count > 0))) return;
+      const result = await action.run(async () => {
+        const url = `/orgs/${org.id}/roles`,
+          body = {
+            name: draft.name.trim(),
+            description: draft.description?.trim() || null,
+            permissions: draft.permissions,
+            reason: reason.trim(),
+          };
+        if (confirm === "retire") await api.delete(`${url}/${draft.id}`, { data: { reason: reason.trim() } });
+        else if (confirm === "restore") await api.post<OrgRole>(`${url}/${draft.id}/restore`, { reason: reason.trim() });
+        else if (draft.id) await api.patch<OrgRole>(`${url}/${draft.id}`, body);
+        else await api.post<OrgRole>(url, body);
+        return true;
+      });
+      if (!result) return;
       setConfirm(null);
       setDraft(null);
       setReason("");
-      await cache.invalidateQueries({ queryKey: ["org", org.id] });
       try {
         await refreshTeamAccess();
       } catch {
         /* Permissions refresh retries on workspace reload. */
       }
     },
-  });
+  };
   const originalRole = q.data?.find((role) => role.id === draft?.id);
   const draftFingerprint = draft
     ? JSON.stringify([
@@ -138,6 +147,7 @@ function Content() {
     !draft.is_fixed &&
     draft.is_active &&
     !save.isPending &&
+    !action.uncertain &&
     permits(org, [draft.id ? "UPDATE_ROLE" : "CREATE_ROLE"], true);
   return (
     <Screen>
@@ -159,7 +169,7 @@ function Content() {
             disabled={!editable || !dirty || draft.name.trim().length < 2}
             onPress={() => { save.reset(); setReason(""); setConfirm("save"); }} />
           : <Button label={t("Restore role")} leading={<RotateCcw size={16} color="#fff" />}
-            disabled={save.isPending || !permits(org, ["UPDATE_ROLE"], true)}
+            disabled={save.isPending || action.uncertain || !permits(org, ["UPDATE_ROLE"], true)}
             onPress={() => { save.reset(); setReason(""); setConfirm("restore"); }} />}
         </> : undefined}
       />
@@ -184,7 +194,7 @@ function Content() {
         <View
           style={{ flexDirection: width >= 1280 ? "row" : "column", gap: 20 }}
         >
-          <View style={{ width: width >= 1280 ? 288 : "100%" }}>
+          {(width >= 1280 || !draft || !!draft.id) && <View style={{ width: width >= 1280 ? 288 : "100%" }}>
             <Card style={{ padding: 12, borderRadius: 8, gap: 12 }}>
               <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 8 }}>
                 <View style={{ gap: 2 }}><Label style={{ fontSize: 14, fontWeight: "600" }}>{t("Role directory")}</Label>
@@ -194,6 +204,7 @@ function Content() {
               {permits(org, ["CREATE_ROLE"], true) ? (
             <Button
               label={t("Create role")}
+              disabled={save.isPending || action.uncertain}
               leading={<Plus size={16} color={"#fff"} />}
               onPress={() => {
                 requestLeave(() => {
@@ -230,7 +241,7 @@ function Content() {
                 {!fixed && q.data.every(r => !r.is_custom) ? <Muted style={{ fontSize: 12, lineHeight: 20, padding: 8 }}>{t("No custom roles yet. Create one for a responsibility that the system roles do not cover.")}</Muted> : null}
               </View>)}
             </Card>
-          </View>
+          </View>}
           <View style={{ flex: 1, minWidth: 0, gap: 20 }}>
             {draft ? (
               <>
@@ -242,14 +253,14 @@ function Content() {
                     <Muted style={{fontSize:10,textTransform:"uppercase",backgroundColor:colors["surface-muted"],borderRadius:99,paddingHorizontal:8,paddingVertical:2}}>{t(draft.is_fixed ? "System" : "Custom")}</Muted>
                   </View>
                   <Muted>{draft.description || t(draft.is_fixed ? "A protected platform role with predefined access." : "Name the role, choose its access, and record why it is needed.")}</Muted>
-                  <View style={{flexDirection:"row",flexWrap:"wrap",gap:12}}><Muted style={{fontSize:12}}>{t("{{count}} permissions",{count:draft.permissions.length})}</Muted><Muted style={{fontSize:12}}>{t("{{count}} people assigned",{count:draft.member_count})}</Muted>{draft.is_fixed ? <Muted style={{fontSize:12}}>{t("Managed by Dation")}</Muted>:null}</View>
+                  <View style={{flexDirection:"row",flexWrap:"wrap",gap:12}}><Muted style={{fontSize:12}}>{t(draft.permissions.length === 1 ? "{{count}} permission" : "{{count}} permissions",{count:draft.permissions.length})}</Muted><Muted style={{fontSize:12}}>{t("{{count}} people assigned",{count:draft.member_count})}</Muted>{draft.is_fixed ? <Muted style={{fontSize:12}}>{t("Managed by Dation")}</Muted>:null}</View>
                   </View>
                   </View>
                   {!draft.is_active ? <Muted style={{ color: colors.danger }}>{t("Retired")}</Muted> : null}
                   {!draft.is_fixed && draft.is_active && !!draft.id && permits(org, ["DELETE_ROLE"], true) ?
                     <Button variant="ghost" label={t("Retire")} style={{ alignSelf: "flex-start" }}
                       leading={<Trash2 size={16} color={colors.text} />}
-                      disabled={save.isPending || draft.member_count > 0}
+                      disabled={save.isPending || action.uncertain || draft.member_count > 0}
                       onPress={() => { save.reset(); setReason(""); setConfirm("retire"); }} /> : null}
                 </Card>
                 {tab === "configure" ? (
@@ -331,28 +342,24 @@ function Content() {
             ? "The role disappears from assignment choices. Its audit history is preserved."
             : "This action and its reason are retained in the organization audit history.")}</Muted>
           <Label>
-            {draft.name} · {draft.permissions.length} {t("Permissions")}
+            {draft.name} · {t(draft.permissions.length === 1 ? "{{count}} permission" : "{{count}} permissions", { count: draft.permissions.length })}
           </Label>
           <Field
             label={t(confirm === "retire" ? "Reason" : "Reason for change")}
             placeholder={t(confirm === "retire" ? "Why is this role no longer needed?" : "Explain why this role is changing")}
             multiline={confirm === "retire"}
-            editable={!save.isPending}
+            editable={!save.isPending && !action.uncertain}
             value={reason}
             maxLength={500}
             onChangeText={setReason}
           />
-          {save.error ? (
-            <Label accessibilityRole="alert">
-              {errorText(save.error, t("Unable to save. Try again."))}
-            </Label>
-          ) : null}
+          <ActionFeedback action={action} />
           <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 8 }}>
           <Button label={t("Cancel")} variant="secondary" disabled={save.isPending} onPress={() => setConfirm(null)} />
           <Button
             label={t(confirm === "save" ? "Confirm and save" : confirm === "retire" ? "Retire role" : "Confirm and restore")}
             variant={confirm === "retire" ? "danger" : "primary"}
-            disabled={reason.trim().length < 3 || (confirm === "retire" && draft.member_count > 0)}
+            disabled={save.isPending || action.uncertain || !action.allowed || reason.trim().length < 3 || (confirm === "retire" && draft.member_count > 0)}
             loading={save.isPending}
             onPress={() => save.mutate()}
           />

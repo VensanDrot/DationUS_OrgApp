@@ -99,12 +99,12 @@ export function ClassCalendar({
       style={{
         padding: compact ? 8 : 12,
         borderWidth: 1,
-        borderColor: colors.border,
+        borderColor: session.minimum_met ? colors.brand : colors.warning,
         borderRadius: 12,
         backgroundColor:
-          compact && session.minimum_met
+          session.minimum_met
             ? colors["brand-subtle"]
-            : colors["surface-muted"],
+            : colors["warning-subtle"],
         flexDirection: compact ? "column" : "row",
         alignItems: compact ? "stretch" : "center",
         gap: 8,
@@ -112,7 +112,7 @@ export function ClassCalendar({
     >
       <View style={{ flex: 1, gap: 4 }}>
         <Label
-          numberOfLines={2}
+          numberOfLines={compact ? 2 : undefined}
           style={{ fontSize: compact ? 11 : 14, fontWeight: "600" }}
         >
           {session.service_name_snapshot}
@@ -209,7 +209,7 @@ export function ClassCalendar({
           }).format(new Date(first + "T12:00:00Z"))}
         </Label>
         <Muted style={{ fontSize: 14 }}>
-          {t("{{count}} classes", { count: q.data?.length ?? 0 })}
+          {t("Classes: {{count}}", { count: agenda.reduce((total, [, sessions]) => total + sessions.length, 0) })}
         </Muted>
       </View>
       {q.isPending ? (

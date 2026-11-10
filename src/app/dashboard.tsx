@@ -186,7 +186,7 @@ function Dashboard() {
       {t(text)}
     </Label>
   );
-  const metric = (label: string, value: string, detail?: string) => {
+  const metric = (label: string, value: string, detail?: string, description = detail) => {
     const Icon = (
       {
         "Booked appointment value": CalendarCheck,
@@ -202,7 +202,7 @@ function Dashboard() {
       label,
     );
     const compactDetail: Record<string, string> = {
-      "Booked appointment value": t("{{count}} scheduled appointments", {
+      "Booked appointment value": t(analytics.data?.booking_count === 1 ? "{{count}} scheduled appointment" : "{{count}} scheduled appointments", {
         count: analytics.data?.booking_count ?? 0,
       }),
       "Business earnings": "After payment-related deductions",
@@ -239,7 +239,7 @@ function Dashboard() {
               accessibilityRole="button"
               hitSlop={8}
               accessibilityLabel={`${t("More information")}: ${t(label)}`}
-              onPress={() => setHelp({ title: label, description: detail })}
+              onPress={() => setHelp({ title: label, description: description! })}
               style={{
                 width: 28,
                 height: 28,
@@ -277,6 +277,12 @@ function Dashboard() {
       </Card>
     );
   };
+  const financialRow = (label: string, value: string, muted: boolean) => (
+    <View key={label} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderColor: colors.border }}>
+      <Label style={{ flexGrow: 1, flexShrink: 1, flexBasis: 160, fontSize: 12, color: colors["text-muted"] }}>{label}</Label>
+      <Label style={{ flexShrink: 1, fontSize: 14, fontFamily: fonts.medium, textAlign: "right", color: muted ? colors["text-subtle"] : colors.text }}>{value}</Label>
+    </View>
+  );
   const compactMinutes = (minutes: number) => {
     const hours = Math.floor(minutes / 60), remainder = minutes % 60;
     return hours === 0 ? `${remainder}m` : remainder === 0 ? `${hours}h` : `${hours}h ${remainder}m`;
@@ -365,7 +371,7 @@ function Dashboard() {
             style={{ maxWidth: "100%" }} />
         </View>
       )}
-      <View style={{gap: 16, borderBottomWidth: 1, borderColor: colors.border, flexDirection: wideControls ? "row" : "column", alignItems: wideControls ? "flex-end" : "stretch"}}>
+      <View>
       <View style={wideControls ? {flex: 1, minWidth: 0} : undefined}><Tabs bordered={false}
         value={tab}
         onChange={setTab}
@@ -412,7 +418,9 @@ function Dashboard() {
           },
         ]}
       /></View>
-      <View style={{paddingBottom: 12, ...(wideControls ? {width: 240} : {})}}>
+      </View>
+      <View style={{ gap: 16, paddingBottom: 16, borderBottomWidth: 1, borderColor: colors.border, flexDirection: wideControls ? "row" : "column", flexWrap: "wrap", alignItems: wideControls ? "flex-end" : "stretch" }}>
+      <View style={{width: wideControls ? 240 : "100%"}}>
         <OptionPicker
           label={t("Branch")}
           value={branch}
@@ -425,10 +433,9 @@ function Dashboard() {
             })),
           ]}
         />
-      </View></View>
-      <View style={{gap: 12, ...(tab === "operations" ? {} : {borderBottomWidth: 1, borderColor: colors.border, paddingBottom: 16})}}>
+      </View>
         {tab === "overview" && (
-          <View style={{ gap: 6 }}>
+          <View style={{ gap: 6, flexGrow: wideControls ? 1 : 0, minWidth: wideControls ? 320 : undefined }}>
             <Label>{t("Range")}</Label>
             <View style={{ width: "100%", maxWidth: 560 * Math.max(1, fontScale) }}>
                 <SegmentedControl
@@ -445,8 +452,14 @@ function Dashboard() {
             </View>
           </View>
         )}
+        {tab === "overview" && custom && (
+          <View style={{ flexDirection: wideControls ? "row" : "column", flexWrap: "wrap", gap: 16, width: wideControls ? undefined : "100%" }}>
+            <View style={{width: wideControls ? 220 : "100%"}}><DateField label={t("From")} value={from} onChange={setFrom} maximumDate={to ? new Date(`${to}T00:00:00`) : undefined} /></View>
+            <View style={{width: wideControls ? 220 : "100%"}}><DateField label={t("To")} value={to} onChange={setTo} minimumDate={from ? new Date(`${from}T00:00:00`) : undefined} /></View>
+          </View>
+        )}
         {tab === "performance" && (
-          <View style={{ flexDirection: wideControls ? "row" : "column", gap: 16, alignItems: wideControls ? "flex-end" : "stretch" }}>
+          <View style={{ flexDirection: wideControls ? "row" : "column", flexWrap: "wrap", gap: 16, alignItems: wideControls ? "flex-end" : "stretch", width: wideControls ? undefined : "100%", flexBasis: wideControls ? 480 : undefined, flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
             <View style={{ gap: 6, width: wideControls ? 240 : "100%" }}>
               <Label>{t("Preset")}</Label>
               <SegmentedControl label={t("Performance period")} value={performanceCustom ? "" : period}
@@ -459,10 +472,11 @@ function Dashboard() {
             <View style={{ width: wideControls ? 220 : "100%" }}><DateField label={t("To")} placeholder={t("End date")} value={performanceTo}
               minimumDate={performanceFrom ? new Date(`${performanceFrom}T00:00:00`) : undefined}
               onChange={(value) => { setPerformanceTo(value); if (!performanceFrom) setPerformanceFrom(value); }} /></View>
+            {performanceCustom ? <Button variant="ghost" label={t("Use preset range")} onPress={() => { setPerformanceFrom(""); setPerformanceTo(""); }} /> : null}
           </View>
         )}
         {tab === "overview" && (analytics.data?.currencies.length ?? 0) > 1 && (
-          <OptionPicker
+          <View style={{width: wideControls ? 144 : "100%"}}><OptionPicker
             label={t("Currency")}
             value={selected?.currency ?? ""}
             onChange={setCurrency}
@@ -470,19 +484,13 @@ function Dashboard() {
               value: c.currency,
               label: c.currency,
             }))}
-          />
+          /></View>
         )}
       </View>
       {branchData.error && !failed && (
         <Label accessibilityRole="alert">
           {errorText(branchData.error, t("Unable to load. Try again."))}
         </Label>
-      )}
-      {tab === "overview" && custom && (
-        <ResponsiveGrid max={2} minWidth={320}>
-          <DateField label={t("From")} value={from} onChange={setFrom} />
-          <DateField label={t("To")} value={to} onChange={setTo} />
-        </ResponsiveGrid>
       )}
       <TabPanel
         value={`${tab}:${valid ? (failed ? "error" : loading ? "loading" : "ready") : "invalid"}`}
@@ -587,6 +595,7 @@ function Dashboard() {
                         "Customer payments",
                         money(selected?.totals.customer_payments_cents ?? 0),
                         "Total paid before refunds and fees",
+                        "Successful customer payments recorded in this range, before refunds. This includes service value, tips, tax, and any customer-paid platform fee.",
                       )}
                       {metric(
                         "Business earnings",
@@ -599,6 +608,7 @@ function Dashboard() {
                         "Refunds sent",
                         money(selected?.totals.refunded_cents ?? 0),
                         "Returned to customers",
+                        "Successful refunds issued in this range, including refunded service value, tips, tax, and customer-paid fees.",
                       )}
                       {metric(
                         "Payment fees",
@@ -608,6 +618,7 @@ function Dashboard() {
                               0),
                         ),
                         "Deducted by payment processors",
+                        "Known Stripe and external processing fees. Manually recorded payments without an entered fee cannot be deducted.",
                       )}
                       {metric(
                         "Worker tips",
@@ -657,51 +668,24 @@ function Dashboard() {
                             borderColor: colors.border,
                           }}
                         >
-                          {(
-                            [
-                              [
-                                "Available in Stripe",
-                                selected?.totals
-                                  .available_stripe_proceeds_cents ?? 0,
-                              ],
-                              [
-                                "Pending in Stripe",
-                                selected?.totals.pending_net_proceeds_cents ??
-                                  0,
-                              ],
-                              [
-                                "Taxes collected",
-                                selected?.totals.net_tax_cents ?? 0,
-                              ],
-                              [
-                                "Dation fees",
-                                -(selected?.totals.platform_fees_cents ?? 0),
-                              ],
-                              [
-                                "External processing fees",
-                                -(
-                                  selected?.totals
-                                    .external_processing_fees_cents ?? 0
-                                ),
-                              ],
-                            ] as const
-                          ).map(([label, n]) => (
-                            <Label key={label}>
-                              {t(label)}: {money(n)}
-                            </Label>
-                          ))}
-                          {(selected?.payment_methods ?? []).map((m) => (
-                            <Label key={m.method}>
-                              {t(
-                                m.method === "CASH"
-                                  ? "Cash"
-                                  : m.method === "CARD"
-                                    ? "Card"
-                                    : "Other",
-                              )}
-                              : {money(m.net_cents)}
-                            </Label>
-                          ))}
+                          <ResponsiveGrid max={2} minWidth={320}>
+                            <View>
+                              {([
+                                ["Available in Stripe", selected?.totals.available_stripe_proceeds_cents ?? 0],
+                                ["Pending in Stripe", selected?.totals.pending_net_proceeds_cents ?? 0],
+                                ["Taxes collected", selected?.totals.net_tax_cents ?? 0],
+                                ["Dation fees", -(selected?.totals.platform_fees_cents ?? 0)],
+                                ["External processing fees", -(selected?.totals.external_processing_fees_cents ?? 0)],
+                              ] as const).map(([label, amount]) => financialRow(t(label), money(amount === 0 ? 0 : amount), amount === 0))}
+                            </View>
+                            <View>
+                              {(selected?.payment_methods ?? []).map(method => financialRow(
+                                t("{{method}} payments", { method: t(method.method === "CASH" ? "Cash" : method.method === "CARD" ? "Card" : "Other") }),
+                                money(method.net_cents), method.net_cents === 0,
+                              ))}
+                              {financialRow(t("Unreconciled Stripe transactions"), String(selected?.totals.unreconciled_stripe_count ?? 0), !selected?.totals.unreconciled_stripe_count)}
+                            </View>
+                          </ResponsiveGrid>
                         </View>
                       )}
                     </Card>
@@ -748,7 +732,7 @@ function Dashboard() {
                     {heading("Today’s booking status")}
                     <Muted>{t("Each branch uses its own local date.")}</Muted>
                     </View>
-                    <ResponsiveGrid minWidth={150} max={widePanels ? 7 : 3} dividers={colors.border} fullWidthLast={!widePanels}>
+                    <ResponsiveGrid minWidth={150} max={widePanels ? 6 : 3} dividers={colors.border}>
                       {([
                         ["PENDING", "Pending", "warning", "Created bookings that still need staff confirmation."],
                         ["CONFIRMED", "Confirmed", "info", "Accepted bookings that have not started yet."],
@@ -768,11 +752,11 @@ function Dashboard() {
                           <Label style={{ fontSize: 20, fontFamily: fonts.semibold }}>{today.data?.status_counts[status] ?? 0}</Label>
                         </View>
                       ))}
-                      <View style={{ paddingVertical: 12, paddingHorizontal: 16, gap: 8 }}>
-                        <Muted style={{ fontSize: 12 }}>{t("Booked value today")}</Muted>
-                        <Label style={{ fontSize: 20, fontFamily: fonts.semibold }}>{today.data?.booked_value_by_currency.length ? values(today.data.booked_value_by_currency) : money(0, "USD")}</Label>
-                      </View>
                     </ResponsiveGrid>
+                    <View style={{ paddingVertical: 16, paddingHorizontal: 20, borderTopWidth: 1, borderColor: colors.border, flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
+                      <Muted style={{ fontSize: 12 }}>{t("Booked value today")}</Muted>
+                      <Label style={{ fontSize: 20, fontFamily: fonts.semibold }}>{today.data?.booked_value_by_currency.length ? values(today.data.booked_value_by_currency) : money(0, "USD")}</Label>
+                    </View>
                   </Card>
                   <View style={{ flexDirection: widePanels ? "row" : "column", gap: 16, alignItems: "stretch" }}>
                   <View style={{ flex: widePanels ? 1.65 : undefined, minWidth: 0 }}>{upcoming}</View>

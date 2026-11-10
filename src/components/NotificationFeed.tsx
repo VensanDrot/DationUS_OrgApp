@@ -40,6 +40,7 @@ export function NotificationFeed({
   onFilter,
   onOpen,
   loading,
+  hasLoadedData = false,
   error,
   mutationError,
   busy,
@@ -56,6 +57,7 @@ export function NotificationFeed({
   onFilter: (value: "all" | "unread") => void;
   onOpen?: (item: AppNotification) => void;
   loading: boolean;
+  hasLoadedData?: boolean;
   error?: string;
   mutationError?: string;
   busy: boolean;
@@ -104,7 +106,7 @@ export function NotificationFeed({
       <TabPanel value={filter}>
         {loading ? (
           <LoadingState rows={4} />
-        ) : error ? (
+        ) : error && !hasLoadedData ? (
           <ErrorState message={error} onRetry={onRefresh} />
         ) : !filtered.length ? (
           <View style={{ paddingVertical: 32 }}>
@@ -196,7 +198,7 @@ export function NotificationFeed({
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={n.title}
-                    disabled={!onOpen}
+                    disabled={!onOpen || busy}
                     onPress={() => onOpen?.(item)}
                     style={{ flex: 1, minWidth: 0, gap: 4 }}
                   >
@@ -260,7 +262,9 @@ export function NotificationFeed({
           </View>
         )}
       </TabPanel>
-      {fetchingMore ? (
+      {!loading && error && hasLoadedData ? (
+        <ErrorState message={error} onRetry={onRefresh} />
+      ) : loading || error ? null : fetchingMore ? (
         <ActivityIndicator color={colors.brand} />
       ) : hasMore ? (
         <Button

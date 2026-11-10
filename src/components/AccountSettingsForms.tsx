@@ -40,10 +40,11 @@ async function returnToLogin(actor: string, notice: "email" | "password" | "sess
     if (!useSession.getState().user)
         router.replace({ pathname: "/login", params: { notice } });
 }
-export function EmailChange({ userId, email, disabled = false }: {
+export function EmailChange({ userId, email, disabled = false, stacked = false }: {
     userId: string;
     email: string | null;
     disabled?: boolean;
+    stacked?: boolean;
 }) {
     const t = useT(), { colors } = useTheme();
     const [open, setOpen] = useState(false), [newEmail, setNewEmail] = useState(""), [code, setCode] = useState("");
@@ -102,9 +103,9 @@ export function EmailChange({ userId, email, disabled = false }: {
         }
     }
     return <>
-    <View style={{flexDirection:"row",gap:8,alignItems:"flex-end"}}>
-    <View style={{flex:1,minWidth:0}}><Field label={t("Email")} value={email ?? ""} editable={false}/></View>
-    <Button variant="ghost" label={t("Change")} accessibilityLabel={t("Change email address")} leading={<Pencil size={16} color={colors["text-muted"]}/>} disabled={disabled} onPress={() => { setOpen(true); setNewEmail(""); setPending(null); setCode(""); setMessage(""); setCompleted(false); setUncertain(false); }}/>
+    <View style={{flexDirection:stacked?"column":"row",gap:8,alignItems:stacked?"stretch":"flex-end"}}>
+    <View style={{...(!stacked?{flex:1}:{}),minWidth:0}}><Field label={t("Email")} value={email ?? ""} editable={false}/></View>
+    <Button style={stacked?{alignSelf:"flex-start"}:undefined} variant="ghost" label={t("Change")} accessibilityLabel={t("Change email address")} leading={<Pencil size={16} color={colors["text-muted"]}/>} disabled={disabled} onPress={() => { setOpen(true); setNewEmail(""); setPending(null); setCode(""); setMessage(""); setCompleted(false); setUncertain(false); }}/>
     </View>
     <SheetPresence>{open ? <Sheet busy={busy} title={t(!pending ? "Change email address" : pending.stage === "old" ? "Confirm your current email" : "Verify your new email")} onClose={() => setOpen(false)}>
       {completed ? <Muted>{t("Email updated. Sign in again with your new email address.")}</Muted> : <>

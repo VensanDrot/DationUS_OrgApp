@@ -1,8 +1,10 @@
+import { Mail, KeyRound, Check } from "lucide-react-native";
+import { useTheme } from "../design/theme";
 import {OtpInput} from "../components/OtpInput";
 import { View } from "react-native";
 import { AuthLayout } from "../components/AuthLayout";
 import { PasswordField } from "../components/PasswordField";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { router } from "expo-router";
 import { Title, Muted, Label, Button } from "../components/ui";
 import { Field } from "../components/Field";
@@ -10,6 +12,7 @@ import { api, errorText } from "../lib/session";
 import { useT } from "../lib/i18n";
 export default function ForgotPassword() {
   const t = useT();
+  const { colors } = useTheme();
   const [email, setEmail] = useState("");
   const [challenge, setChallenge] = useState("");
   const [code, setCode] = useState("");
@@ -20,6 +23,12 @@ export default function ForgotPassword() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const flight = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const StageIcon = done || resetToken ? Check : challenge ? KeyRound : Mail;
   async function submit() {
     if (flight.current) return;
     flight.current = true;
@@ -30,12 +39,14 @@ export default function ForgotPassword() {
         const { data } = await api.post("/auth/password/request", {
           email: email.trim().toLowerCase(),
         });
+        if (!mounted.current) return;
         setChallenge(data.challenge);
       } else if (!resetToken) {
         const { data } = await api.post("/auth/password/verify", {
           challenge,
           code,
         });
+        if (!mounted.current) return;
         setResetToken(data.reset_token);
         setCode("");
       } else {
@@ -47,20 +58,26 @@ export default function ForgotPassword() {
           reset_token: resetToken,
           password,
         });
+        if (!mounted.current) return;
         setPassword("");
         setConfirmation("");
         setResetToken("");
         setDone(true);
       }
     } catch (e) {
-      setError(errorText(e, t("Unable to save. Try again.")));
+      if (mounted.current) setError(errorText(e, t("Unable to save. Try again.")));
     } finally {
       flight.current = false;
-      setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   }
   return (
     <AuthLayout variant="recovery">
+      <View style={{ gap: 12 }}>
+      <View style={{ marginBottom: 12, width: 48, height: 48, borderRadius: 16, backgroundColor: colors["brand-subtle"], alignItems: "center", justifyContent: "center" }} accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <StageIcon size={24} color={colors.brand} />
+      </View>
+      {!done ? <Label style={{ color: colors.brand }}>{t("Step {{step}} of {{total}}", { step: !challenge ? 1 : !resetToken ? 2 : 3, total: 3 })}</Label> : null}
       <Title>
         {t(
           done
@@ -83,6 +100,7 @@ export default function ForgotPassword() {
                 : "Email ownership is verified. Set your new password within five minutes.",
         )}
       </Muted>
+      </View>
       {!done ? (
         <View style={{ gap: 20 }}>
           {!challenge ? (
@@ -125,7 +143,7 @@ export default function ForgotPassword() {
               />
             </>
           )}
-          {error ? <Label accessibilityRole="alert">{error}</Label> : null}
+          {error ? <Label accessibilityRole="alert" style={{ color: colors.danger }}>{error}</Label> : null}
           <Button
             label={t(
               !challenge

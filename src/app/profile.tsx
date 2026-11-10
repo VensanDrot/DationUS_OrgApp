@@ -1,3 +1,4 @@
+import { useRouteTab } from "../hooks/useRouteTab";
 import {
   AccountPhones,
   AccountSecurity,
@@ -35,6 +36,7 @@ function AccountPage({ user }: { user: UserProfile }) {
       ? params.tab
       : "profile",
   );
+  useRouteTab<AccountTab>(params.tab, ["profile", "phones", "security"], tab, setTab);
   return (
     <Screen maxWidth={672}>
       <PageHeader
@@ -122,6 +124,7 @@ function ProfileForm({ user }: { user: UserProfile }) {
         <EmailChange
           userId={user.id}
           email={user.email}
+          stacked={width < 600}
           disabled={busy || imageBusy}
         />
       </Card>

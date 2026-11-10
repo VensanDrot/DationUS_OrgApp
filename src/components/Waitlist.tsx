@@ -1,12 +1,17 @@
+import { usePaginatedQuery } from "../hooks/usePaginatedQuery";
 import { Plus, UsersRound, ChevronDown, ChevronRight } from "lucide-react-native";
 import { useTheme } from "../design/theme";
 import { View, Pressable } from "react-native";
 import { CollapsibleContent } from "./CollapsibleContent";
 import { ResponsiveFields } from "./ResponsiveFields";
 import { LoadingState } from "./LoadingState";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { router } from "expo-router";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useWorkspaceAction } from "../hooks/useWorkspaceAction";
+import { useUnsavedChanges } from "../hooks/useUnsavedChanges";
+import { requestLeave } from "../lib/unsavedChanges";
+import { validCalendarDate } from "../lib/bookingCalendar";
+import { ActionFeedback } from "./ActionFeedback";
 import { OrganizationGate } from "./OrganizationGate";
 import { PageHeader, ErrorState, EmptyState } from "./PageElements";
 import { Screen, Card, Label, Muted, Button } from "./ui";
@@ -19,7 +24,7 @@ import {
 import { Choice, type ChoiceItem } from "./Choice";
 import { DateField } from "./DateField";
 import { Pagination } from "./ListControls";
-import { api, errorText } from "../lib/session";
+import { api, errorText, useSession } from "../lib/session";
 import { useOrganization, permits } from "../lib/organizations";
 import { usePreferences } from "../lib/preferences";
 import { useT } from "../lib/i18n";
@@ -41,35 +46,39 @@ const today = (timeZone?: string) =>
     month: "2-digit",
     day: "2-digit",
   }).format(new Date());
+type WaitlistReviewFilters = { branch: WorkflowChoice | null; status: string; page: number };
 export function Waitlist({ creating = false }: { creating?: boolean }) {
   const org = useOrganization((s) => s.organization);
+  const [reviewVersion, setReviewVersion] = useState(0);
+  const userId=useSession(s=>s.user?.id);
+  const scope=JSON.stringify([org?.id,userId,creating,org?.role?.name==="ORG_OWNER",org?.branch_scope?[...org.branch_scope].sort():null,[...(org?.effective_permissions??[])].sort()]);
+  const [reviewFilters,setReviewFilters]=useState<{scope:string;value:WaitlistReviewFilters}|null>(null);
   return (
     <OrganizationGate
       permissions={
         creating ? ["VIEW_BOOKINGS", "CREATE_BOOKING"] : ["VIEW_BOOKINGS"]
       }
     >
-      <Content key={`${org?.id}:${creating}`} creating={creating} />
+      <Content key={`${scope}:${reviewVersion}`} creating={creating} initialFilters={reviewFilters?.scope===scope?reviewFilters.value:undefined} onReview={value=>{setReviewFilters({scope,value});setReviewVersion(v=>v+1)}} />
     </OrganizationGate>
   );
 }
-function Content({ creating }: { creating: boolean }) {
+function Content({ creating, onReview, initialFilters }: { creating: boolean; onReview?: (filters:WaitlistReviewFilters) => void; initialFilters?:WaitlistReviewFilters }) {
   const {colors} = useTheme();
   const org = useOrganization((s) => s.organization)!,
     t = useT(),
-    locale = usePreferences((s) => s.locale),
-    cache = useQueryClient();
-  const [branch, setBranch] = useState<WorkflowChoice | null>(null),
+    locale = usePreferences((s) => s.locale);
+  const [branch, setBranch] = useState<WorkflowChoice | null>(initialFilters?.branch??null),
     [worker, setWorker] = useState<WorkflowChoice | null>(null),
     [service, setService] = useState<WorkflowChoice | null>(null),
     [customer, setCustomer] = useState<WorkflowChoice | null>(null),
     [session, setSession] = useState<ChoiceItem | null>(null),
     [from, setFrom] = useState(today()),
     [through, setThrough] = useState(today()),
-    [status, setStatus] = useState("WAITING"),
-    [page, setPage] = useState(1),
+    [status, setStatus] = useState(initialFilters?.status??"WAITING"),
+    [page, setPage] = useState(initialFilters?.page??1),
     [autoOffer, setAutoOffer] = useState(false);
-  const q = useQuery({
+  const q = usePaginatedQuery({
     queryKey: ["org", org.id, "waitlist", page, status, branch?.id],
     enabled: !creating,
     queryFn: async ({ signal }) =>
@@ -79,31 +88,49 @@ function Content({ creating }: { creating: boolean }) {
           { params: { page, status, branch_id: branch?.id }, signal },
         )
       ).data,
-  });
-  const refresh = () =>
-    cache.invalidateQueries({ queryKey: ["org", org.id, "waitlist"] });
-  const add = useMutation({
-    mutationFn: () =>
-      api.post(`/orgs/${org.id}/waitlist`, {
-        branch_id: branch!.id,
-        customer_id: customer!.id,
-        service_id: service!.id,
-        worker_id: worker?.id,
-        class_session_id: session?.id,
-        from_date: from,
-        through_date: through,
-        auto_offer: autoOffer,
-      }),
-    onSuccess: async () => {
-      await refresh();
-      router.replace("/waitlist");
+  }, page, setPage, ["org", org.id, "waitlist", status, branch?.id]);
+  // Reconcile only authoritative settled results; keep the page during loading/errors.
+  if (!creating && q.isSuccess && !q.isFetching && q.data) {
+    const lastPage = Math.max(1, Math.ceil(q.data.total / 25));
+    if (page > lastPage) setPage(lastPage);
+  }
+  const reviewWaitlist = async () => {
+    if (q.isFetching) return;
+    const result = await q.refetch();
+    if (result.isSuccess && !result.isError) onReview?.({branch,status,page:Math.min(page,Math.max(1,Math.ceil(result.data.total/25)))});
+  };
+  const action = useWorkspaceAction(["CREATE_BOOKING"]);
+  const locked = action.busy || action.uncertain;
+  const [initialDates] = useState(() => [from, through]);
+  const [saved, setSaved] = useState(false);
+  const dirty = creating && !saved && (!!branch || !!customer || !!service || !!worker || !!session || autoOffer || from !== initialDates[0] || through !== initialDates[1]);
+  useUnsavedChanges(dirty ? JSON.stringify([branch?.id, customer?.id, service?.id, worker?.id, session?.id, from, through, autoOffer]) : null, action.busy);
+  useEffect(() => { if (saved) router.replace("/waitlist"); }, [saved]);
+  const validDates = (!session?.detail || (session.detail >= from && session.detail <= through)) && validCalendarDate(from) && validCalendarDate(through) &&
+    through >= from && from >= today(branch?.timezone) &&
+    (Date.parse(`${through}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000 < 90;
+  const valid = !!branch && !!customer && !!service &&
+    (service.kind !== "CLASS" || (!!session && !!session.detail &&
+      session.detail >= from && session.detail <= through)) && validDates;
+  const add = {
+    isPending: action.busy,
+    async mutate() {
+      if (!valid || locked) return;
+      const result = await action.run(async () => {
+        await api.post(`/orgs/${org.id}/waitlist`, {
+          branch_id: branch!.id, customer_id: customer!.id, service_id: service!.id,
+          worker_id: worker?.id, class_session_id: session?.id,
+          from_date: from, through_date: through, auto_offer: autoOffer,
+        });
+        return true;
+      });
+      if (result) setSaved(true);
     },
-  });
-  const remove = useMutation({
-    mutationFn: (id: string) =>
-      api.patch(`/orgs/${org.id}/waitlist/${id}`, { status: "CANCELLED" }),
-    onSuccess: refresh,
-  });
+  };
+  const remove = {
+    isPending: action.busy,
+    mutate: (id: string) => action.run(() => api.patch(`/orgs/${org.id}/waitlist/${id}`, { status: "CANCELLED" })),
+  };
   const time = (v: string, zone: string) =>
     new Intl.DateTimeFormat(locale, {
       dateStyle: "medium",
@@ -113,6 +140,7 @@ function Content({ creating }: { creating: boolean }) {
   const branchPicker = (
     <WorkflowPicker
       orgId={org.id}
+      disabled={locked}
       kind="branch"
       label={t("Branch")}
       placeholder={t("Choose branch")}
@@ -140,12 +168,14 @@ function Content({ creating }: { creating: boolean }) {
             <Button
               variant="outline"
               label={t("Close day")}
-              onPress={() => router.push("/day-closures")}
+              disabled={action.busy}
+              onPress={() => requestLeave(() => router.push("/day-closures"))}
             />
             <Button
               variant="outline"
               label={t("Cancellation recovery")}
-              onPress={() => router.push("/booking-recovery")}
+              disabled={action.busy}
+              onPress={() => requestLeave(() => router.push("/booking-recovery"))}
             />
             {!creating && permits(org, ["CREATE_BOOKING"]) ? (
               <Button
@@ -165,6 +195,7 @@ function Content({ creating }: { creating: boolean }) {
             {branchPicker}
             <WorkflowPicker
               orgId={org.id}
+              disabled={locked}
               kind="customer"
               label={t("Customer")}
               placeholder={t("Choose customer")}
@@ -176,6 +207,7 @@ function Content({ creating }: { creating: boolean }) {
             <ResponsiveFields columns={2}>
               <WorkflowPicker
                 orgId={org.id}
+                disabled={locked}
                 kind="service"
                 branchId={branch.id}
                 label={t("Service")}
@@ -189,6 +221,7 @@ function Content({ creating }: { creating: boolean }) {
               />
               <WorkflowPicker
                 orgId={org.id}
+                disabled={locked}
                 kind="worker"
                 branchId={branch.id}
                 label={t("Preferred worker (optional)")}
@@ -200,6 +233,7 @@ function Content({ creating }: { creating: boolean }) {
                 <Button
                   variant="ghost"
                   label={t("Any worker")}
+                  disabled={locked}
                   onPress={() => setWorker(null)}
                 />
               ) : null}
@@ -208,6 +242,7 @@ function Content({ creating }: { creating: boolean }) {
           {branch && service?.kind === "CLASS" ? (
             <Choice
               searchable={false}
+              disabled={locked}
               label={t("Class session")}
               value={session}
               onChange={(v) => {
@@ -257,6 +292,7 @@ function Content({ creating }: { creating: boolean }) {
           ) : null}
           <ResponsiveFields columns={2}>
             <DateField
+              disabled={locked}
               label={t("From date")}
               minimumDate={new Date(`${today(branch?.timezone)}T00:00:00`)}
               value={from}
@@ -266,6 +302,7 @@ function Content({ creating }: { creating: boolean }) {
               }}
             />
             <DateField
+              disabled={locked}
               label={t("Through date")}
               minimumDate={new Date(`${from || today(branch?.timezone)}T00:00:00`)}
               value={through}
@@ -283,31 +320,32 @@ function Content({ creating }: { creating: boolean }) {
             )}
             value={autoOffer}
             onChange={setAutoOffer}
-            disabled={add.isPending}
+            disabled={locked}
           />
-          {add.error ? (
-            <Label accessibilityRole="alert">
-              {errorText(add.error, t("Unable to save. Try again."))}
-            </Label>
+          <Muted accessibilityRole={validDates ? undefined : "alert"} style={validDates ? undefined : { color: colors.danger }}>{t("Choose a future waitlist window of at most 90 days.")}</Muted>
+          <ActionFeedback action={{ ...action, uncertain: false }} />
+          {action.uncertain ? (
+            <Card style={{ padding: 16, gap: 12, borderColor: colors.warning, backgroundColor: colors["warning-subtle"] }}>
+              <Label accessibilityRole="alert">{t("We could not confirm whether the waitlist change was saved. Check the waitlist before repeating it.")}</Label>
+              <Button
+                variant="outline"
+                label={t("View waitlist")}
+                disabled={action.busy}
+                onPress={() => requestLeave(() => router.replace("/waitlist"))}
+              />
+            </Card>
           ) : null}
           <Button
             label={t("Add to waitlist")}
             loading={add.isPending}
-            disabled={
-              !branch ||
-              !customer ||
-              !service ||
-              (service.kind === "CLASS" && !session) ||
-              !from ||
-              through < from ||
-              from < today(branch?.timezone)
-            }
+            disabled={!valid || locked || !action.allowed}
             onPress={() => add.mutate()}
           />
           <Button
             variant="outline"
             label={t("Back")}
-            onPress={() => router.back()}
+            disabled={action.busy}
+            onPress={() => requestLeave(() => router.canGoBack() ? router.back() : router.replace("/waitlist"))}
           />
         </Card>
       ) : (
@@ -343,11 +381,7 @@ function Content({ creating }: { creating: boolean }) {
               />
             </ResponsiveFields>
           </Card>
-          {remove.error ? (
-            <Label accessibilityRole="alert">
-              {errorText(remove.error, t("Unable to save. Try again."))}
-            </Label>
-          ) : null}
+          <ActionFeedback action={{ ...action, refresh: reviewWaitlist }} recoveryMessage={t("We could not confirm whether the waitlist change was saved. Refresh and review the current requests before taking another action.")} />
           {q.isPending ? (
             <LoadingState />
           ) : q.error ? (
@@ -384,9 +418,10 @@ function Content({ creating }: { creating: boolean }) {
                       label={t("Remove from waitlist")}
                       style={{alignSelf:"flex-start"}}
                       loading={remove.isPending}
+                      disabled={locked}
                       onPress={() => remove.mutate(e.id)}
                     />
-                    <MatchBooking entryId={e.id} />
+                    <MatchBooking entryId={e.id} action={action} />
                   </>
                 ) : null}
                 {e.booking_id ? (
@@ -408,10 +443,10 @@ function Content({ creating }: { creating: boolean }) {
           <Pagination
         total={q.data?.total ?? 0}
         pageSize={25}
-            page={page}
-            hasMore={page * 25 < (q.data?.total ?? 0)}
+            page={q.displayPage}
+            hasMore={q.displayPage * 25 < (q.data?.total ?? 0)}
             busy={q.isFetching}
-            onChange={setPage}
+            onChange={q.changePage}
             onRefresh={() => {
               void q.refetch();
             }}
@@ -421,23 +456,23 @@ function Content({ creating }: { creating: boolean }) {
     </Screen>
   );
 }
-function MatchBooking({ entryId }: { entryId: string }) {
+function MatchBooking({ entryId, action }: {
+  entryId: string;
+  action: ReturnType<typeof useWorkspaceAction>;
+}) {
   const {colors} = useTheme();
   const org = useOrganization((s) => s.organization)!,
     t = useT(),
     locale = usePreferences((s) => s.locale),
-    cache = useQueryClient(),
     [open, setOpen] = useState(false),
     [selected, setSelected] = useState<ChoiceItem | null>(null);
-  const save = useMutation({
-    mutationFn: () =>
-      api.patch(`/orgs/${org.id}/waitlist/${entryId}`, {
-        status: "BOOKED",
-        booking_id: selected!.id,
-      }),
-    onSuccess: () =>
-      cache.invalidateQueries({ queryKey: ["org", org.id, "waitlist"] }),
-  });
+  const locked = action.busy || action.uncertain;
+  const save = {
+    isPending: action.busy,
+    mutate: () => selected ? action.run(() => api.patch(`/orgs/${org.id}/waitlist/${entryId}`, {
+      status: "BOOKED", booking_id: selected.id,
+    })) : undefined,
+  };
   return (
     <>
       <View style={{borderTopWidth:1,borderColor:colors.border,paddingTop:12,gap:12}}>
@@ -455,7 +490,7 @@ function MatchBooking({ entryId }: { entryId: string }) {
           </Muted>
           <Choice
             searchable={false}
-            disabled={save.isPending}
+            disabled={locked}
             label={t("Link an existing matching booking")}
             value={selected}
             onChange={setSelected}
@@ -484,14 +519,9 @@ function MatchBooking({ entryId }: { entryId: string }) {
               };
             }}
           />
-          {save.error ? (
-            <Label accessibilityRole="alert">
-              {errorText(save.error, t("Unable to save. Try again."))}
-            </Label>
-          ) : null}
           <Button
             label={t("Mark booked")}
-            disabled={!selected}
+            disabled={!selected || locked || !action.allowed}
             loading={save.isPending}
             onPress={() => save.mutate()}
           />

@@ -19,7 +19,7 @@ export type FormValues = Record<string, string | boolean>;
 export type FormField = {
   key: string;
   label: string;
-  type?: "text" | "number" | "date" | "time" | "check" | "select" | "service-activation";
+  type?: "text" | "email" | "number" | "date" | "time" | "check" | "select" | "service-activation";
   options?: { value: string; label: string }[];
   activationBranch?: boolean;
   required?: boolean;
@@ -36,6 +36,7 @@ export type FormField = {
 export function FormSheet({
   title,
   inline = false,
+  disabled = false,
   submitLabel,
   submitVariant,
   cancelLabel,
@@ -43,6 +44,7 @@ export function FormSheet({
   requireConfirmation = true,
   fieldUpdates,
   description,
+  recoveryMessage,
   summary,
   confirmationLabel,
   fields,
@@ -53,6 +55,7 @@ export function FormSheet({
 }: {
   title: string;
   inline?: boolean;
+  disabled?: boolean;
   submitLabel?: string;
   submitVariant?: "primary" | "danger";
   cancelLabel?: string;
@@ -60,6 +63,7 @@ export function FormSheet({
   requireConfirmation?: boolean;
   fieldUpdates?: { key: number; values: FormValues };
   description?: string;
+  recoveryMessage?: string;
   summary?: ReactNode;
   confirmationLabel?: string;
   fields: FormField[];
@@ -88,7 +92,7 @@ export function FormSheet({
     dirty ? JSON.stringify(values) : null,
     action.busy,
   );
-  const locked = action.busy || action.uncertain,
+  const locked = disabled || action.busy || action.uncertain,
     valid = fields.every(
       (f) =>
         !f.required ||
@@ -190,7 +194,9 @@ export function FormSheet({
               helperText={f.helperText ? t(f.helperText) : undefined}
               value={String(values[f.key])}
               onChangeText={(v) => set(f.key, v)}
-              keyboardType={f.type === "number" ? "decimal-pad" : "default"}
+              keyboardType={f.type === "number" ? "decimal-pad" : f.type === "email" ? "email-address" : "default"}
+              autoCapitalize={f.type === "email" ? "none" : undefined}
+              autoCorrect={f.type === "email" ? false : undefined}
               placeholder={f.placeholder ? t(f.placeholder) : undefined}
               required={f.required}
               maxLength={f.maxLength ?? 500}
@@ -208,7 +214,7 @@ export function FormSheet({
         onChange={setConfirmed}
         disabled={locked}
       /> : null}
-      <ActionFeedback action={action} />
+      <ActionFeedback action={action} recoveryMessage={recoveryMessage} />
       {resetAction ? <Button variant="ghost" label={t(resetAction.label)} disabled={locked || resetAction.disabled} onPress={() => {
         if (locked || resetAction.disabled) return;
         setValues(current => ({ ...current, ...resetAction.values }));
@@ -222,7 +228,7 @@ export function FormSheet({
         loading={action.busy}
         disabled={!valid || (requireConfirmation && !confirmed) || locked}
         onPress={() =>
-          void action
+          !locked && valid && (!requireConfirmation || confirmed) && void action
             .run(async () => {
               await write(values);
               return true;

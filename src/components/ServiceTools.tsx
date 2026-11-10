@@ -1,3 +1,4 @@
+import { isAxiosError } from "axios";
 import { ServiceAddonEditor } from "./ServiceAddonEditor";
 import { ToggleField } from "./ToggleField";
 import { SheetPresence } from "./SheetPresence";
@@ -54,7 +55,7 @@ function requiredReason(value: unknown) {
     throw new LocalValidationError("Enter a reason of at least 3 characters.");
   return r;
 }
-export function ServiceAddons({ service: s }: { service: ServiceDetail }) {
+export function ServiceAddons({ service: s, loadError, retry }: { service: ServiceDetail; loadError?: string; retry?: () => void }) {
   const t = useT(), { colors } = useTheme(),
     [tab, setTab] = useState("catalog"),
     [scope, setScope] = useState(""),
@@ -71,12 +72,15 @@ export function ServiceAddons({ service: s }: { service: ServiceDetail }) {
     queryFn: async ({ signal }) =>
       (await api.get<ServiceAddon[]>(base, { signal })).data,
   });
+  const readError = loadError || (q.error ? errorText(q.error, t("Unable to load. Try again.")) : undefined);
+  const accessDenied = isAxiosError(q.error) && [401, 403].includes(q.error.response?.status ?? 0);
+  const recover = () => { retry?.(); void q.refetch(); };
   const wide = permits(org, ["UPDATE_SERVICE"], true),
     edit = permits(org, ["UPDATE_SERVICE"]);
   const branches = s.branch_services.filter(b => org.branch_scope === null || org.branch_scope.includes(b.branch_id));
   const workers = s.service_workers.filter(w => org.branch_scope === null || (!!w.branch_id && org.branch_scope.includes(w.branch_id)));
   const options = scopeKind === "branch"
-    ? branches.map(b => ({ value: `b:${b.id}`, label: b.branch.name }))
+    ? branches.map(b => ({ value: `b:${b.id}`, label: `${b.branch.name}${b.is_active === false ? ` · ${t("Service disabled")}` : ""}` }))
     : workers.map(w => ({ value: `w:${w.id}`, label: `${w.worker.user.first_name} ${w.worker.user.last_name} · ${w.branch?.name ?? t("All branches")}` }));
   const activeScope = options.some(o => o.value === scope) ? scope : options[0]?.value ?? "";
   const branch = branches.find(b => `b:${b.id}` === activeScope);
@@ -89,10 +93,11 @@ export function ServiceAddons({ service: s }: { service: ServiceDetail }) {
           <Muted>{t("Create optional extras, then choose where and by whom they can be offered.")}</Muted>
         </View>
         {wide && tab === "catalog" ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-          <Button variant="outline" leading={<Copy size={16} color={colors.text} />} label={t("Copy from another service")} onPress={() => setMode({ kind: "copy" })} />
-          <Button leading={<Plus size={16} color={"#ffffff"} />} label={t("Add add-on")} onPress={() => setMode({ kind: "create" })} />
+          <Button variant="outline" leading={<Copy size={16} color={colors.text} />} label={t("Copy from another service")} disabled={!!readError} onPress={() => !readError && setMode({ kind: "copy" })} />
+          <Button leading={<Plus size={16} color={"#ffffff"} />} label={t("Add add-on")} disabled={!!readError} onPress={() => !readError && setMode({ kind: "create" })} />
         </View> : null}
       </View>
+      {loadError ? <ErrorState message={loadError} onRetry={recover} /> : null}
       <Tabs value={tab} onChange={setTab} items={[
         { value: "catalog", label: t("Add-ons"), icon: <Puzzle size={16} color={colors["text-muted"]} /> },
         { value: "availability", label: t("Availability"), icon: <SlidersHorizontal size={16} color={colors["text-muted"]} /> },
@@ -111,10 +116,10 @@ export function ServiceAddons({ service: s }: { service: ServiceDetail }) {
               </View>
             </View>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-              {permits(org, ["MANAGE_ORG_SETTINGS"], true) ? <Button size="sm" variant="outline" label={t("Translations")} leading={<Languages size={14} color={colors.text} />} onPress={() => setMode({ kind: "translations", addon: a })} /> : null}
+              {permits(org, ["MANAGE_ORG_SETTINGS"], true) ? <Button size="sm" variant="outline" label={t("Translations")} leading={<Languages size={14} color={colors.text} />} disabled={!!readError} onPress={() => !readError && setMode({ kind: "translations", addon: a })} /> : null}
               {wide ? <>
-                <Button size="sm" variant="outline" label={t("Edit")} leading={<Pencil size={14} color={colors.text} />} onPress={() => setMode({ kind: "edit", addon: a })} />
-                <Button size="sm" variant="danger" label={t("Retire")} leading={<Trash2 size={14} color={"#ffffff"} />} onPress={() => setMode({ kind: "remove", addon: a })} />
+                <Button size="sm" variant="outline" label={t("Edit")} leading={<Pencil size={14} color={colors.text} />} disabled={!!readError} onPress={() => !readError && setMode({ kind: "edit", addon: a })} />
+                <Button size="sm" variant="danger" label={t("Retire")} leading={<Trash2 size={14} color={"#ffffff"} />} disabled={!!readError} onPress={() => !readError && setMode({ kind: "remove", addon: a })} />
               </> : null}
             </View>
           </View>)}
@@ -132,21 +137,23 @@ export function ServiceAddons({ service: s }: { service: ServiceDetail }) {
               <Muted>{t(terms.customized ? branch ? "Branch setting" : "Worker setting" : terms.inheritedSource)}</Muted>
               <Muted>{t(terms.available ? "Offered" : "Not offered")} · +{terms.duration} {t("min")} · +{money(terms.price, a.currency)}</Muted>
               {!terms.inheritedAvailable ? <Muted>{t("Enable the inherited setting before offering this add-on here.")}</Muted> : null}
-              <ToggleField label={t("Offered")} value={terms.available} disabled={!edit || !terms.inheritedAvailable} onChange={available=>setMode({kind:"override",addon:a,availability:available?"inherit":"false"})}/>
+              <ToggleField label={t("Offered")} value={terms.available} disabled={!!readError || !edit || !terms.inheritedAvailable} onChange={available=>!readError&&setMode({kind:"override",addon:a,availability:available?"inherit":"false"})}/>
               {edit ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                <Button size="sm" variant="outline" label={t("Edit")} onPress={() => setMode({ kind: "override", addon: a })} />
-                {terms.customized ? <Button size="sm" variant="ghost" label={t(branch ? "Use service default" : "Use branch setting")} onPress={() => setMode({ kind: "reset", addon: a })} /> : null}
+                <Button size="sm" variant="outline" label={t("Edit")} disabled={!!readError} onPress={() => !readError && setMode({ kind: "override", addon: a })} />
+                {terms.customized ? <Button size="sm" variant="ghost" label={t(branch ? "Use service default" : "Use branch setting")} disabled={!!readError} onPress={() => !readError && setMode({ kind: "reset", addon: a })} /> : null}
               </View> : null}
             </Card>;
           }) : <Muted>{t("Choose a branch or worker assignment to review add-on availability.")}</Muted>}
         </View>}
       </TabPanel>
-      <SheetPresence>{mode?.kind === "copy" ? (
-        <CopyAddons service={s} onClose={() => setMode(null)} />
+      <SheetPresence>{accessDenied ? null : mode?.kind === "copy" ? (
+        <CopyAddons loadError={readError} retry={recover} service={s} onClose={() => setMode(null)} />
       ) : mode?.kind === "translations" ? (
-        <TranslationSheet orgId={org.id} entityId={mode.addon.id} onClose={() => setMode(null)} />
+        <TranslationSheet loadError={readError} retry={recover} orgId={org.id} entityId={mode.addon.id} onClose={() => setMode(null)} />
       ) : mode?.kind === "override" || mode?.kind === "reset" ? (
         <AddonOverride
+          loadError={readError}
+          retry={recover}
           service={s}
           addon={mode.addon}
           initialScope={activeScope}
@@ -155,9 +162,11 @@ export function ServiceAddons({ service: s }: { service: ServiceDetail }) {
           onClose={() => setMode(null)}
         />
       ) : mode?.kind === "create" || mode?.kind === "edit" ? (
-        <ServiceAddonEditor service={s} addon={mode.kind === "edit" ? mode.addon : undefined} onClose={()=>setMode(null)}/>
+        <ServiceAddonEditor loadError={readError} retry={recover} service={s} addon={mode.kind === "edit" ? mode.addon : undefined} onClose={()=>setMode(null)}/>
       ) : mode?.kind === "remove" ? (
         <FormSheet
+          disabled={!!readError}
+          summary={readError ? <ErrorState message={readError} onRetry={recover} /> : undefined}
           title="Retire add-on?"
           description={`${t("{{name}} will no longer be available for new bookings.", { name: mode.addon.name })} ${t("Existing bookings keep the add-on name, duration, and price captured when they were created. This action cannot be undone from this page.")}`}
           fields={[{ ...reason, label: "Reason for retirement", minLength: 3, multiline: true, placeholder: "Why is this add-on no longer offered?" }]}
@@ -165,7 +174,7 @@ export function ServiceAddons({ service: s }: { service: ServiceDetail }) {
           submitVariant="danger"
           confirmationLabel="I understand this removes the add-on from new bookings while preserving existing booking records."
           permissions={["UPDATE_SERVICE"]} wide onClose={()=>setMode(null)}
-          write={v=>api.delete(`${base}/${mode.addon.id}`,{data:{reason:requiredReason(v.reason),confirmation:true}})}
+          write={v=>{if(readError) throw new LocalValidationError(readError);return api.delete(`${base}/${mode.addon.id}`,{data:{reason:requiredReason(v.reason),confirmation:true}});}}
         />
       ) : null}</SheetPresence>
     </View>
@@ -173,9 +182,13 @@ export function ServiceAddons({ service: s }: { service: ServiceDetail }) {
 }
 function CopyAddons({
   service: s,
+  loadError,
+  retry,
   onClose,
 }: {
   service: ServiceDetail;
+  loadError?: string;
+  retry?: () => void;
   onClose: () => void;
 }) {
   const { colors } = useTheme();
@@ -186,7 +199,7 @@ function CopyAddons({
     [why, setWhy] = useState(""),
     [confirm, setConfirm] = useState(false),
     [closeRequest, setCloseRequest] = useState<(() => void) | null>(null),
-    locked = action.busy || action.uncertain;
+    locked = !!loadError || action.busy || action.uncertain;
   const dirty = !!(source || selected.length || why.trim());
   useUnsavedChanges(dirty ? JSON.stringify({ source: source?.id, selected, why }) : null, action.busy);
   const q = useQuery({
@@ -213,6 +226,7 @@ function CopyAddons({
       busy={action.busy}
     >
       {dismiss => <>
+      {loadError ? <ErrorState message={loadError} onRetry={() => retry?.()} /> : null}
       <Muted>{t("Copies become independent add-ons on this service. Branch and worker settings are not copied. New AI translations are generated for the copies.")}</Muted>
       {closeRequest ? <Card>
         <Label accessibilityRole="alert">{t("Discard changes?")}</Label>
@@ -293,7 +307,7 @@ function CopyAddons({
           source?.id === s.id
         }
         onPress={() =>
-          void action
+          !locked && !q.error && !q.isFetching && void action
             .run(() =>
               api.post(`/orgs/${action.org.id}/services/${s.id}/addons/copy`, {
                 source_service_id: source!.id,
@@ -318,6 +332,8 @@ function AddonOverride({
   initialScope = "",
   reset = false,
   initialAvailability,
+  loadError,
+  retry,
   onClose,
 }: {
   service: ServiceDetail;
@@ -325,6 +341,8 @@ function AddonOverride({
   initialScope?: string;
   reset?: boolean;
   initialAvailability?: "inherit" | "false";
+  loadError?: string;
+  retry?: () => void;
   onClose: () => void;
 }) {
   const { colors } = useTheme();
@@ -368,6 +386,7 @@ function AddonOverride({
       <SheetPresence>{b || w ? (
         <FormSheet
           key={scope}
+          disabled={!!loadError}
           title={reset ? "Restore inherited defaults" : t("Edit {{name}}", { name: a.name })}
           description="Override only the values that should differ from the inherited defaults."
           resetAction={reset ? undefined : { label: "Restore inherited defaults", disabled: !terms.customized, values: { available: "inherit", duration: "", price: "" } }}
@@ -375,6 +394,7 @@ function AddonOverride({
           submitLabel={reset ? "Restore inherited defaults" : "Save setting"}
           confirmationLabel="I confirm this setting applies to new bookings for the selected scope."
           summary={<View style={{ backgroundColor: colors["surface-muted"], borderRadius: 8, padding: 12, gap: 4 }}>
+            {loadError ? <ErrorState message={loadError} onRetry={() => retry?.()} /> : null}
             <Muted>{b?.branch.name ?? `${w!.worker.user.first_name} ${w!.worker.user.last_name}`}</Muted>
             <Muted>{t("Inherited from {{source}}", { source: t(terms.inheritedSource) })}</Muted>
             <Label>{t(terms.inheritedAvailable ? "Offered" : "Not offered")} · +{terms.inheritedDuration} {t("min")} · +{money(terms.inheritedPrice, a.currency)}</Label>
@@ -416,6 +436,7 @@ function AddonOverride({
             { ...reason, label: "Reason for this availability or pricing change", multiline: true, placeholder: "Record why this change is being made." },
           ]}
           write={(values) => {
+            if (loadError) throw new LocalValidationError(loadError);
             const v = reset ? { ...values, available: "inherit", duration: "", price: "" } : values;
             if (v.available === "true" && !terms.inheritedAvailable) throw new LocalValidationError(t("Enable the inherited setting before offering this add-on here."));
             const duration = String(v.duration).trim()
@@ -458,8 +479,12 @@ export function AssignmentEditor({
   lifecycleOnly = false,
   controls = "both",
   compact = false,
+  loadError,
+  retry,
 }: {
   serviceId: string;
+  loadError?: string;
+  retry?: () => void;
   lifecycleOnly?: boolean;
   controls?: "both" | "availability" | "remove";
   compact?: boolean;
@@ -545,17 +570,18 @@ export function AssignmentEditor({
               ? "Settings"
               : "Edit assignment",
         )}
-        onPress={() => setMode("edit")}
+        disabled={!!loadError} onPress={() => !loadError && setMode("edit")}
       /> : null}
       {controls !== "availability" ? <Button
         variant="outline"
         label={compact ? "" : t("Remove assignment")}
         accessibilityLabel={t(worker ? "Remove worker from this service" : "Remove assignment")}
         leading={compact ? <Trash2 size={16} color={colors["text-muted"]} /> : undefined}
-        onPress={() => setMode("remove")}
+        disabled={!!loadError} onPress={() => !loadError && setMode("remove")}
       /> : null}
       <SheetPresence>{mode ? (
         <FormSheet
+          disabled={!!loadError}
           inline={inline && mode === "edit"}
           title={mode === "edit" ? "Edit assignment" : worker ? "Remove worker from service?" : "Remove assignment"}
           description={mode === "remove" && worker
@@ -563,7 +589,7 @@ export function AssignmentEditor({
               ? "This branch assignment and its worker-specific service settings will be removed. Audit history is kept."
               : "This all-branches assignment and its worker-specific service settings will be removed. Audit history is kept."
             : "Existing bookings are not cancelled or refunded. Blank overrides inherit their parent values."}
-          summary={mode === "remove" && worker ? <Label>{worker.worker.user.first_name} {worker.worker.user.last_name}</Label> : undefined}
+          summary={loadError ? <ErrorState message={loadError} onRetry={() => retry?.()} /> : mode === "remove" && worker ? <Label>{worker.worker.user.first_name} {worker.worker.user.last_name}</Label> : undefined}
           submitLabel={mode === "remove" && worker ? "Remove worker" : undefined}
           submitVariant={mode === "remove" ? "danger" : "primary"}
           cancelLabel="Cancel"
@@ -579,6 +605,7 @@ export function AssignmentEditor({
           }
           onClose={() => setMode(null)}
           write={(v) => {
+            if (loadError) throw new LocalValidationError(loadError);
             const url = `/orgs/${org.id}/services/${serviceId}/${branch ? `branches/${branch.branch_id}` : `workers/${worker!.worker_id}`}`,
               params = worker?.branch_id
                 ? { branch_id: worker.branch_id }

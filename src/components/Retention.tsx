@@ -1,12 +1,16 @@
+import { isAxiosError } from "axios";
+import { useUnsavedChanges } from "../hooks/useUnsavedChanges";
+import { requestLeave } from "../lib/unsavedChanges";
+import { usePaginatedQuery } from "../hooks/usePaginatedQuery";
 import { CalendarClock, RefreshCw, Settings2, ShieldCheck, Mail, ArrowRight } from "lucide-react-native";
 import { useTheme } from "../design/theme";
 import { View } from "react-native";
 import { ResponsiveFields } from "./ResponsiveFields";
 import { ResponsiveGrid } from "./ResponsiveGrid";
 import { LoadingState } from "./LoadingState";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { router } from "expo-router";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { OrganizationGate } from "./OrganizationGate";
 import { Screen, Card, Label, Muted, Button } from "./ui";
 import { PageHeader, ErrorState, EmptyState } from "./PageElements";
@@ -60,7 +64,17 @@ function Content({ settings }: { settings: boolean }) {
   const [page, setPage] = useState(1),
     [future, setFuture] = useState("false"),
     [branch, setBranch] = useState<WorkflowChoice | null>(null);
-  const q = useQuery({
+  const [drafts, setDrafts] = useState<Record<string, { value: string | null; busy: boolean }>>({});
+  const reportDraft = useCallback((id: string, value: string | null, busy: boolean) => {
+    setDrafts(previous => {
+      if (previous[id]?.value === value && previous[id]?.busy === busy) return previous;
+      return { ...previous, [id]: { value, busy } };
+    });
+  }, []);
+  const dirty = Object.entries(drafts).filter(([, draft]) => draft.value !== null);
+  const busy = Object.values(drafts).some(draft => draft.busy);
+  const guard = useUnsavedChanges(dirty.length ? JSON.stringify(dirty) : null, busy);
+  const q = usePaginatedQuery({
     queryKey: ["org", org.id, "retention", settings, page, future, branch?.id],
     queryFn: async ({ signal }) =>
       (
@@ -73,7 +87,9 @@ function Content({ settings }: { settings: boolean }) {
           { params: { page, future, branch_id: branch?.id }, signal },
         )
       ).data,
-  });
+  }, page, setPage, ["org", org.id, "retention", settings, future, branch?.id]);
+  const denied = isAxiosError(q.error) && [401, 403].includes(q.error.response?.status ?? 0);
+  const retainSettings = settings && !!q.data && !denied;
   return (
     <Screen>
       <PageHeader
@@ -154,15 +170,16 @@ function Content({ settings }: { settings: boolean }) {
           </ResponsiveFields>
         </Card>
       )}
-      {q.isPending ? (
-        <LoadingState />
-      ) : q.error ? (
+      {q.error && retainSettings ? <ErrorState message={errorText(q.error, t("Unable to load. Try again."))} onRetry={() => { void q.refetch(); }} /> : null}
+      {q.error && !retainSettings ? (
         <ErrorState
           message={errorText(q.error, t("Unable to load. Try again."))}
           onRetry={() => {
             void q.refetch();
           }}
         />
+      ) : q.isPending || !q.data ? (
+        <LoadingState />
       ) : !q.data.items.length ? (
         <Card style={{ padding: 20 }}>
         <EmptyState paddingVertical={48} icon={<CalendarClock size={32} color={colors.brand} />}
@@ -192,6 +209,9 @@ function Content({ settings }: { settings: boolean }) {
               <ServiceRow
                 key={row.id}
                 service={row}
+                loadError={q.error}
+                reportDraft={reportDraft}
+                onReview={reset => requestLeave(reset, [guard])}
               />
             ) : (
               <Card key={row.id}>
@@ -269,10 +289,10 @@ function Content({ settings }: { settings: boolean }) {
       <Pagination
         total={q.data?.total ?? 0}
         pageSize={25}
-        page={q.data?.page ?? page}
+        page={q.displayPage}
         hasMore={(q.data?.page ?? page) * 25 < (q.data?.total ?? 0)}
-        busy={q.isFetching}
-        onChange={setPage}
+        busy={q.isFetching || busy}
+        onChange={(next) => requestLeave(() => q.changePage(next), [guard])}
         onRefresh={() => {
           void q.refetch();
         }}
@@ -285,7 +305,12 @@ function Content({ settings }: { settings: boolean }) {
     </Screen>
   );
 }
-function ServiceRow({ service }: { service: Service }) {
+function ServiceRow({ service, loadError, reportDraft, onReview }: {
+  service: Service;
+  loadError?: unknown;
+  reportDraft: (id: string, value: string | null, busy: boolean) => void;
+  onReview: (reset: () => void) => void;
+}) {
   const { colors } = useTheme();
   const org = useOrganization((s) => s.organization)!,
     t = useT(),
@@ -294,24 +319,34 @@ function ServiceRow({ service }: { service: Service }) {
       baseline: service.rebooking_interval_days,
       value: service.rebooking_interval_days?.toString() ?? "",
     });
-  const days = draft.baseline === service.rebooking_interval_days
-    ? draft.value : service.rebooking_interval_days?.toString() ?? "";
-  const setDays = (value: string) => setDraft({ baseline: service.rebooking_interval_days, value });
+  const current = service.rebooking_interval_days?.toString() ?? "";
+  const baseline = draft.baseline?.toString() ?? "";
+  const dirty = draft.value !== baseline;
+  const serverChanged = baseline !== current;
+  if (serverChanged && (!dirty || draft.value === current)) {
+    setDraft({ baseline: service.rebooking_interval_days, value: current });
+  }
+  const days = draft.value;
+  const conflict = dirty && serverChanged && days !== current;
+  const setDays = (value: string) => setDraft(previous => ({ ...previous, value }));
   const canEdit = permits(org, ["UPDATE_SERVICE"], true),
-    valid =
-      days === "" ||
-      (/^\d+$/.test(days) && Number(days) >= 1 && Number(days) <= 365),
-    changed = days !== (service.rebooking_interval_days?.toString() ?? "");
+    valid = days === "" || (/^\d+$/.test(days) && Number(days) >= 1 && Number(days) <= 365),
+    changed = days !== current;
   const save = useMutation({
-    mutationFn: () =>
-      api.patch(`/orgs/${org.id}/retention/services/${service.id}`, {
+    mutationFn: () => {
+      if (loadError || conflict || !canEdit || !valid || !changed) throw new Error(t("Unable to load. Try again."));
+      return api.patch(`/orgs/${org.id}/retention/services/${service.id}`, {
         interval_days: days === "" ? null : Number(days),
-      }),
+      });
+    },
     onSuccess: () =>
       cache.invalidateQueries({ queryKey: ["org", org.id, "retention"] }),
   });
+  useEffect(() => { reportDraft(service.id, changed ? days : null, save.isPending); }, [reportDraft, service.id, changed, days, save.isPending]);
+  useEffect(() => () => reportDraft(service.id, null, false), [reportDraft, service.id]);
   return (
     <Card style={{ padding: 20, gap: 12 }}>
+      {conflict ? <ErrorState message={t("This record changed. Refresh and review before continuing.")} onRetry={() => { if (!save.isPending) onReview(() => setDraft({ baseline: service.rebooking_interval_days, value: current })); }} /> : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", gap: 16 }}>
         <View style={{ gap: 8 }}>
           <Label style={{ fontWeight: "600" }}>{service.name}</Label>
@@ -324,9 +359,9 @@ function ServiceRow({ service }: { service: Service }) {
           <View style={{ width: 148 }}>
             <Field label={t("Return interval in days")} accessibilityLabel={`${t("Return interval in days")} — ${service.name}`}
               value={days} onChangeText={setDays} placeholder={t("Off")}
-              keyboardType="number-pad" editable={canEdit && !save.isPending} />
+              keyboardType="number-pad" editable={canEdit && !save.isPending && !loadError && !conflict} />
           </View>
-          <Button label={t("Save")} disabled={!canEdit || !valid || !changed}
+          <Button label={t("Save")} disabled={!canEdit || !valid || !changed || !!loadError || conflict}
             loading={save.isPending} onPress={() => save.mutate()} />
         </View>
       </View>

@@ -27,11 +27,11 @@ test('role audit displays grouped chips, actor and missing reason, with trimmed 
  let values=[],index=0;
  const {RoleHistory}=load('src/components/RoleControls.tsx',{
  'react/jsx-runtime':{jsx,jsxs:jsx},react:{useState:v=>{const i=index++;values[i]??=v;return[values[i],v=>values[i]=v];}},
- '../design/theme':{useTheme:()=>({colors:{}})},'../lib/i18n':{useT:()=>t},'../lib/roleHistory':history
+ '../design/theme':{useTheme:()=>({colors:{}})},'../lib/i18n':{useT:()=>t},'../lib/roleHistory':history,'../lib/preferences':{usePreferences:f=>f({locale:'ru'})}
  });
  const events=[event('a',{batch_id:'group',reason:null}),event('b',{batch_id:'group',reason:null,action:'REMOVED',permission:'CREATE_BOOKING'})];
  const render=()=>{index=0;return nodes(RoleHistory({events}));};
- let n=render();n[0].props.onLayout({nativeEvent:{layout:{width:1100}}});n=render();assert.ok(n.some(x=>x.props.children==='When'));assert.ok(n.some(x=>x.props.children==='Changed by'));n[0].props.onLayout({nativeEvent:{layout:{width:402}}});n=render();assert.equal(n.some(x=>x.props.children==='When'),false);assert.ok(n.some(x=>x.props.children==='1 audit batch'));assert.ok(n.some(x=>x.props.children==='No reason recorded'));assert.ok(n.some(x=>x.props.children==='ada@example.test'));
+ let n=render();assert.ok(n.some(x=>x.props.children===new Date(events[0].changed_at).toLocaleDateString('ru',{month:'short',day:'numeric',year:'numeric'})));assert.ok(n.some(x=>x.props.children===new Date(events[0].changed_at).toLocaleTimeString('ru',{hour:'numeric',minute:'2-digit',second:'2-digit'})));n[0].props.onLayout({nativeEvent:{layout:{width:1100}}});n=render();assert.ok(n.some(x=>x.props.children==='When'));assert.ok(n.some(x=>x.props.children==='Changed by'));n[0].props.onLayout({nativeEvent:{layout:{width:402}}});n=render();assert.equal(n.some(x=>x.props.children==='When'),false);assert.ok(n.some(x=>x.props.children==='1 audit batch'));assert.ok(n.some(x=>x.props.children==='No reason recorded'));assert.ok(n.some(x=>x.props.children==='ada@example.test'));
  n.find(x=>x.type==='Field').props.onChangeText('  ada  ');n=render();assert.ok(n.some(x=>x.props.children==='Ada User'));
  n.find(x=>x.type==='OptionPicker').props.onChange('LIFECYCLE');n=render();assert.ok(n.some(x=>x.props.children==='No audit batches match'));
 });

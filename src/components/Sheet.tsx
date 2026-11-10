@@ -150,6 +150,10 @@ export function Sheet({
           pointerEvents={waiting ? "none" : "auto"}
           style={{
             width: "100%",
+            // The keyboard reduces available height; shrink the card so its
+            // scroll body stays inside the safe area instead of overflowing.
+            flexShrink: 1,
+            minHeight: 0,
             maxWidth: 512,
             alignSelf: "center",
             maxHeight: height - insets.top - insets.bottom - 32,
@@ -201,6 +205,7 @@ export function Sheet({
           <ScrollView
             style={{ flexShrink: 1, minHeight: 0 }}
             keyboardShouldPersistTaps="handled"
+            automaticallyAdjustKeyboardInsets={false}
             contentContainerStyle={{ padding: 20, paddingTop: 0, gap: 20 }}
           >
             {fontScale > 1.4 && <Label accessibilityRole="header" style={{ fontFamily: fonts.semibold, fontSize: 14 }}>{title}</Label>}

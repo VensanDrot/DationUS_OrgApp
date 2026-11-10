@@ -115,7 +115,7 @@ export function ServiceCreate({
       permits(
         state.organization,
         [service ? "UPDATE_SERVICE" : "CREATE_SERVICE"],
-        true,
+        !!service,
       )
     );
   };
@@ -465,7 +465,7 @@ export function ServiceCreate({
             <OptionPicker
               label={t("Category")}
               value={form.category}
-              disabled={disabled || categories.isPending}
+              disabled={disabled || categories.isPending || !!categories.error}
               options={[
                 { value: "", label: t("No category") },
                 ...(categories.data ?? []).map((c) => ({

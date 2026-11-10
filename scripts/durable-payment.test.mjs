@@ -385,3 +385,47 @@ test("saved-card rejection codes cannot discard a recovered refund", async () =>
   await f.render().retry();
   assert.equal(f.stored, saved);
 });
+
+
+const enrollmentValidationCodes = {
+  payments: ["PACK_FULL_PAYMENT_REQUIRED", "ENROLLMENT_OVERPAYMENT"],
+  refunds: ["ENROLLMENT_OVER_REFUND", "PACK_REFUND_AMOUNT_MISMATCH", "INVALID_COURSE_SESSION_REFUND", "INVALID_VISIT_REFUND"],
+};
+for (const [endpoint, codes] of Object.entries(enrollmentValidationCodes)) {
+  for (const code of codes) {
+    test(`recovered enrollment ${endpoint} clears definitive ${code} and permits correction`, async () => {
+      const target = `/orgs/org/class-enrollments/e/${endpoint}`;
+      const f = fixture({ resource: "enrollment.e", keyField: "operation_key" });
+      f.render(); await flush();
+      f.setOutcome(new Error("lost response"));
+      await f.render().submit(target, { amount_cents: 1 });
+      const saved = f.stored.replace("operation-1", "original-key");
+      const restored = fixture({ saved, resource: "enrollment.e", keyField: "operation_key" });
+      restored.render(); await flush();
+      restored.setOutcome(rejection(422, code)); await restored.render().retry();
+      assert.equal(JSON.stringify(restored.posts[0]), saved);
+      assert.equal(restored.stored, null); assert.equal(restored.render().pending, null);
+      restored.setOutcome({ data: { settlement_status: "SUCCEEDED" } });
+      await restored.render().submit(target, { amount_cents: 100 });
+      assert.equal(restored.posts[1].body.amount_cents, 100);
+      assert.notEqual(restored.posts[1].body.operation_key, restored.posts[0].body.operation_key);
+      assert.equal(restored.render().pending, null);
+    });
+  }
+}
+
+test("enrollment validation recovery is restricted to the exact endpoint, status and key contract", async () => {
+  for (const [target, keyField, status, code] of [
+    ["/orgs/org/class-enrollments/e/payments", "operation_key", 422, "UNKNOWN_VALIDATION"],
+    ["/orgs/org/class-enrollments/e/payments", "operation_key", 422, "ENROLLMENT_OVER_REFUND"],
+    ["/orgs/org/class-enrollments/e/refunds", "operation_key", 422, "ENROLLMENT_OVERPAYMENT"],
+    ["/orgs/org/class-enrollments/e/refunds", "operation_key", 500, "ENROLLMENT_OVER_REFUND"],
+    ["/orgs/org/bookings/b/refunds", "operation_key", 422, "ENROLLMENT_OVER_REFUND"],
+    ["/orgs/org/class-enrollments/e/refunds", "idempotency_key", 422, "ENROLLMENT_OVER_REFUND"],
+  ]) {
+    const saved = JSON.stringify({ url: target, body: { [keyField]: "original", amount_cents: 1 } });
+    const f = fixture({ saved, resource: "enrollment.e", keyField });
+    f.render(); await flush(); f.setOutcome(rejection(status, code)); await f.render().retry();
+    assert.equal(f.stored, saved, `${target} ${keyField} ${status} ${code}`);
+  }
+});

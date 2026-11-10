@@ -1,3 +1,4 @@
+import { isAxiosError } from "axios";
 import { SheetPresence } from "./SheetPresence";
 import { LocalValidationError } from "../lib/validationError";
 import { useState } from "react";
@@ -49,7 +50,11 @@ export function StripeReconciliation() {
   const {colors,dark} = useTheme();
   const manage = permits(org, ["MANAGE_BILLING"], true);
   if (q.isPending) return <LoadingState />;
-  if (q.error) return <ErrorState message={t("Payment details unavailable")} onRetry={()=>void q.refetch()} />;
+  const accessDenied = isAxiosError(q.error) && [401, 403].includes(q.error.response?.status ?? 0);
+  const previewDenied = isAxiosError(preview.error) && [401, 403].includes(preview.error.response?.status ?? 0);
+  const readBlocked = !!q.error || (action?.type === "refund" && (!!preview.error || preview.isFetching || !preview.data));
+  const retryReads = () => { void q.refetch(); if (action?.type === "refund") void preview.refetch(); };
+  if (q.error && (!q.data || accessDenied)) return <ErrorState message={t("Payment details unavailable")} onRetry={()=>void q.refetch()} />;
   if (!q.data?.connected) return null;
   const state=q.data, checking=state.scan_in_progress, failed=!!state.cursor?.last_error, unchecked=!state.cursor?.last_checked_at;
   const attention=state.needs_attention_count>0 || checking || failed || unchecked;
@@ -57,6 +62,7 @@ export function StripeReconciliation() {
   const Icon=attention?TriangleAlert:ShieldCheck;
   return (
     <Card style={{padding:16,borderRadius:12,borderColor:attention?(dark?"#92400e":"#fcd34d"):(dark?"#064e3b":"#a7f3d0"),backgroundColor:attention?(dark?"rgba(69,26,3,0.2)":"rgba(255,251,235,0.7)"):(dark?"rgba(2,44,34,0.15)":"rgba(236,253,245,0.6)"),gap:12}}>
+      {q.error ? <ErrorState message={t("Payment details unavailable")} onRetry={retryReads} /> : null}
       <View style={{flexDirection:"row",gap:12,alignItems:"flex-start"}}>
         <View style={{width:32,height:32,borderRadius:8,alignItems:"center",justifyContent:"center",backgroundColor:attention?(dark?"#451a03":"#fef3c7"):(dark?"#022c22":"#d1fae5")}}><Icon size={16} color={attention?colors.warning:colors.success}/></View>
         <View style={{flex:1,gap:4}}><Label style={{fontSize:14,fontFamily:fonts.bold,minHeight:28}}>{t(title,{count:state.needs_attention_count})}</Label>
@@ -65,7 +71,7 @@ export function StripeReconciliation() {
           {failed && !checking ? <Label accessibilityRole="alert" style={{fontSize:12,color:colors.danger}}>{t("We couldn’t verify Stripe activity. Please try checking again.")}</Label> : null}
         </View>
       </View>
-      {manage ? <Button variant="outline" size="sm" label={t("Check Stripe now")} leading={<RefreshCw size={14} color={colors["text-muted"]}/>} disabled={checking} onPress={()=>setAction({type:"scan"})} /> : null}
+      {manage ? <Button variant="outline" size="sm" label={t("Check Stripe now")} leading={<RefreshCw size={14} color={colors["text-muted"]}/>} disabled={checking || !!q.error} onPress={()=>{if(!q.error&&!checking)setAction({type:"scan"});}} /> : null}
       {attention ? <>
               {q.data.events.map((e) => (
                 <Card key={e.event_id}>
@@ -78,8 +84,9 @@ export function StripeReconciliation() {
                     <Button
                       variant="outline"
                       label={t("Reconcile refund")}
+                      disabled={!!q.error}
                       onPress={() =>
-                        setAction({ type: "refund", eventId: e.event_id })
+                        !q.error && setAction({ type: "refund", eventId: e.event_id })
                       }
                     />
                   ) : null}
@@ -87,8 +94,9 @@ export function StripeReconciliation() {
                     <Button
                       variant="outline"
                       label={t("Mark unrelated")}
+                      disabled={!!q.error}
                       onPress={() =>
-                        setAction({ type: "acknowledge", eventId: e.event_id })
+                        !q.error && setAction({ type: "acknowledge", eventId: e.event_id })
                       }
                     />
                   ) : null}
@@ -137,7 +145,7 @@ export function StripeReconciliation() {
                 </Card>
               ))}
       </> : null}
-      <SheetPresence>{action?.type === "refund" && !preview.data ? (
+      <SheetPresence>{action?.type === "refund" && (!preview.data || previewDenied) ? (
         <Sheet title={t("Reconcile refund")} onClose={() => setAction(null)}>
           {preview.isPending ? (
             <LoadingState />
@@ -147,12 +155,14 @@ export function StripeReconciliation() {
                 preview.error,
                 t("Unable to load. Try again."),
               )}
-              onRetry={() => void preview.refetch()}
+              onRetry={retryReads}
             />
           )}
         </Sheet>
       ) : action ? (
         <FormSheet
+          disabled={readBlocked}
+          summary={q.error || (action.type === "refund" && preview.error) ? <ErrorState message={t("Payment details unavailable")} onRetry={retryReads} /> : undefined}
           title={
             action.type === "scan"
               ? "Run reconciliation"
@@ -197,6 +207,7 @@ export function StripeReconciliation() {
           }
           onClose={() => setAction(null)}
           write={(v) => {
+            if (readBlocked) throw new LocalValidationError(t("Unable to load. Try again."));
             if (action.type === "scan") return api.post(`${base}/run`);
             const reason = String(v.reason).trim();
             if (reason.length < 3)

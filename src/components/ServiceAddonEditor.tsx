@@ -19,7 +19,7 @@ import { useT } from "../lib/i18n";
 import { addonEditorPayload, type AddonDraft } from "../lib/addonEditor";
 import type { ServiceAddon, ServiceDetail } from "../types/service.types";
 
-export function ServiceAddonEditor({service,addon,onClose}:{service:ServiceDetail;addon?:ServiceAddon;onClose:()=>void}) {
+export function ServiceAddonEditor({service,addon,onClose,loadError,retry}:{service:ServiceDetail;addon?:ServiceAddon;onClose:()=>void;loadError?:string;retry?:()=>void}) {
  const t=useT(),{colors}=useTheme(),action=useWorkspaceAction(["UPDATE_SERVICE"],true);
  const [initial]=useState<AddonDraft>(()=>({name:addon?.name??"",description:addon?.description??"",duration:String(addon?.duration_minutes??0),price:((addon?.price_cents??0)/100).toFixed(2),tax:addon?.stripe_tax_code??null,reason:""}));
  const [draft,setDraft]=useState(initial),[confirmed,setConfirmed]=useState(false),[tab,setTab]=useState("details"),[closeRequest,setCloseRequest]=useState<(()=>void)|null>(null);
@@ -27,17 +27,18 @@ export function ServiceAddonEditor({service,addon,onClose}:{service:ServiceDetai
  const busy=action.busy||translationDraft.busy;
  const canTranslate=!!addon&&permits(action.org,["MANAGE_ORG_SETTINGS"],true);
  const activeTab=canTranslate?tab:"details";
- const locked=action.busy||action.uncertain,dirty=JSON.stringify(initial)!==JSON.stringify(draft);
+ const locked=!!loadError||action.busy||action.uncertain,dirty=JSON.stringify(initial)!==JSON.stringify(draft);
  useUnsavedChanges(dirty?JSON.stringify(draft):null,action.busy);
  const change=<K extends keyof AddonDraft>(key:K,value:AddonDraft[K])=>{setDraft(d=>({...d,[key]:value}));setConfirmed(false);};
  let valid=true;try{addonEditorPayload(draft,addon?.currency??service.base_currency);}catch{valid=false;}
  const requestClose=(dismiss:()=>void)=>{if(busy)return;if(dirty||translationDraft.dirty)setCloseRequest(()=>()=>dismiss());else dismiss();};
  return <Sheet title={t(addon?"Edit add-on":"Create add-on")} busy={busy} onClose={onClose} beforeClose={requestClose}>{dismiss=><>
+  {loadError?<ErrorState message={loadError} onRetry={() => retry?.()}/>:null}
   <Muted>{t("These defaults apply everywhere unless Availability contains a more specific setting.")}</Muted>
   {closeRequest?<Card><Label accessibilityRole="alert">{t("Discard changes?")}</Label><Muted>{t("You have unsaved changes. Discard them and leave?")}</Muted><Button label={t("Keep editing")} onPress={()=>setCloseRequest(null)} /><Button variant="danger" label={t("Discard changes")} disabled={busy} onPress={closeRequest}/></Card>:null}
   {canTranslate?<Tabs value={activeTab} onChange={next=>{if(busy)return;if(translationDraft.dirty)setCloseRequest(()=>()=>{setTab(next);setCloseRequest(null);});else setTab(next);}} items={[{value:"details",label:t("Details")},{value:"translations",label:t("Translations")}]} />:null}
   <TabPanel value={activeTab}>
-   {activeTab==="translations"&&addon?<OrganizationTranslations orgId={action.org.id} entityType="SERVICE_ADDON" entityId={addon.id} onDraftState={setTranslationDraft}/>:<View style={{gap:16}}>
+   {activeTab==="translations"&&addon?<OrganizationTranslations readOnly={!!loadError} orgId={action.org.id} entityType="SERVICE_ADDON" entityId={addon.id} onDraftState={setTranslationDraft}/>:<View style={{gap:16}}>
     <Muted>{t("Names and descriptions are automatically queued for AI translation after saving. Review them under Translations.")}</Muted>
     {addon?<TranslationStatusNotice orgId={action.org.id} entityType="SERVICE_ADDON" entityId={addon.id} monitorStatus={canTranslate} sourceChanged={draft.name!==initial.name||draft.description!==initial.description}/>:null}
     <Field required label={t("Name")} value={draft.name} onChangeText={v=>change("name",v)} maxLength={255} editable={!locked}/>
@@ -52,7 +53,7 @@ export function ServiceAddonEditor({service,addon,onClose}:{service:ServiceDetai
     </View>
     <ActionFeedback action={action}/>
     <View style={{flexDirection:"row",flexWrap:"wrap",justifyContent:"flex-end",gap:8}}><Button variant="outline" label={t("Cancel")} disabled={busy} onPress={()=>requestClose(dismiss)}/>
-    <Button label={t("Save add-on")} disabled={locked||!confirmed||!valid} loading={action.busy} onPress={()=>void action.run(async()=>{
+    <Button label={t("Save add-on")} disabled={locked||!confirmed||!valid} loading={action.busy} onPress={()=>!locked&&void action.run(async()=>{
       const payload=addonEditorPayload(draft,addon?.currency??service.base_currency);
       const base=`/orgs/${action.org.id}/services/${service.id}/addons`;
       await (addon?api.patch(`${base}/${addon.id}`,payload):api.post(base,payload));return true;

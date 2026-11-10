@@ -85,7 +85,7 @@ function harness(path, options = {}) {
     },
     "./UserAvatar": { UserAvatar: "UserAvatar" },
     "./WorkspaceSelector": { WorkspaceSelector: "WorkspaceSelector" },
-    "../lib/i18n": { useT: () => (s) => s },
+    "../lib/i18n": { useT: () => (s) => options.translations?.[s] ?? s },
     "../lib/session": {
       useSession: (fn) => fn({ user }),
       signOut: async () => {
@@ -96,8 +96,8 @@ function harness(path, options = {}) {
     },
     "../lib/organizations": {
       useOrganization: (fn) =>
-        fn ? fn({ organization: null }) : { mode: "management" },
-      permits: () => false,
+        fn ? fn({ organization: options.org ?? null }) : { mode: options.mode ?? "management" },
+      permits: (_org, _permissions, organizationWide) => !!options.canManage && organizationWide,
     },
     "../lib/preferences": { usePreferences: () => ({ locale: "en" }) },
     "../navigation/back": backExports,
@@ -345,5 +345,52 @@ test("bell counts unread and actionable items, excludes disabled attention and e
       labels.map((n) => n.props.children),
       badge === null ? [] : [badge],
     );
+  }
+});
+
+
+test("navigation search finds localized organization settings without a false empty state", () => {
+  for (const [label, search] of [["Organization settings", " SETTINGS "], ["Настройки организации", "НАСТРОЙКИ"], ["Configuración de la organización", "configuración"]]) {
+    const h = harness("src/components/WorkspaceHeader.tsx", {
+      org: { id: "org", company_name: "QA" }, canManage: true,
+      translations: { "Organization settings": label },
+    });
+    let tree = h.render({ title: "Dashboard" });
+    button(tree, "Open navigation").props.onPress();
+    tree = h.render({ title: "Dashboard" });
+    const input = nodes(tree).find(n => n.type === "TextInput");
+    input.props.onChangeText(search);
+    tree = h.render({ title: "Dashboard" });
+    assert.ok(button(tree, label));
+    assert.equal(nodes(tree).some(n => n.props.children === "No results found."), false);
+    button(tree, label).props.onPress();
+    assert.deepEqual(h.routes, ["/organization-settings"]);
+  }
+});
+
+test("navigation search excludes unauthorized settings and unmatched queries", () => {
+  for (const [canManage, search] of [[false, "settings"], [true, "unmatched"]]) {
+    const h = harness("src/components/WorkspaceHeader.tsx", {org: {id:"org", company_name:"QA"}, canManage});
+    let tree = h.render({title:"Dashboard"});
+    button(tree, "Open navigation").props.onPress();
+    tree = h.render({title:"Dashboard"});
+    nodes(tree).find(n => n.type === "TextInput").props.onChangeText(search);
+    tree = h.render({title:"Dashboard"});
+    assert.equal(button(tree, "Organization settings"), undefined);
+    assert.ok(nodes(tree).some(n => n.props.children === "No results found."));
+  }
+});
+
+
+test("branch edit alias has a neutral localized header while branch creation keeps its title", () => {
+  for (const [path, title, expected] of [
+    ["/branch/edit/branch-a", "Edit branch", "Branch"],
+    ["/record/branches/branch-a", "Branch details", "Branch"],
+    ["/branch/new", "New branch", "New branch"],
+  ]) {
+    const h = harness("src/components/WorkspaceHeader.tsx", {path, translations: {Branch: "Sucursal"}});
+    const labels = nodes(h.render({title})).filter(n => n.type === "Label").map(n => n.props.children);
+    assert.ok(labels.includes(expected === "Branch" ? "Sucursal" : expected));
+    assert.equal(labels.includes("Edit branch"), false);
   }
 });

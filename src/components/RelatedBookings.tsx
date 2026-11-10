@@ -1,7 +1,7 @@
+import { usePaginatedQuery } from "../hooks/usePaginatedQuery";
 import { bookingCreationPermissions } from "../lib/rebooking";
 import { useState } from "react";
 import { router } from "expo-router";
-import { useQuery } from "@tanstack/react-query";
 import { Card, Label, Muted, Title, Button } from "./ui";
 import { View, Pressable, useWindowDimensions } from "react-native";
 import { CalendarClock, ExternalLink } from "lucide-react-native";
@@ -31,10 +31,10 @@ export function RelatedBookings({
     t = useT(),
     locale = usePreferences((s) => s.locale);
   const { colors } = useTheme(), { width } = useWindowDimensions();
-  const pageSize = variant === "associated" ? 20 : 10;
+  const pageSize = customerId || variant === "associated" ? 20 : 10;
   const [page, setPage] = useState(1),
     allowed = permits(org, ["VIEW_BOOKINGS"]);
-  const q = useQuery({
+  const q = usePaginatedQuery({
     queryKey: [
       "org",
       org.id,
@@ -58,14 +58,15 @@ export function RelatedBookings({
           signal,
         })
       ).data,
-  });
+  }, page, setPage, ["org", org.id, user.id, "related-bookings", customerId, enrollmentId, pageSize]);
   if (!(customerId || enrollmentId)) return null;
   if (variant === "associated") return <Card style={{padding:16,borderRadius:8}}>
     <View style={{gap:4}}>
       <Label accessibilityRole="header" style={{fontWeight:"600",fontSize:18}}>{t("Associated bookings")}</Label>
       <Muted>{t("Visits linked to this enrollment, including past and cancelled bookings.")}</Muted>
     </View>
-    {!allowed ? <Muted>{t("Booking-view permission is required to see associated visits.")}</Muted> : q.isPending ? <LoadingState rows={2}/> : q.error ? <ErrorState message={errorText(q.error,t("Unable to load. Try again."))} onRetry={()=>void q.refetch()}/> : <>
+    {allowed && q.error && q.data ? <ErrorState message={errorText(q.error,t("Unable to load. Try again."))} onRetry={()=>void q.refetch()}/> : null}
+    {!allowed ? <Muted>{t("Booking-view permission is required to see associated visits.")}</Muted> : q.isPending ? <LoadingState rows={2}/> : q.error && !q.data ? <ErrorState message={errorText(q.error,t("Unable to load. Try again."))} onRetry={()=>void q.refetch()}/> : <>
       {!q.data?.items.length ? <Muted>{t("No bookings are linked to this enrollment yet.")}</Muted> : null}
       <View>{q.data?.items.map((b,index)=><View key={b.id} style={{paddingVertical:16,borderTopWidth:index?1:0,borderColor:colors.border,gap:12,flexDirection:width>=640?"row":"column",alignItems:width>=640?"center":undefined}}>
         <View style={{gap:4,flex:width>=640?1:undefined,minWidth:0}}>
@@ -76,7 +77,7 @@ export function RelatedBookings({
         </View>
         <Button variant="outline" style={{alignSelf:"flex-start"}} label={t("Booking details")} onPress={()=>requestLeave(()=>router.push({pathname:"/booking/[id]",params:{id:b.id}}))}/>
       </View>)}</View>
-      {q.data ? <Pagination page={page} pageSize={pageSize} total={q.data.total} hasMore={q.data.has_more} busy={q.isFetching} onChange={setPage}/> : null}
+      {q.data ? <Pagination page={q.displayPage} pageSize={pageSize} total={q.data.total} hasMore={q.data.has_more} busy={q.isFetching} onChange={q.changePage}/> : null}
     </>}
   </Card>;
   if (!allowed) return null;
@@ -94,9 +95,10 @@ export function RelatedBookings({
           )}
         />
       ) : null}
+      {q.error && q.data ? <ErrorState message={errorText(q.error,t("Unable to load. Try again."))} onRetry={()=>void q.refetch()}/> : null}
       {q.isPending ? (
         <LoadingState rows={2} />
-      ) : q.error ? (
+      ) : q.error && !q.data ? (
         <ErrorState
           message={errorText(q.error, t("Unable to load. Try again."))}
           onRetry={() => {
@@ -139,10 +141,13 @@ export function RelatedBookings({
             <EmptyState title={t(customerId ? "No bookings yet" : "No bookings found.")} description={customerId ? t("This customer's appointments will appear here.") : undefined} />
           ) : null}
           <Pagination
-            page={page}
+            total={q.data?.total}
+            pageSize={pageSize}
+            alwaysShow
+            page={q.displayPage}
             hasMore={!!q.data?.has_more}
             busy={q.isFetching}
-            onChange={setPage}
+            onChange={q.changePage}
             onRefresh={() => {
               void q.refetch();
             }}

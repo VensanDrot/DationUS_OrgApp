@@ -111,6 +111,15 @@ export function useDurablePayment(
           "COURSE_REFUND_SESSION_REQUIRED",
           "ENROLLMENT_REFUND_ACTIVE_RESERVATIONS",
         ].includes(code ?? "");
+      // These enrollment validations run only after the operation-key replay lookup.
+      // A matching rejection proves this exact request did not create a ledger row.
+      const enrollmentValidationRejected =
+        status === 422 && keyField === "operation_key" && (
+          (/^\/orgs\/[^/]+\/class-enrollments\/[^/]+\/payments$/.test(operation.url) &&
+            ["PACK_FULL_PAYMENT_REQUIRED", "ENROLLMENT_OVERPAYMENT"].includes(code ?? "")) ||
+          (/^\/orgs\/[^/]+\/class-enrollments\/[^/]+\/refunds$/.test(operation.url) &&
+            ["ENROLLMENT_OVER_REFUND", "PACK_REFUND_AMOUNT_MISMATCH", "INVALID_COURSE_SESSION_REFUND", "INVALID_VISIT_REFUND"].includes(code ?? ""))
+        );
       const declined = status === 402 && code === "CARD_DECLINED";
       // These saved-card refusals follow both payment and reservation replay.
       // Guest identity is checked before replay, so it cannot resolve a recovered charge.
@@ -120,6 +129,7 @@ export function useDurablePayment(
       if (
         declined ||
         enrollmentRejected ||
+        enrollmentValidationRejected ||
         chargeRejected ||
         (!pending && (rejected || noCharge))
       ) {
