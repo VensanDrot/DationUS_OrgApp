@@ -1,3 +1,4 @@
+import { usePaginatedQuery } from "../../hooks/usePaginatedQuery";
 import { Sheet } from "../../components/Sheet";
 import { SheetPresence } from "../../components/SheetPresence";
 import { teamShortcutAllowed } from "../../lib/team/shortcuts";
@@ -57,60 +58,34 @@ function Content() {
     }, 300);
     return () => clearTimeout(timer);
   }, [draft]);
+  const canViewRoles = permits(org, ["VIEW_ROLES"]);
+  if (!canViewRoles && role) setRole("");
+  const effectiveRole = canViewRoles ? role : "";
   const membersEnabled = tab !== "workers",
     workersEnabled = tab !== "staff",
     effectiveStatus = tab === "pending" ? "pending" : status;
-  const members = useQuery({
-    queryKey: ["org", org.id, "members", page, search, role, effectiveStatus],
-    queryFn: async ({ signal }) =>
-      (
-        await api.get<Paginated<MemberSummary>>(`/orgs/${org.id}/members`, {
-          params: {
-            page,
-            pageSize: 20,
-            search: search || undefined,
-            role_id: role || undefined,
-            status: effectiveStatus || undefined,
-          },
-          signal,
-        })
-      ).data,
-    enabled: membersEnabled,
-  });
-  const workers = useQuery({
-    queryKey: ["org", org.id, "workers", page, search, effectiveStatus],
-    queryFn: async ({ signal }) =>
-      (
-        await api.get<Paginated<WorkerSummary>>(`/orgs/${org.id}/workers`, {
-          params: {
-            page,
-            pageSize: 20,
-            search: search || undefined,
-            status: effectiveStatus || undefined,
-          },
-          signal,
-        })
-      ).data,
-    enabled: workersEnabled,
-  });
+  const team = usePaginatedQuery({
+    queryKey: ["org", org.id, "team-page", page, tab, search, effectiveRole, effectiveStatus],
+    queryFn: async ({ signal }) => {
+      const [members, workers] = await Promise.all([
+        membersEnabled ? api.get<Paginated<MemberSummary>>(`/orgs/${org.id}/members`, { signal, params: { page, pageSize:20, search:search||undefined, role_id:effectiveRole||undefined, status:effectiveStatus||undefined } }).then(r=>r.data) : undefined,
+        workersEnabled ? api.get<Paginated<WorkerSummary>>(`/orgs/${org.id}/workers`, { signal, params: { page, pageSize:20, search:search||undefined, status:effectiveStatus||undefined } }).then(r=>r.data) : undefined,
+      ]);
+      return {members, workers};
+    },
+  }, page, setPage, [org.id, tab, search, effectiveRole, effectiveStatus]);
   const roles = useQuery({
     queryKey: ["org", org.id, "active-roles"],
+    enabled: canViewRoles,
     queryFn: async () =>
       (await api.get<OrgRole[]>(`/orgs/${org.id}/roles`)).data,
   });
   const rows = mergeTeam(
-    membersEnabled ? (members.data?.items ?? []) : [],
-    workersEnabled ? (workers.data?.items ?? []) : [],
+    membersEnabled ? (team.data?.members?.items ?? []) : [],
+    workersEnabled ? (team.data?.workers?.items ?? []) : [],
   );
-  const error =
-      (membersEnabled && members.error) || (workersEnabled && workers.error),
-    busy =
-      (membersEnabled && members.isPending) ||
-      (workersEnabled && workers.isPending);
-  const refresh = () => {
-    if (membersEnabled) void members.refetch();
-    if (workersEnabled) void workers.refetch();
-  };
+  const error = team.error, busy = team.isPending;
+  const refresh = () => { void team.refetch(); };
   return (
     <Screen>
       <PageHeader
@@ -175,10 +150,11 @@ function Content() {
         }}
       />
       <ResponsiveFields columns={2}>
-        {(tab === "all" || tab === "staff") && (
+        {canViewRoles && (tab === "all" || tab === "staff") && (
           <OptionPicker
             hideLabel
             label={t("Role")}
+            disabled={roles.isPending || !!roles.error}
             value={role}
             onChange={(v) => {
               setRole(v);
@@ -215,13 +191,17 @@ function Content() {
           />
         )}
       </ResponsiveFields>
+      {canViewRoles && (tab === "all" || tab === "staff") && roles.error ? (
+        <ErrorState message={errorText(roles.error, t("Unable to load. Try again."))} onRetry={() => void roles.refetch()} />
+      ) : null}
       </View>
       {error ? (
         <ErrorState
           message={errorText(error, t("Unable to load. Try again."))}
           onRetry={refresh}
         />
-      ) : busy ? (
+      ) : null}
+      {busy ? (
         <LoadingState />
       ) : rows.length ? (
         <ResponsiveGrid max={3} minWidth={280}>
@@ -229,22 +209,23 @@ function Content() {
             <PersonCard key={row.user.id} row={row} />
           ))}
         </ResponsiveGrid>
-      ) : (
+      ) : !error ? (
         <EmptyState
           title={t("No team members found")}
           description={t("Try another search or invite someone to your team.")}
           icon={<Users size={24} />}
         />
-      )}
+      ) : null}
       <Pagination
-        total={Math.max(membersEnabled ? members.data?.total ?? 0 : 0, workersEnabled ? workers.data?.total ?? 0 : 0)} pageSize={20}
-        page={page}
+        total={Math.max(membersEnabled ? team.data?.members?.total ?? 0 : 0, workersEnabled ? team.data?.workers?.total ?? 0 : 0)} pageSize={20}
+        summaryText={membersEnabled && workersEnabled ? t("People on this page: {{count}}", { count: rows.length }) : undefined}
+        page={team.displayPage}
         hasMore={Boolean(
-          (membersEnabled && members.data?.has_more) ||
-            (workersEnabled && workers.data?.has_more),
+          (membersEnabled && team.data?.members?.has_more) ||
+            (workersEnabled && team.data?.workers?.has_more),
         )}
-        busy={members.isFetching || workers.isFetching}
-        onChange={setPage}
+        busy={team.isFetching}
+        onChange={team.changePage}
         onRefresh={refresh}
       />
     </Screen>
@@ -378,6 +359,8 @@ function Chip({ icon, text }: { icon: React.ReactNode; text: string }) {
         flexDirection: "row",
         alignItems: "center",
         gap: 6,
+        maxWidth: "100%",
+        flexShrink: 1,
         paddingHorizontal: 8,
         paddingVertical: 2,
         borderRadius: 8,
@@ -385,7 +368,7 @@ function Chip({ icon, text }: { icon: React.ReactNode; text: string }) {
       }}
     >
       {icon}
-      <Label style={{ fontSize: 11, lineHeight: 16, color: colors["text-muted"] }}>
+      <Label style={{ flexShrink: 1, minWidth: 0, fontSize: 11, lineHeight: 16, color: colors["text-muted"] }}>
         {text}
       </Label>
     </View>

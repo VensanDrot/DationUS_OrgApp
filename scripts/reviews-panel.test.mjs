@@ -1,3 +1,4 @@
+import { paginatedQueryMock } from "./helpers/paginated-query-mock.mjs";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -10,7 +11,7 @@ function fixture(locale="en"){
  const queries=[],reads=[],exports={};
  const data={items:[{id:'review',rating:5,description:'Excellent',submitted_at:'2026-10-09T12:00:00Z',booking:{customer_name_snapshot:'Customer',service_name_snapshot:'Haircut',branch_name_snapshot:'Downtown',worker_name_snapshot:'Stylist'}}],page:1,pageSize:10,total:24,summary:{average:4.7,count:24,distribution:{1:0,2:0,3:1,4:5,5:18}}};
  const deps={'react/jsx-runtime':{jsx,jsxs:jsx},react:{useState:v=>[typeof v==='function'?v():v,()=>{}]},'react-native':{View:'View',useWindowDimensions:()=>({width:390})},'../lib/i18n':{useT:()=> (s,p={})=>s.replace(/\{\{(\w+)\}\}/g,(_,k)=>String(p[k]))},'../design/theme':{useTheme:()=>({colors:{}})},'../lib/preferences':{usePreferences:fn=>fn({locale})},'../lib/session':{useSession:fn=>fn({user:{id:'actor'}}),api:{get:async(...args)=>{reads.push(args);return {data};}}},'../lib/organizations':{useOrganization:fn=>fn({organization:{id:'org'}})},'@tanstack/react-query':{useQuery:q=>{queries.push(q);return {data,isPending:false,isError:false,isFetching:false};}}};
- vm.runInNewContext(ts.transpileModule(readFileSync('src/components/ReviewsPanel.tsx','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports,Date,require:k=>deps[k]??new Proxy({},{get:(_,key)=>key})});
+ vm.runInNewContext(ts.transpileModule(readFileSync('src/components/ReviewsPanel.tsx','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports,Date,require:k=>k.endsWith('/usePaginatedQuery') ? paginatedQueryMock(deps) : (deps[k]??new Proxy({},{get:(_,key)=>key}))});
  return {exports,data,queries,reads,render:kind=>exports.ReviewsContent({kind,data,page:1,busy:false,onPage:()=>{}})};
 }
 test('branch and worker reviews display the appropriate appointment context',()=>{

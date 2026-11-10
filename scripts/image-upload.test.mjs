@@ -222,6 +222,7 @@ function componentFixture({
   lostDelete = false,
   blocked = false,
   galleryLimit = false,
+  validateRead,
 } = {}) {
   let cursor = 0,
     confirms = 0,
@@ -309,6 +310,7 @@ function componentFixture({
         ? { entity_type: "SERVICE", entity_id: "service-a", purpose: "gallery" }
         : { entity_type: "ORG", entity_id: "org-a", purpose: "logo" },
       authorize: async () => {},
+      validateRead,
       imageUrl: "https://images.example/current.png",
       refresh: async () => {
         refreshes++;
@@ -350,6 +352,12 @@ test("native control keeps lost confirmation retryable and storage receives no A
     nodes(f.render()).some((n) => n.props?.label === "Remove image"),
     false,
   );
+  const recoveryHint = nodes(f.render()).find(
+    (n) => n.type === "Muted" && typeof n.props.children === "string" &&
+      n.props.children.startsWith("The upload could not be confirmed."),
+  );
+  assert.equal(recoveryHint.props.style.maxWidth, "100%");
+  assert.equal(recoveryHint.props.style.flexShrink, 1);
   const call = f.storageCalls[0];
   assert.equal(call.config.withCredentials, false);
   assert.deepEqual(Object.keys(call.args[2].headers), ["Content-Type"]);
@@ -653,4 +661,11 @@ test("static GIF selection keeps the original bytes without conversion", async (
     f.calls.some((c) => c[0] === "convert"),
     false,
   );
+});
+
+
+test('parent settings read failure prevents media mutation after a selected preview',async()=>{
+ let blocked=false;const f=componentFixture({validateRead:()=>{if(blocked)throw Error('Access denied');}});
+ f.press('Choose another image');await settle();blocked=true;f.press('Save image');await settle();
+ assert.equal(f.writes.length,0);assert.equal(f.storageCalls.length,0);
 });

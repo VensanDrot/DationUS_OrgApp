@@ -74,6 +74,7 @@ test("management payments load their booking and preserve the form on refresh er
   let options;
   const calls = [];
   const { default: Page } = load("src/app/booking/payments/[id].tsx", {
+    axios: { isAxiosError: (error) => error?.isAxiosError === true },
     "react/jsx-runtime": { jsx, jsxs: jsx },
     "expo-router": { useLocalSearchParams: () => ({ id: "booking-a" }) },
     "@tanstack/react-query": {
@@ -88,7 +89,7 @@ test("management payments load their booking and preserve the form on refresh er
     "../../../components/ListControls": { BackButton: "BackButton" },
     "../../../components/PageElements": { ErrorState: "ErrorState" },
     "../../../lib/organizations": {
-      useOrganization: (fn) => fn({ organization: { id: "org-a" } }),
+      useOrganization: (fn) => fn({ organization: { id: "org-a", branch_scope: null, effective_permissions: ["VIEW_BOOKINGS", "VIEW_BILLING"] } }),
     },
     "../../../lib/session": {
       useSession: (fn) => fn({ user: { id: "user-a" } }),

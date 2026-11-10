@@ -1,7 +1,7 @@
+import { usePaginatedQuery } from "../hooks/usePaginatedQuery";
 import { useState } from "react";
 import { View, useWindowDimensions } from "react-native";
 import { ArrowRight, Building2, Clock3, Copy, DollarSign, History, Pencil, Plus, RefreshCcw, Trash2, UserRound } from "lucide-react-native";
-import { useQuery } from "@tanstack/react-query";
 import { api, errorText, useSession } from "../lib/session";
 import { useOrganization } from "../lib/organizations";
 import { useT } from "../lib/i18n";
@@ -24,18 +24,21 @@ export function ServiceAuditHistory({ id, currency }: { id: string; currency: st
   const org = useOrganization(s => s.organization)!, user = useSession(s => s.user)!;
   const t = useT(), locale = usePreferences(s => s.locale), { colors } = useTheme(), { width } = useWindowDimensions();
   const [page, setPage] = useState(1);
-  const q = useQuery({
+  const q = usePaginatedQuery({
     queryKey: ["org", org.id, user.id, "services", id, "history", page],
     queryFn: async ({ signal }) => (await api.get<Paginated<ServiceHistoryRow>>(`/orgs/${org.id}/services/${id}/history`, { params: {page,pageSize:100}, signal })).data,
-  });
+  }, page, setPage, ["org", org.id, user.id, "services", id, "history"]);
   if (q.isPending) return <LoadingState rows={6}/>;
-  if (q.error) return <ErrorState message={errorText(q.error,t("Unable to load. Try again."))} onRetry={() => void q.refetch()}/>;
-  if (!q.data?.items.length) return <EmptyState title={t("No service history yet")} description={t("Audited service and add-on changes will appear here.")}/>;
+  if (q.error && !q.data) return <ErrorState message={errorText(q.error,t("Unable to load. Try again."))} onRetry={() => void q.refetch()}/>;
+  if (!q.data) return null;
+  const pagination = q.data.total>100 || q.displayPage>1 ? <View style={{padding:16,borderTopWidth:1,borderColor:colors.border}}><Pagination page={q.displayPage} pageSize={100} total={q.data.total} hasMore={q.data.has_more} busy={q.isFetching} onChange={q.changePage}/></View> : null;
+  if (!q.data.items.length) return <View><EmptyState title={t("No service history yet")} description={t("Audited service and add-on changes will appear here.")}/>{pagination}</View>;
   return <View style={{borderWidth:1,borderColor:colors.border,borderRadius:8,overflow:"hidden",backgroundColor:colors.surface}}>
     <View style={{paddingHorizontal:16,paddingVertical:12,flexDirection:"row",gap:16,alignItems:"center",borderBottomWidth:1,borderColor:colors.border}}>
       <View style={{flex:1,gap:4}}><Label style={{fontFamily:fonts.semibold,fontSize:14}}>{t("Audit history")}</Label><Muted style={{fontSize:12}}>{t("What changed, who changed it, and why.")}</Muted></View>
       <Muted style={{fontSize:12}}>{q.data.total} {t("events")}</Muted>
     </View>
+    {q.error ? <ErrorState message={errorText(q.error,t("Unable to load. Try again."))} onRetry={()=>void q.refetch()}/> : null}
     {q.data.items.map((row,index) => {
       const event = serviceEventPresentation(row,currency), reason = serviceEventReason(row);
       const change = row.changes && typeof row.changes === "object" && "change" in row.changes ? String(row.changes.change) : row.action;
@@ -59,6 +62,6 @@ export function ServiceAuditHistory({ id, currency }: { id: string; currency: st
         </View>
       </View>;
     })}
-    {q.data.total>100 ? <View style={{padding:16,borderTopWidth:1,borderColor:colors.border}}><Pagination page={page} pageSize={100} total={q.data.total} hasMore={q.data.has_more} busy={q.isFetching} onChange={setPage}/></View> : null}
+    {pagination}
   </View>;
 }

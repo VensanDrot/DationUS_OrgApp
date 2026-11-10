@@ -1,3 +1,4 @@
+import { isAxiosError } from "axios";
 import { AddressSearch, BranchTools } from "./BranchTools";
 import { BranchExceptions } from "./Schedules";
 import { RecordActivity } from "./RecordActivity";
@@ -39,9 +40,10 @@ export function BranchEditor({ id }: { id?: string }) {
   const org = useOrganization((s) => s.organization)!,
     user = useSession((s) => s.user)!,
     t = useT();
+  const canReadBranch = !id || org.branch_scope === null || org.branch_scope.includes(id);
   const q = useQuery({
     queryKey: ["org", org.id, user.id, "branches", id],
-    enabled: !!id,
+    enabled: !!id && canReadBranch,
     queryFn: async ({ signal }) =>
       (
         await api.get<Branch>(
@@ -57,7 +59,15 @@ export function BranchEditor({ id }: { id?: string }) {
     queryFn: async ({ signal }) =>
       (await api.get<OrgSettings>(`/orgs/${org.id}/settings`, { signal })).data,
   });
-  if ((id && !q.data) || (!id && canReadSettings && !settings.data))
+  if (!canReadBranch)
+    return (
+      <Screen>
+        <BackButton label={t("Branches")} onPress={() => router.replace("/branches")} />
+        <PageHeader title={t("Access denied")} />
+      </Screen>
+    );
+  const accessDenied = isAxiosError(q.error) && [401, 403].includes(q.error.response?.status ?? 0);
+  if (accessDenied || (id && !q.data) || (!id && canReadSettings && !settings.data))
     return (
       <Screen>
         <BackButton
@@ -93,6 +103,8 @@ export function BranchEditor({ id }: { id?: string }) {
     <Form
       key={`${org.id}:${user.id}:${id ?? "new"}`}
       branch={q.data}
+      loadError={q.error || settings.error ? errorText(q.error ?? settings.error, t("Unable to load. Try again.")) : undefined}
+      retry={() => { if (q.error) void q.refetch(); if (settings.error) void settings.refetch(); }}
       defaults={defaults}
       inheritedSettings={settings.data}
       reload={async () => {
@@ -105,9 +117,13 @@ function Form({
   branch,
   defaults,
   inheritedSettings,
+  loadError,
+  retry,
   reload,
 }: {
   branch?: Branch;
+  loadError?: string;
+  retry?: () => void;
   reload: () => Promise<void>;
   defaults?: { cancellation_tiers: boolean; no_show_fee: boolean };
   inheritedSettings?: OrgSettings;
@@ -139,7 +155,7 @@ function Form({
     [error, setError] = useState(""),
     [uncertain, setUncertain] = useState(false),
     [saved, setSaved] = useState<string | null>(null);
-  const disabled = busy || uncertain || !canEdit,
+  const disabled = !!loadError || busy || uncertain || !canEdit,
     dirty = JSON.stringify(form) !== JSON.stringify(initial);
   useUnsavedChanges(
     !saved && !uncertain && dirty ? JSON.stringify(form) : null,
@@ -319,6 +335,7 @@ function Form({
     .filter(Boolean)
     .join(", ");
   const authorizePhotos = async () => {
+    if (loadError) throw new Error(loadError);
     const state = useOrganization.getState();
     if (
       !branch ||
@@ -346,7 +363,7 @@ function Form({
         label={t(branch ? "Save changes" : "Create branch")}
         leading={<Save size={16} color="#fff" />}
         loading={busy}
-        disabled={uncertain || !dirty || !form.name.trim()}
+        disabled={disabled || !dirty || !form.name.trim()}
         onPress={() => void save()}
       />
     </View>
@@ -397,6 +414,7 @@ function Form({
           <View style={{ paddingLeft: row ? 0 : 44 }}>{actions}</View>
         ) : null}
       </View>
+      {loadError ? <ErrorState message={loadError} onRetry={() => retry?.()} /> : null}
       {uncertain ? (
         <Card>
           <Label accessibilityRole="alert">
@@ -412,7 +430,12 @@ function Form({
       ) : null}
       <Tabs
         value={tab}
-        onChange={(next) => requestLeave(() => setTab(next))}
+        onChange={(next) => {
+          // These sections share one draft; moving between them must not discard it.
+          const editing = (value: string) => value === "details" || value === "policies";
+          if (editing(tab) && editing(next)) setTab(next);
+          else requestLeave(() => setTab(next));
+        }}
         items={[
           { value: "details", label: t("Details") },
           { value: "policies", label: t("Policies & booking") },
@@ -607,7 +630,7 @@ function Form({
               {branch ? (
                 <PhotoGallery
                   entity="BRANCH"
-                  readOnly={!canManagePhotos(org, "branches", branch.id)}
+                  readOnly={!!loadError || !canManagePhotos(org, "branches", branch.id)}
                   id={branch.id}
                   authorize={authorizePhotos}
                   refreshEntity={reload}
@@ -814,10 +837,10 @@ function Form({
           </>
         ) : null}
         {branch && tab === "workers" ? (
-          <BranchTools key="workers" branch={branch} section="workers" />
+          <BranchTools key="workers" branch={branch} section="workers" loadError={loadError} retry={retry} />
         ) : null}
         {branch && tab === "services" ? (
-          <BranchTools key="services" branch={branch} section="services" />
+          <BranchTools key="services" branch={branch} section="services" loadError={loadError} retry={retry} />
         ) : null}
         {branch && tab === "reviews" ? (
           <RecordActivity kind="branches" id={branch.id} reviews />
@@ -825,7 +848,7 @@ function Form({
         {branch &&
         tab === "translations" &&
         permits(org, ["MANAGE_ORG_SETTINGS"], true) ? (
-          <OrganizationTranslations
+          <OrganizationTranslations readOnly={!!loadError}
             orgId={org.id}
             entityType="BRANCH"
             entityId={branch.id}

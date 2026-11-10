@@ -63,6 +63,7 @@ export function OpeningHoursEditor({
     [copy, setCopy] = useState<number | null>(null),
     [month, setMonth] = useState(today.slice(0, 7)),
     [selected, setSelected] = useState(today);
+  if (disabled && copy !== null) setCopy(null);
   const exceptions = useQuery({
     queryKey: ["org", org.id, "branch-exceptions", branchId],
     enabled: calendarExceptions === undefined && !!branchId && mode === "calendar",
@@ -381,7 +382,7 @@ export function OpeningHoursEditor({
         </View>
       )}
       <SheetPresence>
-        {copy !== null ? (
+        {copy !== null && !disabled ? (
           <Sheet title={t("Copy this day to…")} onClose={() => setCopy(null)}>
             {[
               { label: "Weekdays", days: [1, 2, 3, 4, 5] },

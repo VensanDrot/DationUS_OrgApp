@@ -1,13 +1,14 @@
+import { isAxiosError } from "axios";
 import { SheetPresence } from "./SheetPresence";
 import { useNow } from "../hooks/useNow";
 import { scheduleRanges } from "../lib/workerScheduleRanges";
 import type { WorkerSchedule } from "../types/schedule.types";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react-native";
 import { Sheet } from "./Sheet";
-import { WorkerActions } from "./WorkerActions";
+import { WorkerAppointmentCard } from "./WorkerAppointmentCard";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, ScrollView, View, Pressable, useWindowDimensions } from "react-native";
-import { useQuery } from "@tanstack/react-query";
+import { useIsMutating, useQuery } from "@tanstack/react-query";
 import { addDays, format, parseISO, startOfWeek } from "date-fns";
 import { useOrganization } from "../lib/organizations";
 import { useSession, errorText, api } from "../lib/session";
@@ -20,7 +21,7 @@ import {
 import { useT } from "../lib/i18n";
 import { usePreferences } from "../lib/preferences";
 import { useTheme } from "../design/theme";
-import { Label, Muted, Card, Button } from "./ui";
+import { Label, Muted, Button } from "./ui";
 import { LoadingState } from "./LoadingState";
 import { ErrorState } from "./PageElements";
 const HOUR = 144, WIDTH = 192, AXIS = 64, HEADER = 72;
@@ -78,6 +79,9 @@ export function WorkerWeek({
         })
       ).data,
   });
+  const busy = useIsMutating() > 0;
+  const readError = q.error ?? schedule.error;
+  const restrictedRead = [q.error, schedule.error].some(error => isAxiosError(error) && !!error.response && error.response.status < 500);
   const focus = () => {
     const key = `${days[0]}:${schedule.dataUpdatedAt}:${focusRequest}`;
     if (
@@ -115,6 +119,7 @@ export function WorkerWeek({
           size="sm"
           style={{paddingHorizontal:10,minWidth:44}}
           label=""
+          disabled={busy}
           accessibilityLabel={t("Previous week")}
           leading={<ChevronLeft size={18} color={colors.text} />}
           onPress={() => onChange(format(addDays(start, -7), "yyyy-MM-dd"))}
@@ -124,6 +129,7 @@ export function WorkerWeek({
             variant="secondary"
             size="sm"
             label={t("Today")}
+            disabled={busy}
             onPress={() => {
               setFocusRequest((value) => value + 1);
               focusKey.current = "";
@@ -136,6 +142,7 @@ export function WorkerWeek({
           size="sm"
           style={{paddingHorizontal:10,minWidth:44}}
           label=""
+          disabled={busy}
           accessibilityLabel={t("Next week")}
           leading={<ChevronRight size={18} color={colors.text} />}
           onPress={() => onChange(format(addDays(start, 7), "yyyy-MM-dd"))}
@@ -158,20 +165,10 @@ export function WorkerWeek({
       <View style={{flexDirection:"row",flexWrap:"wrap",gap:16}}>
         {[ ["Working hours",colors["brand-subtle"]], ["Appointment",colors.brand] ].map(([label,color])=><View key={label} style={{flexDirection:"row",alignItems:"center",gap:6}}><View style={{width:10,height:10,borderRadius:2,backgroundColor:color}}/><Muted style={{fontSize:12}}>{t(label)}</Muted></View>)}
       </View>
+      {readError ? <ErrorState message={errorText(readError, t("Unable to load. Try again."))} onRetry={() => { void q.refetch(); void schedule.refetch(); }} /> : null}
       {q.isPending || schedule.isPending ? (
         <LoadingState />
-      ) : q.error || schedule.error ? (
-        <ErrorState
-          message={errorText(
-            q.error ?? schedule.error,
-            t("Unable to load. Try again."),
-          )}
-          onRetry={() => {
-            void q.refetch();
-            void schedule.refetch();
-          }}
-        />
-      ) : (
+      ) : restrictedRead || !q.data || !schedule.data ? null : (
         <View style={{height:viewportHeight,borderRadius:16,borderWidth:1,borderColor:colors.border,backgroundColor:colors.surface,overflow:"hidden"}}>
         <ScrollView horizontal ref={horizontal} showsHorizontalScrollIndicator={false}>
           <View>
@@ -330,34 +327,23 @@ export function WorkerWeek({
         </View>
         </View>
       )}
-      <SheetPresence>{selected ? (
+      <SheetPresence>{selected && !restrictedRead ? (
         <Sheet
           title={t("Appointment details")}
+          busy={busy}
           onClose={() => setSelected(null)}
         >
-          {(q.data ?? [])
-            .filter((b) => {
+          {dismiss => <WorkerAppointmentCard
+            beforeNavigate={dismiss}
+            detailed
+            org={org}
+            readError={q.error || schedule.error ? errorText(q.error ?? schedule.error, t("Unable to load. Try again.")) : undefined}
+            onRetry={() => { void q.refetch(); void schedule.refetch(); }}
+            bookings={(q.data ?? []).filter((b) => {
               const chosen = q.data?.find((x) => x.id === selected);
-              return (
-                b.id === selected ||
-                (!!chosen?.class_session_id &&
-                  b.class_session_id === chosen.class_session_id)
-              );
-            })
-            .map((b) => (
-              <Card key={b.id}>
-                <Label>{b.service_name_snapshot}</Label>
-                <Label>{b.customer_name_snapshot}</Label>
-                <Muted>
-                  {new Intl.DateTimeFormat(locale, {
-                    dateStyle: "medium",
-                    timeStyle: "short",
-                    timeZone: b.branch_timezone_snapshot,
-                  }).format(new Date(b.starts_at))}
-                </Muted>
-                <WorkerActions booking={b} org={org} />
-              </Card>
-            ))}
+              return b.id === selected || (!!chosen?.class_session_id && b.class_session_id === chosen.class_session_id);
+            })}
+          />}
         </Sheet>
       ) : null}</SheetPresence>
     </View>

@@ -50,9 +50,11 @@ export function Payments({
   onBack,
   initialAction,
   embedded = false,
+  onRevealAction,
 }: {
   id: string;
   embedded?: boolean;
+  onRevealAction?: (target: View) => void;
   worker?: boolean;
   booking: Booking;
   onRefreshBooking?: () => void;
@@ -86,6 +88,27 @@ export function Payments({
         ? "request"
         : "history",
   );
+  const [scrollTarget, setScrollTarget] = useState<{ y: number; key: number }>();
+  const actionTop = useRef<number | null>(null);
+  const actionView = useRef<View>(null);
+  const revealAfterLayout = useRef(false);
+  const revealAction = () => {
+    if (embedded) {
+      if (actionView.current) onRevealAction?.(actionView.current);
+      return;
+    }
+    if (actionTop.current === null) return;
+    setScrollTarget((previous) => ({
+      y: Math.max(0, actionTop.current! - 12),
+      key: (previous?.key ?? 0) + 1,
+    }));
+  };
+  const selectAction = (next: "record" | "request") => {
+    if (busy || linkBusy || financialBusy || terminalBusy) return;
+    revealAfterLayout.current = tab !== next;
+    setTab(next);
+    revealAction();
+  };
   const [pending, setPending] = useState<ManualPaymentBody | null>(null);
   const [confirmation, setConfirmation] = useState<ManualPaymentBody | null>(
     null,
@@ -309,7 +332,7 @@ export function Payments({
   };
   const Container = embedded ? View : Screen;
   return (
-    <Container {...(embedded ? { style: { gap: 16 } } : { maxWidth: 800 })}>
+    <Container {...(embedded ? { style: { gap: 16 } } : { maxWidth: 800, scrollTarget })}>
       {!embedded ? (
         <>
           <BackButton
@@ -349,7 +372,7 @@ export function Payments({
                 />
               }
               disabled={busy || linkBusy || financialBusy || terminalBusy}
-              onPress={() => setTab("record")}
+              onPress={() => selectAction("record")}
             />
           ) : null}
           {paymentLink && (remaining !== 0 || collectionBlocked) ? (
@@ -366,12 +389,13 @@ export function Payments({
               disabled={
                 busy ||
                 linkBusy ||
+                financialBusy ||
                 terminalBusy ||
                 !!pending ||
                 unresolved ||
                 (canRecord && (!ready || !operations.isSuccess))
               }
-              onPress={() => setTab("request")}
+              onPress={() => selectAction("request")}
             />
           ) : null}
         </View>
@@ -436,6 +460,18 @@ export function Payments({
           onBusyChange={setFinancialBusy}
         />
       ) : null}
+      <View
+        ref={actionView}
+        collapsable={false}
+        onLayout={(event) => {
+          actionTop.current = event.nativeEvent.layout.y;
+          if (revealAfterLayout.current) {
+            revealAfterLayout.current = false;
+            revealAction();
+          }
+        }}
+        style={{ gap: 16 }}
+      >
       {paymentLink ? (
         <View style={{ display: tab === "request" ? "flex" : "none" }}>
           {paymentLink(
@@ -543,7 +579,7 @@ export function Payments({
                   <Button
                     variant="outline"
                     label={t("Request payment")}
-                    onPress={() => setTab("request")}
+                    onPress={() => selectAction("request")}
                   />
                 ) : null}
               </>
@@ -716,6 +752,7 @@ export function Payments({
           ) : null}
         </Card>
       ) : null}
+      </View>
       {tab !== "history" ? (
         <Button
           variant="ghost"

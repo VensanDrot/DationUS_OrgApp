@@ -1,3 +1,4 @@
+import { paginatedQueryMock } from "./helpers/paginated-query-mock.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -17,10 +18,10 @@ function load(path, deps) {
       exports,
       Intl,
       Date,
-      require: (key) => {
+      require: (key) => { if (key.endsWith('/usePaginatedQuery')) return paginatedQueryMock(deps);
         if (!(key in deps)) throw new Error(key);
         return deps[key];
-      },
+       },
     },
   );
   return exports;
@@ -57,6 +58,7 @@ function fixture(allowed, creation = false, blockNavigation = false) {
         total_cents: 12345,
       },
     ],
+    total: 41,
     has_more: true,
   };
   const { RelatedBookings } = load("src/components/RelatedBookings.tsx", {
@@ -124,7 +126,7 @@ test("customer and enrollment history use exact filters, actor cache keys and bo
     assert.equal(request.url, "/orgs/org-a/bookings");
     assert.equal(request.params.customer_id, props.customerId);
     assert.equal(request.params.class_enrollment_id, props.enrollmentId);
-    assert.equal(request.params.pageSize, 10);
+    assert.equal(request.params.pageSize, props.customerId ? 20 : 10);
     nodes(tree)
       .find((n) => n.type === "Pressable" && n.props.accessibilityLabel === "Open booking details")
       .props.onPress();
@@ -185,4 +187,15 @@ test("class visits cannot be copied into an appointment and completed visits sho
   f.data.items[0].class_session_id = null;
   f.data.items[0].status = "COMPLETED";
   assert.ok(nodes(f.RelatedBookings({customerId:"customer-a"})).some(n=>n.props?.label === "Book again"));
+});
+
+test("customer history supplies the confirmed total to detailed pagination, including a single page", () => {
+  const f = fixture(true);
+  for (const total of [1, 41]) {
+    f.data.total = total;
+    const pagination = nodes(f.RelatedBookings({ customerId: "customer-a" })).find(n => n.type === "Pagination");
+    assert.equal(pagination.props.total, total);
+    assert.equal(pagination.props.pageSize, 20);
+    assert.equal(pagination.props.alwaysShow, true);
+  }
 });

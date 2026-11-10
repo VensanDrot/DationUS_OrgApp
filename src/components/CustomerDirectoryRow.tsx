@@ -101,7 +101,7 @@ export function CustomerDirectoryRow({
               }}
             >
               <Label
-                numberOfLines={1}
+                numberOfLines={2}
                 style={{ fontFamily: fonts.semibold, flexShrink: 1 }}
               >
                 {name}
@@ -140,7 +140,7 @@ export function CustomerDirectoryRow({
             )}
           </View>
           {wide && <Contacts customer={c} />}
-          {onRemove && <View style={{ width: 44 }} />}
+          {onRemove && wide && <View style={{ width: 44 }} />}
         </View>
         {!wide && (
           <View style={{ paddingRight: 56 }}>
@@ -163,7 +163,7 @@ export function CustomerDirectoryRow({
             justifyContent: "center",
           }}
         >
-          <Trash2 size={16} color={colors["text-subtle"]} />
+          <Trash2 size={18} color={colors["text-muted"]} />
         </Pressable>
       )}
     </View>

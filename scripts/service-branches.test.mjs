@@ -5,8 +5,10 @@ import ts from 'typescript';
 import { readFileSync } from 'node:fs';
 const jsx=(type,props)=>({type,props});
 const nodes=n=>Array.isArray(n)?n.flatMap(nodes):n?.props?[n,...nodes(n.props.children)]:[];
-function fixture(){
- let index=0, allowed=true, canRead=true, hold;
+function fixture(locale){
+ const catalog=locale?JSON.parse(readFileSync(`src/locales/${locale}.json`,'utf8')):null;
+ const translate=(key,values={})=>Object.entries(values).reduce((text,[name,value])=>text.replaceAll(`{{${name}}}`,String(value)),catalog?.[key]??key);
+ let index=0, allowed=true, canRead=true, hold, readError=null;
  const states=[], requests=[], queries=[];
  const org={id:'org',branch_scope:null}, user={id:'user'}, context={organization:org,mode:'management'}, session={user};
  let service={id:'service',duration_minutes:30,branch_services:[{id:'a',branch_id:'active',is_active:true,branch:{id:'active',name:'Active branch'}},{id:'i',branch_id:'inactive',is_active:false,branch:{id:'inactive',name:'Inactive branch'}}]};
@@ -14,24 +16,25 @@ function fixture(){
  const data={pages:[{items:[{id:'active',name:'Active branch'},{id:'inactive',name:'Inactive branch'},{id:'new',name:'New branch'}],has_more:true}]};
  class LocalValidationError extends Error {}
  const deps={
-  react:{useState:init=>{const i=index++; if(!(i in states))states[i]=typeof init==='function'?init():init; return[states[i],v=>states[i]=typeof v==='function'?v(states[i]):v]}},
+  axios:{isAxiosError:e=>!!e?.isAxiosError},
+  react:{useCallback:fn=>fn,useLayoutEffect:fn=>fn(),useRef:init=>{const i=index++;if(!(i in states))states[i]={current:init};return states[i];},useState:init=>{const i=index++; if(!(i in states))states[i]=typeof init==='function'?init():init; return[states[i],v=>states[i]=typeof v==='function'?v(states[i]):v]}},
   'react/jsx-runtime':{jsx,jsxs:jsx},
   'react-native':{View:'View',Image:'Image'},
   '../design/theme':{useTheme:()=>({colors:{success:'#008800'}})},
-  '../lib/i18n':{useT:()=>s=>s},
+  '../lib/i18n':{useT:()=>translate},
   '../lib/validationError':{LocalValidationError},
   '../lib/organizations':{useOrganization:Object.assign(f=>f(context),{getState:()=>context}),permits:(_o,p)=>p.includes('VIEW_BRANCHES')?canRead:allowed},
   '../lib/session':{useSession:Object.assign(f=>f({user}),{getState:()=>session}),errorText:e=>e.message,api:{
    get:async(...args)=>{requests.push(['get',...args]);if(hold)await hold;return{data:args[0].endsWith('/branches')?data.pages[0]:latest}},
    post:async(...args)=>requests.push(['post',...args]),patch:async(...args)=>requests.push(['patch',...args]),delete:async(...args)=>requests.push(['delete',...args]),
   }},
-  '@tanstack/react-query':{useInfiniteQuery:q=>{queries.push(q);return{data,isPending:false,hasNextPage:true,fetchNextPage:()=>requests.push(['next'])}}},
+  '@tanstack/react-query':{useInfiniteQuery:q=>{queries.push(q);return{data,error:readError,isPending:false,hasNextPage:true,fetchNextPage:()=>requests.push(['next'])}}},
  };
  const exports={};vm.runInNewContext(ts.transpileModule(readFileSync('src/components/ServiceBranches.tsx','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports,require:k=>deps[k]??new Proxy({},{get:(_,p)=>p})});
  const render=()=>{index=0;return nodes(exports.ServiceBranches({service}))};
  const click=(label,index=0)=>render().filter(n=>n.type==='Button'&&n.props.label===label).at(index).props.onPress();
  const form=()=>render().find(n=>n.type==='FormSheet').props;
- return{render,click,form,requests,queries,service,org,user,session,setRead:v=>canRead=v,setAllowed:v=>allowed=v,setLatest:v=>latest=v,setService:v=>service=v,hold:p=>hold=p};
+ return{render,click,form,requests,queries,service,org,user,session,setRead:v=>canRead=v,setReadError:v=>readError=v,setAllowed:v=>allowed=v,setLatest:v=>latest=v,setService:v=>service=v,hold:p=>hold=p};
 }
 test('service branch rows expose direct lifecycle actions and paginated scoped reads',async()=>{
  const f=fixture();const n=f.render();
@@ -73,4 +76,20 @@ test('an open confirmation retains the attachment reviewed before a background r
   assert.equal(f.requests.filter(r=>r[0]!=='get').length,1);
   assert.ok(f.requests.at(-1)[1].endsWith('/branches/'+branchId));
  }
+});
+
+
+test('branch durations use localized units and a complete translated sentence',()=>{
+ for(const [locale,expected] of [['en','1 hr 30 min at this branch'],['es','1 h 30 min en esta sucursal'],['ru','1 ч 30 мин в этом филиале']]){
+  const f=fixture(locale);f.service.duration_minutes=90;
+  assert.ok(f.render().some(n=>n.props.children===expected),locale);
+  f.service.branch_services[0].duration_override_minutes=45;
+  const unit=locale==='ru'?'мин':'min';
+  const tail=locale==='ru'?'в этом филиале':locale==='es'?'en esta sucursal':'at this branch';
+  assert.ok(f.render().some(n=>n.props.children===`45 ${unit} ${tail}`),locale);
+ }
+});
+
+test('lookup read failure during lifecycle preflight prevents the later write',async()=>{
+ const f=fixture();f.click('Deactivate');let release;f.hold(new Promise(r=>release=r));const pending=f.form().write({reason:'QA current read check'});f.setReadError({isAxiosError:true,message:'Read failed',response:{status:503}});f.render();release();await assert.rejects(pending,/Unable to load/);assert.equal(f.requests.filter(r=>r[0]!=='get').length,0);
 });

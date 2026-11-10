@@ -14,14 +14,14 @@ const service={id:'service',base_currency:'USD',branch_services:[branch],service
 const addon={id:'a',name:'Extra',price_cents:1000,currency:'USD',duration_minutes:10,is_active:true,branch_overrides:[{branch_service_id:'bs',branch_service:{branch_id:'b'},is_available:false,price_override_cents:0}]};
 function fixture(actionState={}){
  let index=0,states=[],calls=[],drafts=[],leaveCalls=[];
- const org={id:'org',branch_scope:null};
- const deps={
+ const org={id:'org',branch_scope:null}; const query={data:[addon],isPending:false,refetch(){query.error=undefined;}};
+ const deps={axios:{isAxiosError:e=>!!e?.isAxiosError},
  'react/jsx-runtime':{jsx,jsxs:jsx},
  react:{useState:initial=>{let i=index++;if(!(i in states))states[i]=initial;return [states[i],v=>states[i]=typeof v==='function'?v(states[i]):v]}},
  '../design/theme':{fonts:{},useTheme:()=>({colors:{}})},
  '../lib/i18n':{useT:()=>(s,values={})=>s.replace(/\{\{(\w+)\}\}/g,(match,key)=>values[key]??match)},
  '../lib/organizations':{useOrganization:f=>f({organization:org}),permits:()=>true},
- '../lib/session':{api:{patch:(...args)=>{calls.push(args);return Promise.resolve({})}}},
+ '../lib/session':{errorText:e=>e.message,api:{patch:(...args)=>{calls.push(args);return Promise.resolve({})}}},
  '../lib/preferences':{usePreferences:{getState:()=>({locale:'en'})}},
  '../lib/money':{parseUsd:s=>s===''?null:Number(s)*100},
  '../lib/validationError':{LocalValidationError:Error},
@@ -29,10 +29,10 @@ function fixture(actionState={}){
  '../hooks/useWorkspaceAction':{useWorkspaceAction:()=>({org,busy:false,uncertain:false,...actionState})},
  '../hooks/useUnsavedChanges':{useUnsavedChanges:value=>{drafts.push(value);return 'copy-draft'}},
  '../lib/unsavedChanges':{requestLeave:(fn,ids)=>{leaveCalls.push(ids);return Promise.resolve(false)}},
- '@tanstack/react-query':{useQuery:()=>({data:[addon],isPending:false})},
+ '@tanstack/react-query':{useQuery:()=>query},
  };
  const module=load('src/components/ServiceTools.tsx',deps,'\nexports.Override=AddonOverride;exports.CopyAddons=CopyAddons;');
- return {module,calls,drafts,leaveCalls,render:(component,props)=>{index=0;const tree=component(props);return [...nodes(tree),...(typeof tree?.props?.children==='function'?nodes(tree.props.children(after=>{assert.equal(after,undefined);props.onClose?.()})):[])]},clear:()=>states=[]};
+ return {query,module,calls,drafts,leaveCalls,render:(component,props)=>{index=0;const tree=component(props);return [...nodes(tree),...(typeof tree?.props?.children==='function'?nodes(tree.props.children(after=>{assert.equal(after,undefined);props.onClose?.()})):[])]},clear:()=>states=[]};
 }
 test('availability reset keeps audit confirmation and sends explicit null inheritance values',async()=>{
  const f=fixture(); const n=f.render(f.module.Override,{service,addon,initialScope:'b:bs',reset:true,onClose(){}});
@@ -130,4 +130,35 @@ test('in-flight add-on copy still blocks dismissal',()=>{
  assert.equal(n.find(x=>x.type==='Button'&&x.props.label==='Cancel').props.disabled,true);
  n.find(x=>x.type==='Sheet').props.beforeClose(()=>{closed=true});
  assert.equal(closed,false);
+});
+
+
+test('availability branch picker identifies disabled service scopes without changing selection IDs',()=>{
+ const f=fixture();
+ const scoped={...service,branch_services:[{...branch,is_active:true},{...branch,id:'disabled-attachment',branch_id:'disabled-branch',is_active:false,branch:{name:'Uptown'}}]};
+ let n=f.render(f.module.ServiceAddons,{service:scoped});
+ n.find(x=>x.type==='Tabs'&&x.props.value==='catalog').props.onChange('availability');
+ n=f.render(f.module.ServiceAddons,{service:scoped});
+ const picker=n.find(x=>x.type==='OptionPicker'&&x.props.label==='Branch to configure');
+ assert.deepEqual(Array.from(picker.props.options,o=>[o.value,o.label]),[['b:bs','Branch'],['b:disabled-attachment','Uptown · Service disabled']]);
+ picker.props.onChange('b:disabled-attachment');
+ n=f.render(f.module.ServiceAddons,{service:scoped});
+ assert.equal(n.find(x=>x.type==='OptionPicker'&&x.props.label==='Branch to configure').props.value,'b:disabled-attachment');
+ assert.equal(f.calls.length,0);
+});
+
+test('addon catalog error locks launches, retains selected editor with retry, and hides it on forbidden',()=>{
+ const f=fixture(),props={service};let tree=f.render(f.module.ServiceAddons,props);
+ tree.find(n=>n.props.label==='Edit').props.onPress();tree=f.render(f.module.ServiceAddons,props);
+ assert.ok(tree.some(n=>n.type==='ServiceAddonEditor'));
+ f.query.error=Error('Offline');tree=f.render(f.module.ServiceAddons,props);
+ assert.equal(tree.find(n=>n.props.label==='Add add-on').props.disabled,true);
+ const editor=tree.find(n=>n.type==='ServiceAddonEditor');assert.equal(editor.props.loadError,'Offline');editor.props.retry();
+ assert.equal(f.render(f.module.ServiceAddons,props).find(n=>n.type==='ServiceAddonEditor').props.loadError,undefined);
+ for(const status of [401,403]){f.query.error={isAxiosError:true,response:{status},message:'Denied'};assert.equal(f.render(f.module.ServiceAddons,props).some(n=>n.type==='ServiceAddonEditor'),false);}
+});
+test('addon override read failure exposes recovery and refuses a direct write',()=>{
+ const f=fixture();let retries=0;const tree=f.render(f.module.Override,{service,addon,initialScope:'b:bs',loadError:'Offline',retry:()=>retries++});
+ const form=tree.find(n=>n.type==='FormSheet');assert.equal(form.props.disabled,true);assert.throws(()=>form.props.write({reason:'Reviewed terms'}),/Offline/);assert.equal(f.calls.length,0);
+ nodes(form.props.summary).find(n=>n.type==='ErrorState').props.onRetry();assert.equal(retries,1);
 });

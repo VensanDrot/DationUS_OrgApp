@@ -1,3 +1,7 @@
+import { formatDistanceStrict } from "date-fns/formatDistanceStrict";
+import { enUS } from "date-fns/locale/en-US";
+import { es } from "date-fns/locale/es";
+import { ru } from "date-fns/locale/ru";
 import { translate, type Locale } from "./i18n";
 export type NotificationLocalization = {
   title?: { key: string; values?: Record<string, string> };
@@ -40,6 +44,15 @@ export function notificationTime(
         : seconds < 86400
           ? (["hour", 3600] as const)
           : (["day", 86400] as const);
+    // Some native Hermes builds provide DateTimeFormat but not RelativeTimeFormat.
+    if (typeof Intl.RelativeTimeFormat !== "function") {
+      return formatDistanceStrict(date, new Date(now), {
+        unit,
+        addSuffix: true,
+        roundingMethod: "floor",
+        locale: { en: enUS, es, ru }[locale],
+      });
+    }
     return new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(
       -Math.floor(seconds / amount),
       unit,

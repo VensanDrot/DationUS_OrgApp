@@ -43,6 +43,7 @@ function Invite({ token }: { token: string }) {
     enabled: validInviteToken(token),
     retry: false,
   });
+  const invite = q.isError ? undefined : q.data;
   async function act(action: "accept" | "decline") {
     if (flight.current) return;
     flight.current = true;
@@ -51,10 +52,10 @@ function Invite({ token }: { token: string }) {
     try {
       await rememberInvite(token);
       if (!user) {
-        router.push(q.data?.user.needs_signup ? "/register" : "/login");
+        router.push(invite?.user.needs_signup ? "/register" : "/login");
         return;
       }
-      if (q.data?.user.id !== user.id)
+      if (invite?.user.id !== user.id)
         throw new Error(
           "Sign in with the account this invitation was sent to.",
         );
@@ -81,13 +82,13 @@ function Invite({ token }: { token: string }) {
     }
   }
   const unavailable =
-    !done && !q.data && !(q.isPending && validInviteToken(token));
+    !done && !invite && !(q.isPending && validInviteToken(token));
   const status = isAxiosError(q.error) ? q.error.response?.status : undefined;
   const invalid = !validInviteToken(token) || status === 404 || status === 410;
   return (
     <AuthLayout variant="verification">
       <Card style={{ gap: 20 }}>
-        {error ? <Label accessibilityRole="alert">{error}</Label> : null}
+        {error ? <View style={{padding:12,borderRadius:12,borderWidth:1,borderColor:colors.danger,backgroundColor:colors["danger-subtle"]}}><Label accessibilityRole="alert" style={{color:colors.danger}}>{error}</Label></View> : null}
         {done ? (
           <View style={{ gap: 20 }}>
             <Title>
@@ -104,7 +105,7 @@ function Invite({ token }: { token: string }) {
           </View>
         ) : q.isPending && validInviteToken(token) ? (
           <LoadingState />
-        ) : !q.data ? (
+        ) : !invite ? (
           <View style={{ gap: 16 }}>
             <View style={{ alignItems: "center", gap: 12 }}>
               <View
@@ -156,9 +157,9 @@ function Invite({ token }: { token: string }) {
             >
               <UserAvatar
                 user={{
-                  first_name: q.data.organization.name,
+                  first_name: invite.organization.name,
                   last_name: "",
-                  avatar_url: q.data.organization.logo_url,
+                  avatar_url: invite.organization.logo_url,
                 }}
                 size={56}
                 square
@@ -174,29 +175,29 @@ function Invite({ token }: { token: string }) {
                 >
                   {t("You've been invited")}
                 </Muted>
-                <Title>{q.data.organization.name}</Title>
+                <Title>{invite.organization.name}</Title>
               </View>
             </View>
             <Label>
               {t("{{inviter}} has invited you to join {{organization}}.", {
-                inviter: q.data.inviter_name,
-                organization: q.data.organization.name,
+                inviter: invite.inviter_name,
+                organization: invite.organization.name,
               })}
             </Label>
-            {q.data.as_staff && q.data.staff ? (
+            {invite.as_staff && invite.staff ? (
               <View style={{ flexDirection: "row", gap: 12 }}>
                 <Shield size={20} color={colors["text-muted"]} />
                 <View style={{ flex: 1, gap: 4 }}>
                   <Muted style={{ fontSize: 12 }}>{t("Staff")}</Muted>
                   <Label>
-                    {q.data.staff.role_name
+                    {invite.staff.role_name
                       ?.replace(/^ORG_/, "")
                       .replace(/_/g, " ") || t("Team member")}
                   </Label>
-                  {q.data.staff.branches.length ? (
+                  {invite.staff.branches.length ? (
                     <Muted style={{ fontSize: 12 }}>
                       {t("Access to {{branches}}", {
-                        branches: q.data.staff.branches
+                        branches: invite.staff.branches
                           .map((b) => b.name)
                           .join(", "),
                       })}
@@ -205,18 +206,18 @@ function Invite({ token }: { token: string }) {
                 </View>
               </View>
             ) : null}
-            {q.data.as_worker && q.data.worker ? (
+            {invite.as_worker && invite.worker ? (
               <View style={{ flexDirection: "row", gap: 12 }}>
                 <Scissors size={20} color={colors["text-muted"]} />
                 <View style={{ flex: 1, gap: 4 }}>
                   <Muted style={{ fontSize: 12 }}>{t("Worker")}</Muted>
                   <Label>
-                    {q.data.worker.profession || t("Booking-facing worker")}
+                    {invite.worker.profession || t("Booking-facing worker")}
                   </Label>
-                  {q.data.worker.branches.length ? (
+                  {invite.worker.branches.length ? (
                     <Muted style={{ fontSize: 12 }}>
                       {t("Takes bookings at {{branches}}", {
-                        branches: q.data.worker.branches
+                        branches: invite.worker.branches
                           .map((b) => b.name)
                           .join(", "),
                       })}
@@ -228,7 +229,7 @@ function Invite({ token }: { token: string }) {
                 </View>
               </View>
             ) : null}
-            {q.data.message ? (
+            {invite.message ? (
               <View
                 style={{
                   padding: 16,
@@ -246,9 +247,9 @@ function Invite({ token }: { token: string }) {
                     textTransform: "uppercase",
                   }}
                 >
-                  {t("Message from {{name}}", { name: q.data.inviter_name })}
+                  {t("Message from {{name}}", { name: invite.inviter_name })}
                 </Muted>
-                <Label style={{ fontStyle: "italic" }}>{q.data.message}</Label>
+                <Label style={{ fontStyle: "italic" }}>{invite.message}</Label>
               </View>
             ) : null}
             {declining ? (
@@ -294,7 +295,7 @@ function Invite({ token }: { token: string }) {
                   label={t(
                     user
                       ? "Accept invitation"
-                      : q.data.user.needs_signup
+                      : invite.user.needs_signup
                         ? "Sign up & accept"
                         : "Sign in & accept",
                   )}
@@ -305,7 +306,7 @@ function Invite({ token }: { token: string }) {
             )}
             <Muted style={{ fontSize: 11, textAlign: "center" }}>
               {t("This invitation expires on {{date}}", {
-                date: new Date(q.data.expires_at).toLocaleDateString(locale),
+                date: new Date(invite.expires_at).toLocaleDateString(locale),
               })}
             </Muted>
           </View>

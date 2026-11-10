@@ -170,6 +170,8 @@ export function Screen({
   const { width } = useWindowDimensions();
   const padding = width < 640 ? 12 : width < 1024 ? 20 : width < 1280 ? 24 : 32;
   const [footer, setFooter] = useState<ReactNode>(null);
+  const screenRef = useRef<View>(null);
+  const [keyboardOffset, setKeyboardOffset] = useState(0);
   const scrollRef = useRef<ScrollView>(null);
   const viewportRef = useRef<View>(null);
   useEffect(() => {
@@ -230,12 +232,18 @@ export function Screen({
   );
   return (
     <SafeAreaView
+      ref={screenRef}
+      onLayout={() => {
+        // Keyboard coordinates are window-relative; this screen sits below the shell header.
+        screenRef.current?.measureInWindow((_x, y) => setKeyboardOffset(y));
+      }}
       edges={["left", "right", "bottom"]}
       style={{ flex: 1, backgroundColor: colors.page }}
     >
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
+        keyboardVerticalOffset={keyboardOffset}
       >
         <ScreenFooterContext.Provider value={setFooter}>
           <ScreenDragContext.Provider value={dragController}>
@@ -266,6 +274,7 @@ export function Screen({
                   ) : undefined
                 }
                 keyboardDismissMode="on-drag"
+                automaticallyAdjustKeyboardInsets={false}
                 contentContainerStyle={{ flexGrow: 1, alignItems: "stretch" }}
                 contentInsetAdjustmentBehavior="never"
                 onScroll={(event) => {

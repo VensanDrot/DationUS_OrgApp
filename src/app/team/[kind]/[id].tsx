@@ -1,3 +1,4 @@
+import { isAxiosError } from "axios";
 import { WorkerPermissions } from "../../../components/team/WorkerPermissions";
 import { WorkerInvitationBanner } from "../../../components/team/WorkerInvitationBanner";
 import { profileBranches } from "../../../lib/team/profile";
@@ -77,8 +78,14 @@ function Content({ kind, id }: { kind: "staff" | "worker"; id: string }) {
   const org = useOrganization((s) => s.organization)!,
     t = useT(),
     [tab, setTab] = useState("profile");
+  const actorId = useSession((s) => s.user?.id);
+  const accessContext = {
+    actorId,
+    branchScope: org.branch_scope ? [...org.branch_scope].sort() : null,
+    permissions: [...(org.effective_permissions ?? [])].sort(),
+  };
   const query = useQuery({
-    queryKey: ["org", org.id, kind, id],
+    queryKey: ["org", org.id, kind, id, accessContext],
     queryFn: async () =>
       (
         await api.get<Person>(
@@ -88,7 +95,7 @@ function Content({ kind, id }: { kind: "staff" | "worker"; id: string }) {
     refetchOnWindowFocus: false,
   });
   const history = useQuery({
-    queryKey: ["org", org.id, "member-history", id],
+    queryKey: ["org", org.id, "member-history", id, accessContext],
     queryFn: async () =>
       (
         await api.get<MemberAccessAuditResponse>(
@@ -98,7 +105,8 @@ function Content({ kind, id }: { kind: "staff" | "worker"; id: string }) {
     enabled:
       kind === "staff" && tab === "history" && permits(org, ["VIEW_ROLES"]),
   });
-  const person = query.data;
+  const accessDenied = isAxiosError(query.error) && [401, 403].includes(query.error.response?.status ?? 0);
+  const person = accessDenied ? undefined : query.data;
   const header = (actions?: ReactNode) => (<>
       <PageBackLink href="/team" label="Team" />
       <PageHeader
@@ -154,7 +162,11 @@ function Content({ kind, id }: { kind: "staff" | "worker"; id: string }) {
       )}
       {kind === "worker" && person && "permissions" in person ? <WorkerInvitationBanner worker={person}/> : null}
     </>);
-  const panel = (tab === "history" ? (
+  const readError = query.error ? <ErrorState
+    message={errorText(query.error, t("Unable to load. Try again."))}
+    onRetry={() => void query.refetch()}
+  /> : null;
+  const panel = (accessDenied ? readError : tab === "history" ? (
         history.isPending ? (
           <LoadingState />
         ) : history.error ? (
@@ -223,9 +235,9 @@ function Content({ kind, id }: { kind: "staff" | "worker"; id: string }) {
         ))
       ));
   if (kind === "worker" && person) return (
-    <Screen><Editor key={query.dataUpdatedAt} person={person} kind={kind} renderHeader={header} activeTab={tab} secondaryContent={panel}/></Screen>
+    <Screen>{readError}<Editor key={query.dataUpdatedAt} person={person} kind={kind} renderHeader={header} activeTab={tab} secondaryContent={panel}/></Screen>
   );
-  return <Screen>{header()}<TabPanel value={tab} style={{gap:24}}>{panel}</TabPanel></Screen>;
+  return <Screen>{header()}{person ? readError : null}<TabPanel value={tab} style={{gap:24}}>{panel}</TabPanel></Screen>;
 }
 function Editor({
   person,
@@ -779,7 +791,7 @@ function Editor({
                   ? "Their historical records are preserved."
                   : confirm === "resend"
                     ? "An invitation email will be sent to this person."
-                    : "The server checks existing bookings and protects the last organization owner.",
+                    : "Confirm the status change for this team member.",
               )}
             </Muted>
           )}
@@ -810,7 +822,13 @@ function Editor({
             </Label>
           )}
           <Button
-            label={t("Confirm")}
+            label={t("Cancel")}
+            variant="outline"
+            disabled={action.isPending}
+            onPress={() => { if (!flight.current) setConfirm(null); }}
+          />
+          <Button
+            label={t(confirm === "remove" ? (staff ? "Remove staff" : "Remove worker") : confirm === "toggle" ? (person.is_active ? "Deactivate" : "Activate") : "Confirm")}
             loading={action.isPending}
             disabled={
               uncertain ||
@@ -818,7 +836,7 @@ function Editor({
                 staff &&
                 (reason.trim().length < 3 || (roleChanging && !ack)))
             }
-            variant={confirm === "remove" ? "danger" : "primary"}
+            variant={confirm === "remove" || (confirm === "toggle" && person.is_active) ? "danger" : "primary"}
             onPress={() => {
               if (flight.current || uncertain) return;
               flight.current = true;

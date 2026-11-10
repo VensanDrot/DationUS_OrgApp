@@ -1,3 +1,4 @@
+import {OtpInput} from "../components/OtpInput";
 import { useNow } from "../hooks/useNow";
 import { Check, MailCheck } from "lucide-react-native";
 import { useTheme } from "../design/theme";
@@ -30,6 +31,7 @@ export default function Register() {
   const [challenge, setChallenge] = useState("");
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const legal = useQuery({
     queryKey: ["legal-versions"],
@@ -56,12 +58,13 @@ export default function Register() {
     flight.current = true;
     setBusy(true);
     setError("");
+    setNotice("");
     try {
       if (challenge) {
         await verifyRegistration(challenge, code);
         setCode("");
       } else {
-        if (!legal.data || !agreed) return;
+        if (!legal.data || legal.isError || !agreed) return;
         const { data } = await api.post("/auth/register", {
           first_name: first.trim(),
           last_name: last.trim(),
@@ -131,19 +134,12 @@ export default function Register() {
                   "If you receive a code, enter it below. Already registered? Sign in instead.",
                 )}
               </Muted>
-              <Field
+              <OtpInput
                 label={t("Verification code")}
                 value={code}
                 onChangeText={(value) => setCode(value.replace(/\D/g, ""))}
                 keyboardType="number-pad"
                 maxLength={6}
-                style={{
-                  textAlign: "center",
-                  letterSpacing: 10,
-                  fontSize: 24,
-                  fontFamily: "Inter_600SemiBold",
-                  minHeight: 56,
-                }}
                 autoComplete="one-time-code"
                 editable={!busy}
               />
@@ -199,9 +195,9 @@ export default function Register() {
                   )}
                   accessibilityState={{
                     checked: agreed,
-                    disabled: busy || !legal.data,
+                    disabled: busy || !legal.data || legal.isError,
                   }}
-                  disabled={busy || !legal.data}
+                  disabled={busy || !legal.data || legal.isError}
                   onPress={() => setAgreed(!agreed)}
                   style={{
                     minWidth: 24,
@@ -248,18 +244,26 @@ export default function Register() {
                   .
                 </Label>
               </View>
-              {legal.error ? (
-                <Button
-                  secondary
-                  label={t("Retry")}
-                  onPress={() => {
-                    void legal.refetch();
-                  }}
-                />
+              {legal.isLoading ? <Muted>{t("Loading document")}</Muted> : null}
+              {legal.isError ? (
+                <View style={{ gap: 8 }}>
+                  <Label accessibilityRole="alert" style={{ color: colors.danger }}>
+                    {t("The document could not be loaded. Please try again.")}
+                  </Label>
+                  <Button
+                    secondary
+                    label={t("Try again")}
+                    disabled={legal.isFetching}
+                    onPress={() => {
+                      void legal.refetch();
+                    }}
+                  />
+                </View>
               ) : null}
             </>
           )}
-          {error ? <Label accessibilityRole="alert">{error}</Label> : null}
+          {error ? <Label accessibilityRole="alert" style={{ color: colors.danger }}>{error}</Label> : null}
+          {notice ? <Label accessibilityRole="alert">{notice}</Label> : null}
           <Button
             label={t(challenge ? "Verify email" : "Create account")}
             loading={busy}
@@ -271,7 +275,8 @@ export default function Register() {
                   !email.trim() ||
                   !password ||
                   !agreed ||
-                  !legal.data
+                  !legal.data ||
+                  legal.isError
             }
             onPress={submit}
           />
@@ -288,12 +293,14 @@ export default function Register() {
                 if (flight.current || cooldown > 0) return;
                 flight.current = true;
                 setBusy(true);
+                setError("");
+                setNotice("");
                 try {
                   await api.post("/auth/resend-otp", {
                     registration_token: challenge,
                     email: email.trim().toLowerCase(),
                   });
-                  setError(t("Check your inbox"));
+                  setNotice(t("Check your inbox"));
                   setResendAt(Date.now() + 60000);
                 } catch (e) {
                   setError(errorText(e, t("Unable to save. Try again.")));

@@ -52,7 +52,10 @@ function Notifications({ userId }: { userId: string }) {
       ).data,
     getNextPageParam: (last) => (last.has_more ? last.page + 1 : undefined),
   });
-  const unreadCount = q.data?.pages[0]?.unread_count;
+  const errorStatus = (q.error as { response?: { status?: number } } | null)?.response?.status;
+  const accessDenied = errorStatus === 401 || errorStatus === 403;
+  const data = accessDenied ? undefined : q.data;
+  const unreadCount = data?.pages[0]?.unread_count;
   if (unreadCount !== undefined && unreadCount !== lastUnreadCount)
     setLastUnreadCount(unreadCount);
   async function mark(id?: string) {
@@ -139,7 +142,7 @@ function Notifications({ userId }: { userId: string }) {
           layoutMeasurement.height + contentOffset.y >=
             contentSize.height - 200 &&
           q.hasNextPage &&
-          !q.isFetching
+          !q.isFetching && !q.isError
         )
           void q.fetchNextPage();
       }}
@@ -148,17 +151,18 @@ function Notifications({ userId }: { userId: string }) {
         attention={<AttentionNotifications />}
         items={[
           ...new Map(
-            (q.data?.pages.flatMap((p) => p.items) ?? []).map((item) => [
+            (data?.pages.flatMap((p) => p.items) ?? []).map((item) => [
               item.id,
               item,
             ]),
           ).values(),
         ]}
-        unreadCount={unreadCount ?? lastUnreadCount}
+        unreadCount={accessDenied ? 0 : unreadCount ?? lastUnreadCount}
         filter={filter}
         onFilter={setFilter}
         onOpen={openNotification}
         loading={q.isPending}
+        hasLoadedData={data !== undefined}
         error={
           q.error
             ? errorText(q.error, t("Notifications couldn't be loaded"))
@@ -170,9 +174,9 @@ function Notifications({ userId }: { userId: string }) {
           void mark(id);
         }}
         onRefresh={() => {
-          void q.refetch();
+          if (!q.isFetching) void (q.isFetchNextPageError && !accessDenied ? q.fetchNextPage() : q.refetch());
         }}
-        hasMore={!!q.hasNextPage}
+        hasMore={!!data && !!q.hasNextPage}
         fetchingMore={q.isFetchingNextPage}
         onMore={() => {
           if (!q.isFetching) void q.fetchNextPage();

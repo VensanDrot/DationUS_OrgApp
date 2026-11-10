@@ -292,3 +292,41 @@ test("list entry runs once rather than replaying on ordinary rerenders", () => {
   render();
   assert.equal(h.timings.length, 1);
 });
+
+
+test("page focus interruption restores visible content before entrance finishes", () => {
+  const h = harness("src/design/motion.tsx");
+  const tree = h.render(m => m.PageMotion({children: "Settings"}));
+  const entering = h.timings.at(-1);
+  const progress = entering.value;
+  assert.equal(tree.props.style[1].opacity, undefined);
+  assert.equal(progress.value, 0);
+  h.unmount(); // Runs the same effect cleanup as a route focus interruption.
+  assert.equal(progress.value, 1);
+  entering.finish();
+  assert.equal(progress.value, 1, "a stopped entrance cannot hide the retained page");
+});
+
+test("completed and reduced-motion pages remain visible after focus cleanup", () => {
+  for (const reduced of [false, true]) {
+    const h = harness("src/design/motion.tsx", reduced);
+    const tree = h.render(m => m.PageMotion({children: "Settings"}));
+    h.timings.at(-1).finish();
+    h.unmount();
+    assert.equal(h.timings.at(-1).value.value, 1);
+    assert.equal(tree.props.style[1].opacity, undefined);
+  }
+});
+
+
+test("unfinished page entrance never hides content behind a native modal", () => {
+  const h = harness("src/design/motion.tsx");
+  const tree = h.render(m => m.PageMotion({children: "Settings content"}));
+  assert.equal(h.timings.at(-1).value.value, 0, "entrance is still unfinished");
+  assert.equal(tree.props.children, "Settings content");
+  assert.equal(tree.props.style[1].opacity, undefined);
+  assert.equal(tree.props.style[1].transform.length, 1);
+  assert.deepEqual([...tree.props.style[1].transform[0].translateY.outputRange], [10, 0]);
+  h.timings.at(-1).stop(); // Native interruption without navigation blur/cleanup.
+  assert.equal(tree.props.style[1].opacity, undefined);
+});

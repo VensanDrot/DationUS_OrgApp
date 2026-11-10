@@ -27,7 +27,7 @@ import type {
   CustomerCard,
   CardSaveRequest,
 } from "../types/customer.types";
-export function CustomerTools({ customer: c }: { customer: CustomerDetail }) {
+export function CustomerTools({ customer: c, loadError, retry }: { customer: CustomerDetail; loadError?: string; retry?: () => void }) {
   const now = useNow(), { colors } = useTheme(), { width, fontScale = 1 } = useWindowDimensions();
   const locale = usePreferences(s => s.locale);
   const [panelWidth, setPanelWidth] = useState(0);
@@ -36,9 +36,12 @@ export function CustomerTools({ customer: c }: { customer: CustomerDetail }) {
     org = useOrganization((s) => s.organization)!,
     [invite, setInvite] = useState(false),
     [message, setMessage] = useState("");
+  const [inviteUncertain, setInviteUncertain] = useState(false);
+  const [recoverInvite, setRecoverInvite] = useState(false);
+  const inviteRecovery = t("We could not confirm whether the invitation was sent. Reopen the customer and check Recent Invites before trying again.");
   return (
     <View onLayout={event => setPanelWidth(event.nativeEvent.layout.width)} style={{ flexDirection: "row", flexWrap: "wrap", gap: 16 }}>
-      {permits(org, ["VIEW_BILLING"]) ? <View style={{ width: "100%" }}><CustomerCards customerId={c.id} /></View> : null}
+      {permits(org, ["VIEW_BILLING"]) ? <View style={{ width: "100%" }}><CustomerCards customerId={c.id} loadError={loadError} retry={retry} /></View> : null}
       {c.shares_account_contacts && c.user ? <View style={{ width: columnWidth }}><CustomerAccountProfile customer={c} /></View> : null}
       <View style={{ width: columnWidth }}><CustomerSection
         title={t("Portal Account")}
@@ -74,7 +77,8 @@ export function CustomerTools({ customer: c }: { customer: CustomerDetail }) {
             label={t(
               c.pending_invite ? "Resend invitation" : "Invite customer",
             )}
-            onPress={() => setInvite(true)}
+            disabled={!!loadError}
+            onPress={() => { if (loadError) return; setRecoverInvite(inviteUncertain); setInvite(true); }}
           />
         ) : null}
       </CustomerSection></View>
@@ -85,7 +89,7 @@ export function CustomerTools({ customer: c }: { customer: CustomerDetail }) {
         {c.invites?.length ? (
           c.invites.map((invite) => (
             <View key={invite.id} style={{ gap: 4, padding: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 12 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, justifyContent: "space-between" }}><Label numberOfLines={1} style={{ flex: 1, minWidth: 0, fontSize: 12, fontFamily: fonts.medium }}>{invite.email || t("No email")}</Label>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", gap: 8, justifyContent: "space-between" }}><Label selectable style={{ flexGrow: 1, flexShrink: 1, flexBasis: 180, minWidth: 0, fontSize: 12, fontFamily: fonts.medium }}>{invite.email || t("No email")}</Label>
               <StatusBadge
                 status={
                   invite.accepted_at
@@ -106,27 +110,45 @@ export function CustomerTools({ customer: c }: { customer: CustomerDetail }) {
           <Muted>{t("No invitations sent.")}</Muted>
         )}
       </CustomerSection></View>
-      <SheetPresence>{invite ? (
+      <SheetPresence>{invite ? recoverInvite ? (
+        <Sheet title={t("Invite customer")} onClose={() => setInvite(false)}>
+          <Label accessibilityRole="alert">{inviteRecovery}</Label>
+          <Button variant="secondary" label={t("Cancel")} onPress={() => setInvite(false)} />
+        </Sheet>
+      ) : (
         <FormSheet
           title="Invite customer"
+          disabled={!!loadError}
+          summary={loadError ? <ErrorState message={loadError} onRetry={() => retry?.()} /> : undefined}
+          recoveryMessage={inviteRecovery}
+          submitLabel="Send invitation"
+          cancelLabel="Cancel"
           description="Send an email invitation to connect this customer to their portal account."
           permissions={["UPDATE_CUSTOMER"]}
           fields={[
             {
               key: "email",
+              type: "email",
               label: "Email address",
               initial: c.primary_email ?? "",
               required: true,
               maxLength: 254,
             },
-            { key: "message", label: "Message", maxLength: 1000 },
+            { key: "message", label: "Message", multiline: true, maxLength: 1000 },
           ]}
           onClose={() => setInvite(false)}
           write={async (v) => {
-            await api.post(`/orgs/${org.id}/customers/${c.id}/invite`, {
-              email: String(v.email).trim(),
-              message: String(v.message).trim() || undefined,
-            });
+            if (loadError) throw new LocalValidationError(loadError);
+            try {
+              await api.post(`/orgs/${org.id}/customers/${c.id}/invite`, {
+                email: String(v.email).trim(),
+                message: String(v.message).trim() || undefined,
+              });
+            } catch (error) {
+              const status = (error as { response?: { status?: number } }).response?.status;
+              if (!status || status === 408 || status >= 500) setInviteUncertain(true);
+              throw error;
+            }
             setMessage(t("Invitation sent"));
           }}
         />
@@ -134,7 +156,7 @@ export function CustomerTools({ customer: c }: { customer: CustomerDetail }) {
     </View>
   );
 }
-function CustomerCards({ customerId }: { customerId: string }) {
+function CustomerCards({ customerId, loadError, retry }: { customerId: string; loadError?: string; retry?: () => void }) {
   const now = useNow(), locale = usePreferences(s => s.locale), { colors } = useTheme();
   const { width, fontScale = 1 } = useWindowDimensions();
   const wideCards = width / fontScale >= 768;
@@ -159,12 +181,15 @@ function CustomerCards({ customerId }: { customerId: string }) {
       (await api.get<CardSaveRequest[]>(`${base}/card-requests`, { signal }))
         .data,
     refetchInterval: (q) =>
-      q.state.data?.some((r) => r.status === "PROCESSING") ? 3000 : false,
+      q.state.data?.some((r) => r.status === "PROCESSING") ? 3000 : share ? 5000 : false,
   });
   const create = useWorkspaceAction(["MANAGE_BILLING"]);
   const [sendEmail, setSendEmail] = useState(false);
   const canEdit = permits(org, ["MANAGE_BILLING"]);
+  const readError = loadError || (cards.error ? errorText(cards.error, t("Unable to load. Try again.")) : undefined) || (requests.error ? errorText(requests.error, t("Unable to load. Try again.")) : undefined);
+  const retryReads = () => { retry?.(); void cards.refetch(); void requests.refetch(); };
   async function requestCard() {
+    if (readError) return;
     const result = await create.run(async () => {
       // Refresh before creating so an already-open link is reused after another device acts.
       const current = await api.get<CardSaveRequest[]>(`${base}/card-requests`)
@@ -214,8 +239,8 @@ function CustomerCards({ customerId }: { customerId: string }) {
               </View> : null}
             </View>
             {canEdit ? <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 8 }}>
-              {!c.is_default && !c.authorized_booking_ids?.length ? <Button size="sm" variant="ghost" label={t("Make default")} onPress={() => setMode({ kind: "default", id: c.id, label: `${c.card_brand} •••• ${c.card_last4}` })} /> : null}
-              <Button size="sm" variant="ghost" label={t("Remove card")} leading={<Trash2 size={14} color={colors.danger} />} onPress={() => setMode({ kind: "remove", id: c.id, label: `${c.card_brand} •••• ${c.card_last4}` })} />
+              {!c.is_default && !c.authorized_booking_ids?.length ? <Button size="sm" variant="ghost" label={t("Make default")} disabled={!!readError} onPress={() => !readError && setMode({ kind: "default", id: c.id, label: `${c.card_brand} •••• ${c.card_last4}` })} /> : null}
+              <Button size="sm" variant="ghost" label={t("Remove card")} disabled={!!readError} leading={<Trash2 size={14} color={colors.danger} />} onPress={() => !readError && setMode({ kind: "remove", id: c.id, label: `${c.card_brand} •••• ${c.card_last4}` })} />
             </View> : null}
           </View>
         ))}
@@ -225,14 +250,14 @@ function CustomerCards({ customerId }: { customerId: string }) {
         {canEdit && !activeRequest ? (
           <View style={{ gap: 8, borderTopWidth: 1, borderColor: colors.border, paddingTop: 16 }}>
             <Button variant="secondary" leading={<QrCode size={16} color={colors.text} />}
-              disabled={requests.isPending || !!requests.error || create.uncertain}
+              disabled={!!readError || requests.isPending || create.uncertain}
               loading={create.busy} label={t("Request card save")} onPress={() => requestCard()} />
             <ToggleField label={t("Also email the link to the customer")} value={sendEmail}
-              disabled={create.busy || create.uncertain} onChange={setSendEmail}
+              disabled={!!readError || create.busy || create.uncertain} onChange={setSendEmail}
               leading={<Mail size={14} color={colors["text-muted"]} />} />
           </View>
         ) : null}
-        <ActionFeedback action={create} />
+        {!activeRequest ? <ActionFeedback action={create} recoveryMessage={t("We could not confirm whether the card-save link was created. Refresh to check existing links. If none appears, leave this page and reopen the customer before trying again.")} /> : null}
       {requests.isPending || requests.error || !!requests.data?.length ? <View style={{ gap: 12, borderTopWidth: 1, borderColor: colors.border, paddingTop: 16 }}>
         {requests.data?.length ? <Muted style={{ fontSize: 10, fontFamily: fonts.semibold, textTransform: "uppercase" }}>{t("Card-save links")}</Muted> : null}
         {requests.isPending ? <LoadingState /> : null}
@@ -244,7 +269,7 @@ function CustomerCards({ customerId }: { customerId: string }) {
         ) : null}
         {requests.data?.map((r) => (
           <View key={r.id} style={{ gap: 8, padding: 12, borderRadius: 8, backgroundColor: colors["surface-soft"] }}>
-            <StatusBadge status={r.status === "OPEN" && Date.parse(r.expires_at) <= now ? "EXPIRED" : r.status} />
+            <StatusBadge status={r.status === "OPEN" ? (Date.parse(r.expires_at) <= now ? "EXPIRED" : "ACTIVE") : r.status} />
             <Muted>
               {t("Expires")}: {new Date(r.expires_at).toLocaleString(locale)}
             </Muted>
@@ -262,8 +287,9 @@ function CustomerCards({ customerId }: { customerId: string }) {
                   <Button
                     variant="outline"
                     label={t("Cancel link")}
+                    disabled={!!readError}
                     onPress={() =>
-                      setMode({
+                      !readError && setMode({
                         kind: "cancel",
                         id: r.id,
                         label: t("Cancel this card-save link?"),
@@ -279,6 +305,7 @@ function CustomerCards({ customerId }: { customerId: string }) {
       </CustomerSection>
       <SheetPresence>{mode ? (
         <FormSheet
+          disabled={!!readError}
           title={
             mode.kind === "default"
                 ? "Set as default"
@@ -291,12 +318,12 @@ function CustomerCards({ customerId }: { customerId: string }) {
               ? t("{{card}} will no longer be available for staff charges.", { card: mode.label })
               : mode.label
           }
-          summary={mode.kind === "remove" ? <View style={{ gap: 8 }}>
+          summary={<>{readError ? <ErrorState message={readError} onRetry={retryReads} /> : null}{mode.kind === "remove" ? <View style={{ gap: 8 }}>
             {cards.data?.find(card => card.id === mode.id)?.is_default ? <View style={{ padding: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 8, backgroundColor: colors["surface-muted"] }}>
               <Muted>{t("The next most recently saved card, if available, becomes the default.")}</Muted>
             </View> : null}
             <Muted>{t("Removing this card can invalidate booking guarantees. Payments already made are unchanged.")}</Muted>
-          </View> : undefined}
+          </View> : null}</>}
           cancelLabel="Cancel"
           submitLabel={mode.kind === "remove" ? "Remove card" : mode.kind === "default" ? "Make default" : "Cancel link"}
           submitVariant={mode.kind === "default" ? "primary" : "danger"}
@@ -304,6 +331,7 @@ function CustomerCards({ customerId }: { customerId: string }) {
           fields={[]}
           onClose={() => setMode(null)}
           write={async () => {
+            if (readError) throw new LocalValidationError(readError);
             if (mode.kind === "remove")
               await api.delete(`${base}/cards/${mode.id}`);
             else
@@ -322,7 +350,12 @@ function CustomerCards({ customerId }: { customerId: string }) {
               "Anyone with this link can open this customer's card-save request. Share it only with the intended customer.",
             )}
           </Muted>
-          {canShare && isSafeLink(currentShare!.card_save_url) ? (
+          {requests.error ? (
+            <ErrorState
+              message={errorText(requests.error, t("Unable to load. Try again."))}
+              onRetry={() => void requests.refetch()}
+            />
+          ) : canShare && isSafeLink(currentShare!.card_save_url) ? (
             <>
               <View
                 style={{
@@ -353,7 +386,7 @@ function CustomerCards({ customerId }: { customerId: string }) {
                   if (!currentShare || currentShare.status !== "OPEN" || Date.parse(currentShare.expires_at) <= Date.now() || !isSafeLink(currentShare.card_save_url)) return;
                   void Linking.openURL(currentShare.card_save_url).catch(e => setShareError(errorText(e, t("Unable to open link."))));
                 }} />
-              {canEdit ? <Button variant="ghost" label={t("Cancel this request")} onPress={() => setMode({ kind: "cancel", id: currentShare!.id, label: t("Cancel this card-save link?") })} /> : null}
+              {canEdit ? <Button variant="ghost" label={t("Cancel this request")} disabled={!!readError} onPress={() => !readError && setMode({ kind: "cancel", id: currentShare!.id, label: t("Cancel this card-save link?") })} /> : null}
             </>
           ) : (
             <Muted>{t(canShare ? "Invalid link. Refresh and try again." : "This card-save link is no longer active.")}</Muted>

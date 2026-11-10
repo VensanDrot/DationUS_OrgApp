@@ -1,3 +1,4 @@
+import { usePreferences } from "../lib/preferences";
 import { CollapsibleContent } from "./CollapsibleContent";
 import { roleAuditBatches, roleAuditCategory, roleAuditDetails } from "../lib/roleHistory";
 import { ToggleField } from "./ToggleField";
@@ -129,6 +130,7 @@ export function RolePermissions({
   );
 }
 export function RoleHistory({ events }: { events: OrgRoleAuditEvent[] }) {
+ const locale=usePreferences(s=>s.locale);
  const t=useT(),{colors}=useTheme(),[search,setSearch]=useState(""),[filter,setFilter]=useState("ALL");
  const [panelWidth,setPanelWidth]=useState(0);
  const wide=panelWidth>=768, tableWidth=Math.max(panelWidth,1024);
@@ -160,7 +162,7 @@ export function RoleHistory({ events }: { events: OrgRoleAuditEvent[] }) {
    const date=new Date(batch.changedAt),category=meta[roleAuditCategory(batch)],Icon=category.Icon;
    const initials=(batch.actor?.name||t("System")).split(/\s+/).filter(Boolean).slice(0,2).map(s=>s[0]).join("").toUpperCase();
    return <View key={batch.id} style={{flexDirection:wide?"row":"column",alignItems:wide?"flex-start":undefined,gap:16,padding:16,borderWidth:1,borderColor:colors.border,borderRadius:8,backgroundColor:colors.surface}}>
-    <View style={{gap:4,width:wide?columnWidths[0]:undefined}}><Label style={{fontSize:14,fontWeight:"600"}}>{date.toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"})}</Label><Muted style={{fontSize:12}}>{date.toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit",second:"2-digit"})}</Muted><Label style={{fontSize:11,color:colors.brand}}>{t(batch.events.length===1?"{{count}} record":"{{count}} records",{count:batch.events.length})}</Label></View>
+    <View style={{gap:4,width:wide?columnWidths[0]:undefined}}><Label style={{fontSize:14,fontWeight:"600"}}>{date.toLocaleDateString(locale,{month:"short",day:"numeric",year:"numeric"})}</Label><Muted style={{fontSize:12}}>{date.toLocaleTimeString(locale,{hour:"numeric",minute:"2-digit",second:"2-digit"})}</Muted><Label style={{fontSize:11,color:colors.brand}}>{t(batch.events.length===1?"{{count}} record":"{{count}} records",{count:batch.events.length})}</Label></View>
     <View style={{width:wide?columnWidths[1]:undefined}}><View style={{alignSelf:"flex-start",flexDirection:"row",gap:6,alignItems:"center",borderRadius:6,borderWidth:1,borderColor:colors[category.tone]+"40",backgroundColor:colors[category.tone+"-subtle" as "brand-subtle"],padding:6}}><Icon size={14} color={colors[category.tone]}/><Label style={{fontSize:12,color:colors[category.tone]}}>{t(category.label)}</Label></View></View>
     <View style={{gap:8,width:wide?columnWidths[2]:undefined}}>{roleAuditDetails(batch,t).map((detail,i)=><Label key={i} style={{fontSize:14,fontWeight:"500"}}>{detail}</Label>)}
      {(["ADDED","REMOVED"] as const).map(action=><View key={action} style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>{batch.events.filter(e=>e.kind==="PERMISSION"&&e.action===action&&e.permission).map(e=><Label key={e.id} style={{fontSize:11,paddingHorizontal:8,paddingVertical:4,borderRadius:6,color:action==="ADDED"?colors.success:colors.danger,backgroundColor:action==="ADDED"?colors["success-subtle"]:colors["danger-subtle"]}}>{action==="ADDED"?"+":"−"} {t(label(e.permission!))}</Label>)}</View>)}

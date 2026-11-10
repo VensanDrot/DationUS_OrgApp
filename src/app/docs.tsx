@@ -1,11 +1,12 @@
 import { useLocalSearchParams } from "expo-router";
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   View,
   Text,
   Pressable,
   useWindowDimensions,
   Linking,
+  Keyboard,
   Animated,
   ScrollView,
 } from "react-native";
@@ -86,13 +87,35 @@ function Documentation() {
   const [navTop, setNavTop] = useState(0);
   const { section } = useLocalSearchParams<{ section?: string }>();
   const [search, setSearch] = useState(""),
-    [active, setActive] = useState(section ?? content[0].id),
-    [linkError, setLinkError] = useState(""),
+    [active, setActive] = useState(content[0].id),
+    [topicLayout, setTopicLayout] = useState(0),
+    [linkError, setLinkError] = useState<{ href: string; message: string } | null>(null),
     [scrollTarget, setScrollTarget] = useState<{ y: number; key: number }>();
   const positions = useRef<Record<string, number>>({}),
-    top = useRef(0),
-    initialScroll = useRef(false);
+    top = useRef<number | null>(null);
   const pendingTopic = useRef<string | null>(null);
+  const requestTopic = useCallback((id: string) => {
+    if (!content.some(item => item.id === id)) return;
+    Keyboard.dismiss();
+    pendingTopic.current = id;
+    positions.current = {};
+    setActive(id);
+    setSearch("");
+    // Fresh layouts also cover a target whose position did not change when search cleared.
+    setTopicLayout(previous => previous + 1);
+  }, []);
+  useEffect(() => {
+    if (!section) return;
+    const frame = requestAnimationFrame(() => requestTopic(section));
+    return () => cancelAnimationFrame(frame);
+  }, [section, requestTopic]);
+  const scrollToPendingTopic = () => {
+    const id = pendingTopic.current;
+    if (!id || top.current === null || positions.current[id] === undefined) return;
+    const y = top.current + positions.current[id];
+    pendingTopic.current = null;
+    setScrollTarget(previous => ({ y, key: (previous?.key ?? 0) + 1 }));
+  };
   const items = content.filter((item) =>
     [
       t(item.title),
@@ -125,11 +148,11 @@ function Documentation() {
           onSearch={() => {}}
         />
       </View>
-      {linkError ? <Muted accessibilityRole="alert">{linkError}</Muted> : null}
       <View
         onLayout={(e) => {
           top.current = e.nativeEvent.layout.y;
           setNavTop(e.nativeEvent.layout.y);
+          scrollToPendingTopic();
         }}
         style={{ flexDirection: width >= 1024 ? "row" : "column", gap: 24 }}
       >
@@ -165,17 +188,7 @@ function Documentation() {
                     key={item.id}
                     accessibilityRole="button"
                     accessibilityState={{ selected: active === item.id }}
-                    onPress={() => {
-                      setActive(item.id);
-                      if (search) {
-                        pendingTopic.current = item.id;
-                        setSearch("");
-                      } else
-                        setScrollTarget({
-                          y: top.current + (positions.current[item.id] ?? 0),
-                          key: Date.now(),
-                        });
-                    }}
+                    onPress={() => requestTopic(item.id)}
                     style={{
                       flexDirection: "row",
                       gap: 10,
@@ -197,7 +210,7 @@ function Documentation() {
             </ScrollView>
           </Animated.View>
         ) : null}
-        <View style={{ flex: 1, minWidth: 0, gap: 16 }}>
+        <View key={topicLayout} style={{ flex: 1, minWidth: 0, gap: 16 }}>
           {!items.length ? (
             <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 16, backgroundColor: colors.surface, padding: 32 }}><Muted style={{ textAlign: "center" }}>{t('No topics match "{{query}}".', {query: search})}</Muted></View>
           ) : (
@@ -208,17 +221,7 @@ function Documentation() {
                   key={item.id}
                   onLayout={(e) => {
                     positions.current[item.id] = e.nativeEvent.layout.y;
-                    if (
-                      pendingTopic.current === item.id ||
-                      (!initialScroll.current && section === item.id)
-                    ) {
-                      initialScroll.current = true;
-                      pendingTopic.current = null;
-                      setScrollTarget({
-                        y: top.current + e.nativeEvent.layout.y,
-                        key: Date.now(),
-                      });
-                    }
+                    scrollToPendingTopic();
                   }}
                   style={{
                     gap: 16,
@@ -279,19 +282,24 @@ function Documentation() {
                         <Muted><DocumentationText paragraph={p} /></Muted>
                       </View>
                     ) : p.kind === "link" ? (
-                      <Pressable
-                        key={i}
-                        accessibilityRole="link"
-                        onPress={() =>
-                          void Linking.openURL(p.href).catch(() =>
-                            setLinkError(t("Unable to open this link.")),
-                          )
-                        }
-                      >
-                        <Label style={{ color: colors.brand }}>
-                          {t(p.text)}
-                        </Label>
-                      </Pressable>
+                      <View key={i} style={{ gap: 8 }}>
+                        <Pressable
+                          accessibilityRole="link"
+                          onPress={() => {
+                            setLinkError(null);
+                            void Linking.openURL(p.href).catch(() =>
+                              setLinkError({ href: p.href, message: t("Unable to open this link.") }),
+                            );
+                          }}
+                        >
+                          <Label style={{ color: colors.brand }}>
+                            {t(p.text)}
+                          </Label>
+                        </Pressable>
+                        {linkError?.href === p.href ? (
+                          <Muted accessibilityRole="alert">{linkError.message}</Muted>
+                        ) : null}
+                      </View>
                     ) : p.kind === "bullet" || p.kind === "numbered" ? (
                       <View key={i} style={{ flexDirection: "row", gap: 8 }}>
                         <Muted style={{ minWidth: 20, textAlign: "right" }}>{p.kind === "numbered" ? `${p.ordinal}.` : "•"}</Muted>

@@ -27,17 +27,18 @@ export default function Organizations() {
     enabled: !!user && !user.legal?.acceptance_required,
   });
   useEffect(() => {
-    if (!query.data || !user || user.legal?.acceptance_required) return;
+    if (query.error || !query.data || !user || user.legal?.acceptance_required) return;
     const state = useOrganization.getState();
     state.setAccess(query.data.orgs, query.data.worker_orgs);
     state.openAvailable();
-  }, [query.data, user]);
+  }, [query.data, query.error, user]);
   if (!user) return <Redirect href="/login" />;
   if (user.legal?.acceptance_required)
     return <Redirect href="/legal-acceptance" />;
   const selected =
     access.mode === "worker" ? access.workerOrganization : access.organization;
   if (
+    !query.error &&
     query.data &&
     selected &&
     (access.mode === "worker" ? query.data.worker_orgs : query.data.orgs).some(

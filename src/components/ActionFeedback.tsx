@@ -1,8 +1,11 @@
-import { Button, Label, Muted } from "./ui";
+import { Button, Card, Label, Muted } from "./ui";
+import { useTheme } from "../design/theme";
 import { useT } from "../lib/i18n";
 export function ActionFeedback({
   action,
+  recoveryMessage,
 }: {
+  recoveryMessage?: string;
   action: {
     error: string;
     uncertain: boolean;
@@ -11,15 +14,18 @@ export function ActionFeedback({
   };
 }) {
   const t = useT();
+  const { colors } = useTheme();
   return (
     <>
       {action.error ? (
-        <Label accessibilityRole="alert">{action.error}</Label>
+        <Card style={{ padding: 12, borderRadius: 8, borderColor: colors.danger, backgroundColor: colors["danger-subtle"] }}>
+          <Label accessibilityRole="alert" style={{ color: colors.danger }}>{action.error}</Label>
+        </Card>
       ) : null}
       {action.uncertain ? (
         <>
           <Muted>
-            {t(
+            {recoveryMessage ?? t(
               "We could not confirm whether the save completed. Refresh to check the record, then close this form. Do not repeat a change that is already recorded.",
             )}
           </Muted>

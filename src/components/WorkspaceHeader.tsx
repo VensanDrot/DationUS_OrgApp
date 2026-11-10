@@ -93,7 +93,9 @@ export function WorkspaceHeader({ title }: { title: string }) {
         branches: "Branch",
         workers: "Worker",
       }[recordKind] ?? title)
-    : title;
+    : /^\/branch\/edit\/[^/]+\/?$/.test(path)
+      ? "Branch"
+      : title;
   const user = useSession((s) => s.user);
   const org = useOrganization((s) => s.organization);
   const notifications = useNotificationPreview();
@@ -167,6 +169,13 @@ export function WorkspaceHeader({ title }: { title: string }) {
       ),
     }))
     .filter((g) => g.items.length);
+  const showOrgSettings =
+    access.mode === "management" &&
+    !!org &&
+    permits(org, ["MANAGE_ORG_SETTINGS"], true) &&
+    t("Organization settings")
+      .toLocaleLowerCase()
+      .includes(search.trim().toLocaleLowerCase());
   const iconButton = {
     width: 40,
     height: 40,
@@ -673,15 +682,12 @@ export function WorkspaceHeader({ title }: { title: string }) {
                       })}
                     </View>
                   ))}
-                  {!groups.length ? (
+                  {!groups.length && !showOrgSettings ? (
                     <Label style={{ padding: 12, color: colors["text-muted"] }}>
                       {t("No results found.")}
                     </Label>
                   ) : null}
-                  {access.mode === "management" &&
-                    org &&
-                    permits(org, ["MANAGE_ORG_SETTINGS"], true) &&
-                    !search && (
+                  {showOrgSettings && (
                       <Pressable
                         accessibilityRole="button"
                         onPress={() => go("/organization-settings")}

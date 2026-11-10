@@ -1,3 +1,4 @@
+import { isAxiosError } from "axios";
 import { RelatedBookings } from "../components/RelatedBookings";
 import { useState } from "react";
 import { View, Pressable } from "react-native";
@@ -50,7 +51,10 @@ function Transactions() {
     settlement_status: status || undefined,
   };
   const q = useInfiniteQuery({
-    queryKey: ["org", org.id, user.id, "transactions", filters],
+    queryKey: ["org", org.id, user.id, "transactions", {
+      branchScope: org.branch_scope ? [...org.branch_scope].sort() : org.branch_scope,
+      permissions: [...(org.effective_permissions ?? [])].sort(),
+    }, filters],
     initialPageParam: 1,
     queryFn: async ({ signal, pageParam }) =>
       (
@@ -61,7 +65,8 @@ function Transactions() {
       ).data,
     getNextPageParam: (last) => (last.has_more ? last.page + 1 : undefined),
   });
-  const rows = q.data?.pages.flatMap((p) => p.items) ?? [],
+  const accessDenied = isAxiosError(q.error) && [401, 403].includes(q.error.response?.status ?? 0);
+  const rows = accessDenied ? [] : q.data?.pages.flatMap((p) => p.items) ?? [],
     filtered = !!(branch || from || to || type || status);
   return (
     <Screen
@@ -146,7 +151,7 @@ function Transactions() {
       ) : q.isError ? (
         <ErrorState
           message={errorText(q.error, t("Unable to load. Try again."))}
-          onRetry={() => void q.refetch()}
+          onRetry={() => void (q.isFetchNextPageError && !accessDenied ? q.fetchNextPage() : q.refetch())}
         />
       ) : !rows.length ? (
         <EmptyState
@@ -169,12 +174,12 @@ function Transactions() {
       </View>
       {q.isFetchingNextPage ? (
         <LoadingState />
-      ) : q.hasNextPage ? (
+      ) : q.hasNextPage && !accessDenied ? (
         <Button
           variant="ghost"
           label={t("Load more")}
-          onPress={() => void q.fetchNextPage()}
-          disabled={q.isFetching}
+          onPress={() => { if (!q.isError && !q.isFetching) void q.fetchNextPage(); }}
+          disabled={q.isFetching || q.isError}
         />
       ) : rows.length ? (
         <Muted style={{ textAlign: "center", fontSize: 12 }}>

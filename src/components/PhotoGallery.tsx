@@ -1,7 +1,9 @@
+import { isAxiosError } from "axios";
+import { ErrorState } from "./PageElements";
 import { SheetPresence } from "./SheetPresence";
 import { ArrowUp, ArrowDown, Trash2 } from "lucide-react-native";
 import { fonts, useTheme } from "../design/theme";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Image, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { api, errorText, useSession } from "../lib/session";
@@ -21,9 +23,11 @@ export function PhotoGallery({
   authorize,
   refreshEntity,
   readOnly = false,
+  loadError,
 }: {
   entity: "SERVICE" | "BRANCH";
   readOnly?: boolean;
+  loadError?: string;
   id: string;
   authorize: () => Promise<void>;
   refreshEntity: () => Promise<void>;
@@ -46,6 +50,8 @@ export function PhotoGallery({
       (await api.get<Gallery>(url, { signal })).data,
     refetchOnWindowFocus: false,
   });
+  const currentReadError = useRef(Boolean(loadError || query.error));
+  useLayoutEffect(() => { currentReadError.current = Boolean(loadError || query.error); }, [loadError, query.error]);
   useUnsavedChanges(
     needsRefresh ? "gallery-refresh" : null,
     busy || uploadBusy || dragging,
@@ -56,12 +62,26 @@ export function PhotoGallery({
     await refreshEntity();
     setNeedsRefresh(false);
   }
+  function retryRefresh() {
+    if (flight.current) return;
+    flight.current = true;
+    setBusy(true);
+    void refresh()
+      .then(() => setError(""))
+      .catch((e) => setError(errorText(e, t("Unable to load. Try again."))))
+      .finally(() => { flight.current = false; setBusy(false); });
+  }
   async function change(
     key: string,
     action: "remove" | "cover" | "earlier" | "later",
   ) {
-    if (readOnly || flight.current || uploadBusy || needsRefresh || !query.data)
+    if (readOnly || flight.current || uploadBusy || needsRefresh || loadError || query.error || !query.data)
       return;
+    if (!query.data.keys.includes(key)) {
+      setNeedsRefresh(true);
+      setError(t("Photos changed. Refresh and try again."));
+      return;
+    }
     await save(galleryChange(query.data, key, action));
   }
   async function save(body: { keys: string[]; expected: string[] } | null) {
@@ -71,7 +91,9 @@ export function PhotoGallery({
       flight.current ||
       uploadBusy ||
       needsRefresh ||
-      query.isFetching
+      query.isFetching ||
+      query.error ||
+      loadError
     )
       return;
     flight.current = true;
@@ -80,6 +102,7 @@ export function PhotoGallery({
     setRemove(null);
     try {
       await authorize();
+      if (currentReadError.current) return;
       await api.post(url, body);
       await refresh();
     } catch (e) {
@@ -91,7 +114,12 @@ export function PhotoGallery({
     }
   }
   const disabled =
-    readOnly || busy || uploadBusy || needsRefresh || query.isFetching;
+    readOnly || busy || uploadBusy || needsRefresh || query.isFetching || Boolean(query.error) || Boolean(loadError);
+  const denied = isAxiosError(query.error) && [401, 403].includes(query.error.response?.status ?? 0);
+  if (denied) {
+    if (remove) setRemove(null);
+    return <Card><ErrorState message={errorText(query.error, t("Access denied"))} onRetry={retryRefresh} /></Card>;
+  }
   return (
     <>
       <Card>
@@ -110,7 +138,7 @@ export function PhotoGallery({
         {query.isPending ? <LoadingState /> : null}
         {error || query.error ? (
           <Label accessibilityRole="alert">
-            {error || errorText(query.error, t("Unable to load. Try again."))}
+            {loadError || error || errorText(query.error, t("Unable to load. Try again."))}
           </Label>
         ) : null}
         {needsRefresh ? (
@@ -123,20 +151,7 @@ export function PhotoGallery({
             variant="outline"
             label={t("Refresh photos")}
             disabled={busy || uploadBusy}
-            onPress={() => {
-              if (flight.current) return;
-              flight.current = true;
-              setBusy(true);
-              void refresh()
-                .then(() => setError(""))
-                .catch((e) =>
-                  setError(errorText(e, t("Unable to load. Try again."))),
-                )
-                .finally(() => {
-                  flight.current = false;
-                  setBusy(false);
-                });
-            }}
+            onPress={retryRefresh}
           />
         ) : null}
         {query.data?.keys.length === 0 ? (
@@ -259,7 +274,7 @@ export function PhotoGallery({
             galleryStyle
             title="Add photo"
             canRemove={false}
-            disabled={busy || needsRefresh || dragging}
+            disabled={busy || needsRefresh || dragging || Boolean(query.error) || Boolean(loadError)}
             chooseDisabled={
               query.isFetching || query.data.keys.length >= query.data.limit
             }
@@ -279,9 +294,18 @@ export function PhotoGallery({
           onClose={() => setRemove(null)}
         >
           <Muted>{t("Remove this photo from the gallery?")}</Muted>
+          {loadError || query.error || needsRefresh ? (
+            <>
+              <Label accessibilityRole="alert">
+                {loadError || error || errorText(query.error, t("Unable to load. Try again."))}
+              </Label>
+              <Button label={t("Refresh photos")} variant="outline" disabled={busy || uploadBusy} onPress={retryRefresh} />
+            </>
+          ) : null}
           <Button
             variant="danger"
             label={t("Remove")}
+            disabled={disabled || dragging}
             onPress={() => void change(remove, "remove")}
           />
           <Button

@@ -1,3 +1,4 @@
+import { paginatedQueryMock } from "./helpers/paginated-query-mock.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -15,13 +16,14 @@ function load(file, deps = {}, expose = "") {
     }).outputText + expose,
     {
       exports,
-      require: (k) => {
+      require: (k) => { if (k.endsWith('/usePaginatedQuery')) return paginatedQueryMock(deps);
         if (k.endsWith("/SheetPresence")) return { SheetPresence: "SheetPresence", SheetPresenceContext: {} };
         assert.ok(k in deps, k);
         return deps[k];
-      },
+       },
       Intl,
       Date,
+      Error,
     },
   );
   return exports;
@@ -45,7 +47,8 @@ const flush = async () => {
 function hooks(initials = []) {
   let cursor = 0;
   const cells = [],
-    effects = [];
+    effects = [],
+    cleanups = [];
   const react = {
     useState(initial) {
       const n = cursor++;
@@ -80,10 +83,14 @@ function hooks(initials = []) {
   };
   return {
     react,
+    unmount: () => cleanups.splice(0).forEach(cleanup => cleanup()),
     render(fn) {
       cursor = 0;
       const tree = fn();
-      effects.splice(0).forEach((f) => f());
+      effects.splice(0).forEach((f) => {
+        const cleanup = f();
+        if (typeof cleanup === "function") cleanups.push(cleanup);
+      });
       return tree;
     },
   };
@@ -161,6 +168,7 @@ test("booking extras show resolved API rows without is_active and exclude existi
   };
   deps["lucide-react-native"] = { Plus: "Plus" };
   deps["../design/theme"] = { fonts: {}, useTheme: () => ({ colors: {} }) };
+  deps["./LoadingState"] = { LoadingState: "LoadingState" };
   const { BookingExtras } = load("src/components/BookingExtras.tsx", deps);
   const tree = h.render(() =>
     BookingExtras({
@@ -265,7 +273,7 @@ function rebookFixture({
   deps["../../lib/rebooking"] = identity;
   deps["../../lib/money"] = money;
   deps["../../lib/validationError"] = { LocalValidationError: Error };
-  deps["../../lib/customerForm"] = { customerPayload: () => ({}) };
+  deps["../../lib/customerForm"] = load("src/lib/customerForm.ts");
   deps["../../hooks/useUnsavedChanges"] = { useUnsavedChanges: value => { dirty = value; } };
   deps["expo-router"] = {
     router: { replace: (r) => routes.push(r), canGoBack: () => false },
@@ -326,7 +334,7 @@ function rebookFixture({
     Field: ["Field"],
     Choice: ["Choice"],
     DateField: ["DateField"],
-    FormSheet: ["FormSheet"],
+    BookingCustomerSheet: ["BookingCustomerSheet"],
     WorkflowControls: ["CheckField", "OptionPicker"],
     OrganizationGate: ["OrganizationGate"],
   }))
@@ -341,6 +349,7 @@ function rebookFixture({
   return {
     posts,
     routes,
+    deps,
     render: () => h.render(() => TestNewBooking({ rebookId, customerId, initialBranchId, initialDate })),
     get dirty() { return dirty; },
     get leaveRequests() { return leaveRequests; },
@@ -438,6 +447,8 @@ test("booking detail exposes permission-gated rebooking and links both visits", 
       navigation = [];
     for (const key of ["session", "organizations", "i18n"])
       deps["../../lib/" + key] = c["../lib/" + key];
+    deps.react = h.react;
+    deps.axios = { isAxiosError: e => !!e?.isAxiosError };
     deps["../../lib/rebooking"] = identity;
     deps["react/jsx-runtime"] = c["react/jsx-runtime"];
     deps["expo-router"] = {
@@ -533,6 +544,39 @@ test("booking detail exposes permission-gated rebooking and links both visits", 
     assert.ok(
       nodes(tree).some((n) => n.type === "Payments" && n.props.embedded),
     );
+    const content = nodes(tree).find((node) => node.type === "View" && node.props.collapsable === false);
+    const ancestor = {};
+    content.props.ref.current = ancestor;
+    const payment = nodes(tree).find((node) => node.type === "Payments");
+    payment.props.onRevealAction({ measureLayout: (relative, success) => {
+      assert.equal(relative, ancestor);
+      success(0, 640);
+    }});
+    const revealed = h.render(() => render(Page()));
+    assert.equal(find(revealed, "Screen").props.scrollTarget.y, 628);
+    let late;
+    payment.props.onRevealAction({ measureLayout: (_relative, success) => { late = success; } });
+    content.props.ref.current = null;
+    late(0, 999);
+    assert.equal(find(h.render(() => render(Page())), "Screen").props.scrollTarget.y, 628);
+    const originalQuery = deps["@tanstack/react-query"].useQuery;
+    let retried = 0;
+    for (const readStatus of [401,403,404,503]) {
+      deps["@tanstack/react-query"].useQuery = () => ({...originalQuery(),isError:true,error:{isAxiosError:true,response:{status:readStatus}},refetch:()=>{retried++}});
+      const failed = h.render(()=>render(Page()));
+      if (readStatus === 503) {
+        assert.equal(find(failed,"BookingExtras").props.bookingBlocked,true);
+        assert.equal(find(failed,"BookingManagement").props.loadError,true);
+      } else {
+        assert.equal(find(failed,"Payments"),undefined);
+        assert.equal(find(failed,"BookingExtras"),undefined);
+        assert.equal(nodes(failed).includes("Jane Doe"),false);
+      }
+      find(failed,"Button","Refresh").props.onPress();
+    }
+    assert.equal(retried,4);
+    deps["@tanstack/react-query"].useQuery = originalQuery;
+    assert.ok(find(h.render(()=>render(Page())),"Payments"));
     deps["../../lib/organizations"].permits = (_, permissions) =>
       !permissions.includes("CREATE_BOOKING");
     assert.equal(
@@ -643,4 +687,316 @@ test("financial actions hide unavailable charges without hiding recovery or refu
     assert.equal(!!find(tree,"Button","Manage refunds"),!!scenario.refundable);
     assert.equal(!!find(tree,"Button","Retry the same payment"),!!scenario.pending);
   }
+});
+
+
+function quickCustomerFixture() {
+  const h = hooks(), deps = common(h), posts = [], selected = [];
+  let closed = 0, handler = async () => ({ data: { id: "created" } });
+  deps["../lib/session"].api = { post: async (...args) => { posts.push(args); return handler(...args); } };
+  deps["@tanstack/react-query"] = { useQueryClient: () => ({ invalidateQueries: async () => {} }) };
+  deps["../hooks/useUnsavedChanges"] = { useUnsavedChanges: () => {} };
+  deps["./useUnsavedChanges"] = deps["../hooks/useUnsavedChanges"];
+  deps["../lib/validationError"] = load("src/lib/validationError.ts");
+  deps["../lib/customerForm"] = load("src/lib/customerForm.ts");
+  deps["../design/theme"] = { useTheme: () => ({ colors: { danger: "red" } }) };
+  deps["../hooks/useWorkspaceAction"] = load("src/hooks/useWorkspaceAction.ts", deps);
+  const { BookingCustomerSheet } = load("src/components/BookingCustomerSheet.tsx", deps);
+  const render = () => h.render(() => BookingCustomerSheet({ onClose: () => closed++, onSelect: c => selected.push(c) }));
+  const field = (label, value) => find(render(), "Field", label).props.onChangeText(value);
+  const press = label => find(render(), "Button", label).props.onPress();
+  return { render, field, press, deps, posts, selected, unmount: h.unmount, setHandler: fn => { handler = fn; }, get closed() { return closed; } };
+}
+const duplicate = { response: { status: 409, data: { matches: [{ id: "existing", first_name: "Alex", last_name: "Smith", email: "alex@example.com", phone: null }] } } };
+const seedQuickCustomer = f => { f.field("First name", "Alex"); f.field("Email address", "alex@example.com"); };
+
+test("booking quick customer validates contacts locally and selects successful creation", async () => {
+  const f = quickCustomerFixture();
+  f.field("First name", "Alex");
+  f.press("Add customer"); await flush();
+  assert.equal(f.posts.length, 0);
+  assert.equal(find(f.render(), "ActionFeedback").props.action.error, "Provide at least one email or phone number.");
+  f.field("Email address", "invalid"); f.press("Add customer"); await flush();
+  assert.equal(f.posts.length, 0);
+  assert.equal(find(f.render(), "ActionFeedback").props.action.uncertain, false);
+  f.field("Email address", " alex@example.com "); f.press("Add customer"); await flush();
+  assert.equal(f.posts[0][1].emails[0].email, "alex@example.com");
+  assert.equal(f.posts[0][1].send_invite, false);
+  assert.equal(f.selected[0].label, "Alex");
+  assert.equal(f.closed, 1);
+});
+
+test("quick customer invite starts unchecked, requires email and is explicitly opt-in", async () => {
+  const f = quickCustomerFixture();
+  let invite = find(f.render(), "CheckField", "Email them an invitation now");
+  assert.equal(invite.props.value, false); assert.equal(invite.props.disabled, true);
+  seedQuickCustomer(f);
+  invite = find(f.render(), "CheckField", "Email them an invitation now");
+  assert.equal(invite.props.value, false); assert.equal(invite.props.disabled, false);
+  invite.props.onChange(true); f.press("Add customer"); await flush();
+  assert.equal(f.posts[0][1].send_invite, true);
+  const noEmail = quickCustomerFixture(); seedQuickCustomer(noEmail);
+  find(noEmail.render(), "CheckField", "Email them an invitation now").props.onChange(true);
+  noEmail.field("Email address", ""); noEmail.field("Phone number", "1234567890");
+  noEmail.press("Add customer"); await flush();
+  assert.equal(noEmail.posts[0][1].send_invite, false);
+});
+
+test("duplicate response offers selection without a second write and preserves editable draft", async () => {
+  const f = quickCustomerFixture(); seedQuickCustomer(f); f.setHandler(async () => { throw duplicate; });
+  f.press("Add customer"); await flush();
+  assert.equal(find(f.render(), "Field", "First name").props.value, "Alex");
+  f.press("Alex Smith · alex@example.com");
+  assert.equal(f.selected[0].id, "existing"); assert.equal(f.posts.length, 1); assert.equal(f.closed, 1);
+});
+
+test("create anyway only forces the explicit retry after backend duplicate matches", async () => {
+  const f = quickCustomerFixture(); seedQuickCustomer(f); f.setHandler(async () => { throw duplicate; });
+  f.press("Add customer"); await flush();
+  assert.equal(f.posts[0][2].params, undefined);
+  f.setHandler(async () => ({ data: { id: "separate" } }));
+  f.press("Create anyway"); await flush();
+  assert.equal(f.posts[1][2].params.force, true);
+  assert.equal(f.selected[0].id, "separate");
+  const edited = quickCustomerFixture(); seedQuickCustomer(edited); edited.setHandler(async () => { throw duplicate; });
+  edited.press("Add customer"); await flush(); edited.field("Email address", "different@example.com");
+  assert.equal(find(edited.render(), "Button", "Create anyway"), undefined);
+});
+
+for (const transition of ["mode", "permission", "organization", "user"]) {
+  test(`quick customer ignores completion after ${transition} changes`, async () => {
+    const f = quickCustomerFixture(); seedQuickCustomer(f);
+    let resolve; f.setHandler(() => new Promise(r => { resolve = r; }));
+    f.press("Add customer");
+    const orgs = f.deps["../lib/organizations"];
+    if (transition === "permission") orgs.permits = () => false;
+    if (transition === "mode") orgs.useOrganization.getState = () => ({ organization: { id: "org" }, mode: "worker" });
+    if (transition === "organization") orgs.useOrganization.getState = () => ({ organization: { id: "other" }, mode: "management" });
+    if (transition === "user") f.deps["../lib/session"].useSession.getState = () => ({ user: { id: "other" } });
+    resolve({ data: { id: "created-customer" } }); await flush();
+    assert.equal(f.selected.length, 0); assert.equal(f.closed, 0);
+  });
+}
+
+test("quick customer blocks double submit and dismissal during writes; uncertain writes cannot replay", async () => {
+  const f = quickCustomerFixture(); seedQuickCustomer(f);
+  let reject; f.setHandler(() => new Promise((_, r) => { reject = r; }));
+  f.press("Add customer"); f.press("Add customer"); f.press("Cancel");
+  assert.equal(f.posts.length, 1); assert.equal(f.closed, 0);
+  assert.equal(find(f.render(), "Sheet").props.busy, true);
+  reject(new Error("Network failed")); await flush();
+  assert.equal(find(f.render(), "ActionFeedback").props.action.uncertain, true);
+  f.press("Add customer"); assert.equal(f.posts.length, 1);
+});
+
+test("quick customer Cancel keeps the draft until explicit discard", () => {
+  const f = quickCustomerFixture(); seedQuickCustomer(f); f.press("Cancel");
+  assert.equal(f.closed, 0); f.press("Keep editing");
+  assert.equal(find(f.render(), "Field", "First name").props.value, "Alex");
+  f.press("Cancel"); f.press("Discard changes"); assert.equal(f.closed, 1);
+});
+
+test("full customer editor sends duplicate override in the backend query only after confirmation", async () => {
+  const h = hooks(), deps = common(h), posts = [];
+  deps["../lib/customerForm"] = load("src/lib/customerForm.ts");
+  deps["../design/theme"] = { useTheme: () => ({ colors: { danger: "red" } }) };
+  deps["../hooks/useUnsavedChanges"] = { useUnsavedChanges: () => {} };
+  deps["../hooks/useCustomerDuplicateCheck"] = { useCustomerDuplicateCheck: () => ({ matches: [] }) };
+  deps["../lib/toast"] = { showSuccess: () => {} };
+  deps["expo-router"] = { router: { replace: () => {}, push: () => {} } };
+  deps["@tanstack/react-query"] = { useQueryClient: () => ({ invalidateQueries: async () => {} }) };
+  deps["../lib/session"].api = { post: async (...args) => {
+    posts.push(args);
+    if (posts.length === 1) throw duplicate;
+    return { data: { id: "separate" } };
+  } };
+  for (const name of ["CustomerContactRows", "ScreenFooter", "ResponsiveFields", "Choice", "ToggleField", "LoadingState"])
+    deps["./" + name] = { [name]: name };
+  deps["./ListControls"] = { BackButton: "BackButton" };
+  deps["./PageElements"] = { PageHeader: "PageHeader", ErrorState: "ErrorState" };
+  deps["./ui"].Screen = "Screen";
+  deps.axios = { isAxiosError: error => !!error?.isAxiosError };
+  const { TestForm } = load("src/components/CustomerEditor.tsx", deps, "\nexports.TestForm=Form;");
+  const render = () => h.render(() => TestForm({}));
+  find(render(), "Field", "First name").props.onChangeText("Alex");
+  nodes(render()).find(n => n.type === "CustomerContactRows" && n.props.kind === "emails").props.onChange([{ value: "alex@example.com", label: "", primary: true }]);
+  find(render(), "Button", "Add customer").props.onPress(); await flush();
+  assert.equal(posts[0][2].params, undefined);
+  assert.equal(nodes(find(render(), "ScreenFooter")).some(n => n.props?.accessibilityRole === "alert"), false);
+  find(render(), "Button", "Create anyway").props.onPress(); await flush();
+  assert.equal(posts[1][2].params.force, true);
+});
+
+test("duplicate selection refuses a changed workspace permission", async () => {
+  const f = quickCustomerFixture(); seedQuickCustomer(f); f.setHandler(async () => { throw duplicate; });
+  f.press("Add customer"); await flush();
+  const select = find(f.render(), "Button", "Alex Smith · alex@example.com").props.onPress;
+  f.deps["../lib/organizations"].permits = () => false;
+  select(); assert.equal(f.selected.length, 0); assert.equal(f.closed, 0);
+});
+
+test("booking quick customer selection returns to the same booking draft", async () => {
+  const f = rebookFixture({ rebookId: null }); f.render(); await flush();
+  find(f.render(), "Button", "New customer").props.onPress();
+  const sheet = find(f.render(), "BookingCustomerSheet");
+  sheet.props.onSelect({ id: "selected", label: "Alex Smith" }); sheet.props.onClose();
+  assert.equal(find(f.render(), "BookingCustomerSheet"), undefined);
+  assert.equal(find(f.render(), "Choice", "Customer").props.value.id, "selected");
+  assert.equal(f.posts.length, 0);
+});
+
+
+test("quick customer ignores a successful response after unmount", async () => {
+  const f = quickCustomerFixture(); seedQuickCustomer(f);
+  assert.equal(find(f.render(), "Button", "Cancel").props.variant, "outline");
+  let resolve; f.setHandler(() => new Promise(r => { resolve = r; }));
+  f.press("Add customer"); f.unmount();
+  resolve({ data: { id: "created-after-leaving" } }); await flush();
+  assert.equal(f.selected.length, 0); assert.equal(f.closed, 0);
+});
+
+test("full customer duplicate dismissal is scoped to the current identity", async () => {
+  const h = hooks(), deps = common(h), posts = [];
+  deps["../lib/customerForm"] = load("src/lib/customerForm.ts");
+  deps["../design/theme"] = { useTheme: () => ({ colors: { danger: "red" } }) };
+  deps["../hooks/useUnsavedChanges"] = { useUnsavedChanges: () => {} };
+  deps["../hooks/useCustomerDuplicateCheck"] = { useCustomerDuplicateCheck: () => ({ matches: [{ id: "existing", first_name: "Alex", last_name: "Smith" }] }) };
+  deps["../lib/toast"] = { showSuccess: () => {} };
+  deps["expo-router"] = { router: { replace: () => {}, push: () => {} } };
+  deps["@tanstack/react-query"] = { useQueryClient: () => ({ invalidateQueries: async () => {} }) };
+  deps["../lib/session"].api = { post: async (...args) => {
+    posts.push(args);
+    if (posts.length === 1) throw duplicate;
+    return { data: { id: "separate" } };
+  } };
+  for (const name of ["CustomerContactRows", "ScreenFooter", "ResponsiveFields", "Choice", "ToggleField", "LoadingState"])
+    deps["./" + name] = { [name]: name };
+  deps["./ListControls"] = { BackButton: "BackButton" };
+  deps["./PageElements"] = { PageHeader: "PageHeader", ErrorState: "ErrorState" };
+  deps["./ui"].Screen = "Screen";
+  deps.axios = { isAxiosError: error => !!error?.isAxiosError };
+  const { TestForm } = load("src/components/CustomerEditor.tsx", deps, "\nexports.TestForm=Form;");
+  const render = () => h.render(() => TestForm({}));
+  find(render(), "Field", "First name").props.onChangeText("Alex");
+  nodes(render()).find(n => n.type === "CustomerContactRows" && n.props.kind === "emails").props.onChange([{ value: "alex@example.com", label: "", primary: true }]);
+  find(render(), "Button", "This is a different person").props.onPress();
+  assert.equal(find(render(), "Button", "This is a different person"), undefined);
+  find(render(), "Field", "Notes").props.onChangeText("Only a note");
+  assert.equal(find(render(), "Button", "This is a different person"), undefined);
+  find(render(), "Field", "First name").props.onChangeText("Another customer");
+  assert.ok(find(render(), "Button", "This is a different person"));
+  assert.equal(posts.length, 0);
+});
+
+test("full customer editor keeps ambiguous recovery in its footer and blocks replay", async () => {
+  const h = hooks(), deps = common(h), posts = [];
+  deps["../lib/customerForm"] = load("src/lib/customerForm.ts");
+  deps["../design/theme"] = { useTheme: () => ({ colors: { danger: "red" } }) };
+  deps["../hooks/useUnsavedChanges"] = { useUnsavedChanges: () => {} };
+  deps["../hooks/useCustomerDuplicateCheck"] = { useCustomerDuplicateCheck: () => ({ matches: [] }) };
+  deps["../lib/toast"] = { showSuccess: () => {} };
+  deps["expo-router"] = { router: { replace: () => {}, push: () => {} } };
+  deps["@tanstack/react-query"] = { useQueryClient: () => ({ invalidateQueries: async () => {} }) };
+  deps["../lib/session"].api = { post: async (...args) => {
+    posts.push(args);
+    throw new Error("Network failed");
+  } };
+  for (const name of ["CustomerContactRows", "ScreenFooter", "ResponsiveFields", "Choice", "ToggleField", "LoadingState"])
+    deps["./" + name] = { [name]: name };
+  deps["./ListControls"] = { BackButton: "BackButton" };
+  deps["./PageElements"] = { PageHeader: "PageHeader", ErrorState: "ErrorState" };
+  deps["./ui"].Screen = "Screen";
+  deps.axios = { isAxiosError: error => !!error?.isAxiosError };
+  const { TestForm } = load("src/components/CustomerEditor.tsx", deps, "\nexports.TestForm=Form;");
+  const render = () => h.render(() => TestForm({}));
+  find(render(), "Field", "First name").props.onChangeText("Alex");
+  nodes(render()).find(n => n.type === "CustomerContactRows" && n.props.kind === "emails").props.onChange([{ value: "alex@example.com", label: "", primary: true }]);
+  find(render(), "Button", "Add customer").props.onPress(); await flush();
+  const footer = find(render(), "ScreenFooter");
+  assert.ok(find(footer, "Button", "Check customers"));
+  assert.equal(find(footer, "Button", "Add customer"), undefined);
+  assert.ok(nodes(footer).some(n => n.props?.accessibilityRole === "alert"));
+  assert.equal(posts.length, 1);
+});
+
+for (const state of ["loading", "empty", "error"]) {
+ test(`booking extras distinguish ${state} and offer safe recovery`, () => {
+  const h=hooks([true]),deps=common(h);let retries=0;
+  deps["@tanstack/react-query"]={useQuery:()=>({data:[],isPending:state==="loading",error:state==="error"?Error("offline"):null,refetch:()=>{retries++;}})};
+  deps["lucide-react-native"]={Plus:"Plus"};
+  deps["../design/theme"]={fonts:{},useTheme:()=>({colors:{}})};
+  deps["./LoadingState"]={LoadingState:"LoadingState"};
+  const {BookingExtras}=load("src/components/BookingExtras.tsx",deps);
+  const tree=h.render(()=>BookingExtras({booking:{...source,addons:[],history:[]}}));
+  if(state==="loading")assert.ok(find(tree,"LoadingState"));
+  if(state==="empty")assert.ok(nodes(tree).includes("No other extras are currently available for this team member and location."));
+  if(state==="error"){find(tree,"Button","Retry").props.onPress();assert.equal(retries,1);assert.equal(nodes(tree).includes("No other extras are currently available for this team member and location."),false);}
+  assert.ok(find(tree,"Button","Cancel"));
+ });
+}
+
+test('extras overrides require server rejection and reset when selection changes', async () => {
+ const h=hooks([true,['extra'],'Customer requested',true,false,false]),deps=common(h),calls=[];
+ const extra={id:'extra',name:'Extra',description:'Treatment details',duration_minutes:15,price_cents:1500};
+ deps['../lib/i18n']={useT:()=> (text,params={})=>text.replace(/\{\{(\w+)\}\}/g,(_,key)=>String(params[key]??key))};
+ deps['@tanstack/react-query']={useQuery:()=>({data:[extra]})};
+ deps['lucide-react-native']={Plus:'Plus'};
+ deps['../design/theme']={fonts:{},useTheme:()=>({colors:{}})};
+ deps['./LoadingState']={LoadingState:'LoadingState'};
+ deps['../hooks/useWorkspaceAction']={useWorkspaceAction:()=>({org:{id:'org'},allowed:true,clearError:()=>{},run:async fn=>{try{return await fn()}catch{return undefined}}})};
+ deps['../lib/session'].api={post:async(path,payload)=>{calls.push(payload);throw {response:{status:409,data:{code:calls.length===1?'CLOSING_OVERRIDE_REQUIRED':'CUSTOMER_CONFLICT'}}};}};
+ const {BookingExtras}=load('src/components/BookingExtras.tsx',deps);
+ const render=()=>h.render(()=>BookingExtras({booking:{...source,duration_minutes:45,addons:[]}}));
+ let tree=render(); assert.ok(nodes(tree).includes('Treatment details'));assert.ok(nodes(tree).includes('+15 min · 60 min total'));
+ const submit=nodes(tree).filter(n=>n?.type==='Button'&&n.props.label==='Add extras').at(-1);
+ submit.props.onPress();await flush();
+ assert.equal(calls[0].allow_closing_override,false);assert.equal(calls[0].allow_customer_conflict,false);
+ tree=render();find(tree,'Button','Add with override').props.onPress();await flush();
+ assert.equal(calls[1].allow_closing_override,true);assert.equal(calls[1].allow_customer_conflict,false);
+ tree=render();find(tree,'Button','Add with override').props.onPress();await flush();
+ assert.equal(calls[2].allow_customer_conflict,true);assert.equal(calls[2].override_reason,'Customer requested');
+ tree=render();find(tree,'CheckField','Extra · 15 minutes · $15.00').props.onChange(false);
+ tree=render();assert.equal(find(tree,'Button','Add with override'),undefined);
+ assert.equal(find(tree,'CheckField','I confirm these extras and the updated duration and price.').props.value,false);
+});
+
+test('extras keep the selected draft but block direct submission during parent read failure',async()=>{
+ const h=hooks([true,['extra'],'Customer requested',true,false,false]),deps=common(h),calls=[];
+ deps['@tanstack/react-query']={useQuery:()=>({data:[{id:'extra',name:'Extra',duration_minutes:15,price_cents:1500}]})};
+ deps['lucide-react-native']={Plus:'Plus'};deps['../design/theme']={fonts:{},useTheme:()=>({colors:{danger:'red'}})};deps['./LoadingState']={LoadingState:'LoadingState'};
+ deps['../hooks/useWorkspaceAction']={useWorkspaceAction:()=>({org:{id:'org'},allowed:true,clearError(){},run:async fn=>fn()})};
+ deps['../lib/session'].api={post:async(_path,payload)=>{calls.push(payload);return true}};
+ const {BookingExtras}=load('src/components/BookingExtras.tsx',deps);
+ const render=blocked=>h.render(()=>BookingExtras({booking:{...source,duration_minutes:45,addons:[]},bookingBlocked:blocked,bookingError:blocked?'Refresh failed':undefined}));
+ let tree=render(true),submit=nodes(tree).filter(n=>n?.type==='Button'&&n.props.label==='Add extras').at(-1);
+ assert.equal(submit.props.disabled,true);assert.ok(nodes(tree).includes('Refresh failed'));assert.equal(find(tree,'Field','Reason for adding extras').props.value,'Customer requested');
+ submit.props.onPress();await flush();assert.equal(calls.length,0);
+ tree=render(false);submit=nodes(tree).filter(n=>n?.type==='Button'&&n.props.label==='Add extras').at(-1);assert.equal(submit.props.disabled,false);submit.props.onPress();await flush();
+ assert.equal(calls.length,1);assert.deepEqual(Array.from(calls[0].addon_ids),['extra']);assert.equal(calls[0].reason,'Customer requested');
+});
+
+for (const mode of ['charge','refund']) test(`${mode} submission is blocked by failed financial reads and pending operations`, async()=>{
+ const payment={id:'payment',type:'PAYMENT',settlement_status:'SUCCEEDED',provider:'STRIPE',method:'CARD',amount_cents:1000,refundable_amount_cents:1000,refundable_tip_cents:0,created_at:'2026-01-01'};
+ const h=hooks([mode,payment,'card','5','0','QA refund',true]),deps=common(h),posts=[];
+ const ledger={data:{items:[payment],summary:{paidCents:0,paymentStatus:'UNPAID'},cancellation_fee_summary:{paidCents:0,paymentStatus:'UNPAID'}},isFetching:false,error:null,refetch:async()=>{}};
+ const preview={data:{subtotal_cents:1000,tax_cents:0,tip_cents:0,customer_fee_cents:0,total_cents:1000},isFetching:false,error:null,refetch:async()=>{}};
+ const operation={ready:true,pending:null,busy:false,submit:async(...args)=>{posts.push(args)}};
+ deps['@tanstack/react-query']={useQuery:({queryKey})=>queryKey.includes('payment-ledger')?ledger:preview};
+ deps['../hooks/useDurablePayment']={useDurablePayment:()=>operation};deps['../lib/money']=money;deps['../lib/cashCollection']=load('src/lib/cashCollection.ts');deps['../lib/refundValidation']=load('src/lib/refundValidation.ts');deps['../design/theme']={useTheme:()=>({colors:{danger:'red'}})};
+ const {BookingFinancialActions}=load('src/components/BookingFinancialActions.tsx',deps);
+ const render=()=>h.render(()=>BookingFinancialActions({booking:{...source,status:'CONFIRMED',total_cents:1000,customer:{cards:[{id:'card'}]}},disabled:false,onBusyChange:()=>{}}));
+ const label=mode==='charge'?'Charge card':'Issue refund';let tree=render();find(tree,'CheckField',mode==='charge'?'I confirm this charge to the selected saved card.':'I confirm this refund.').props.onChange(true);tree=render();assert.equal(find(tree,'Button',label).props.disabled,false);
+ ledger.isFetching=true;tree=render();assert.equal(find(tree,'Button',label).props.disabled,true);find(tree,'Button',label).props.onPress();assert.equal(posts.length,0);ledger.isFetching=false;
+ ledger.error=Error('Read failed');tree=render();assert.ok(nodes(find(tree,'Sheet')).includes('Read failed'));const blocked=find(tree,'Button',label);if(blocked){assert.equal(blocked.props.disabled,true);blocked.props.onPress()}assert.equal(posts.length,0);
+ ledger.error=null;operation.busy=true;tree=render();assert.equal(find(tree,'Button',label).props.disabled,true);find(tree,'Button',label).props.onPress();assert.equal(posts.length,0);assert.equal(find(tree,'OptionPicker',mode==='charge'?'Card to charge':'Payment').props.disabled,true);
+ if(mode==='refund')assert.equal(find(tree,'Field','Refund reason').props.editable,false);
+ operation.busy=false;
+ if(mode==='charge'){preview.error=Error('Preview failed');tree=render();find(tree,'Button',label).props.onPress();assert.equal(posts.length,0);preview.error=null}
+ else{ledger.data.items=[{...payment,refundable_amount_cents:100}];tree=render();assert.equal(find(tree,'Button',label).props.disabled,true);find(tree,'Button',label).props.onPress();assert.equal(posts.length,0);ledger.data.items=[payment]}
+ if(mode==='charge'){find(render(),'CheckField','I confirm this charge to the selected saved card.').props.onChange(true);render();preview.data={...preview.data,total_cents:1100};render();tree=render();assert.equal(find(tree,'CheckField','I confirm this charge to the selected saved card.').props.value,false);assert.equal(find(tree,'Button',label).props.disabled,true)}
+ tree=render();find(tree,'CheckField',mode==='charge'?'I confirm this charge to the selected saved card.':'I confirm this refund.').props.onChange(true);tree=render();assert.equal(find(tree,'Button',label).props.disabled,false);find(tree,'Button',label).props.onPress();await flush();assert.equal(posts.length,1);
+});
+
+test('quick customer contact fields use the matching native keyboards and email casing',()=>{
+ const f=quickCustomerFixture(),tree=f.render();const email=find(tree,'Field','Email address'),phone=find(tree,'Field','Phone number');assert.equal(email.props.keyboardType,'email-address');assert.equal(email.props.autoCapitalize,'none');assert.equal(phone.props.keyboardType,'phone-pad');
 });

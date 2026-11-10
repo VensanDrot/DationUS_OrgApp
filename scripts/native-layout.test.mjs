@@ -87,6 +87,7 @@ test("native buttons keep state-dependent colors on a plain Pressable, not Anima
 test("page padding stays on a normal layout view and animation only owns inner content", () => {
   const screen = ui.Screen({ children: "content" });
   const scroll = descendants(screen).find((node) => node.type === "ScrollView");
+  assert.equal(scroll.props.automaticallyAdjustKeyboardInsets, false, "KeyboardAvoidingView owns keyboard space; the scroll view must not add it twice");
   const frame = scroll.props.children;
   assert.equal(frame.type, "View");
   assert.equal(frame.props.style[1].padding, 12);
@@ -233,4 +234,69 @@ test("gallery drag owns native scrolling until touch-end, then restores it witho
   await new Promise((resolve) => setTimeout(resolve, 130));
   assert.equal(commands.at(-1).props.scrollEnabled, true);
   assert.equal(commands.at(-2).position.y, 308);
+});
+
+test("sheet card and scroll body can shrink within the keyboard-reduced safe area", () => {
+  const progress = { interpolate: () => 1 };
+  const { Sheet } = load("src/components/Sheet.tsx", {
+    react: { useContext: () => null, useLayoutEffect() {}, useRef: value => ({ current: value }), useState: value => [value, () => {}] },
+    "react/jsx-runtime": { jsx, jsxs: jsx },
+    "react-native": { ...rn, Modal: "Modal", useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }) },
+    "react-native-safe-area-context": { useSafeAreaInsets: () => ({ top: 59, bottom: 34 }) },
+    "lucide-react-native": { X: "X" },
+    "./SheetPresence": { SheetPresenceContext: {} },
+    "../design/motion": { useOverlayMotion: () => ({ progress, backdropProgress: progress, enter() {}, exit() {}, isClosing: false }) },
+    "../design/theme": theme,
+    "./ui": { Label: "Label" },
+    "../lib/i18n": { useT: () => value => value },
+  });
+  const nodes = descendants(Sheet({ title: "Add extras", onClose() {}, children: "Long form" }));
+  const avoiding = nodes.find(node => node.type === "KeyboardAvoidingView");
+  assert.equal(avoiding.props.behavior, "padding");
+  assert.equal(avoiding.props.style.paddingTop, 59);
+  const card = nodes.find(node => node.type === "Animated.View" && node.props.accessibilityViewIsModal);
+  assert.equal(card.props.style.flexShrink, 1, "the outer card must yield keyboard space to its scroll body");
+  assert.equal(card.props.style.minHeight, 0);
+  const scroll = descendants(card).find(node => node.type === "ScrollView");
+  assert.equal(scroll.props.style.flexShrink, 1);
+  assert.equal(scroll.props.style.minHeight, 0);
+  assert.equal(scroll.props.keyboardShouldPersistTaps, "handled");
+  assert.equal(scroll.props.automaticallyAdjustKeyboardInsets, false);
+});
+
+test('class calendar counts only sessions in the displayed branch-local month and colors agenda readiness', () => {
+  const calendar = load('src/lib/bookingCalendar.ts', {});
+  const row = (id, starts_at, timezone, minimum_met) => ({id, starts_at, ends_at: starts_at, branch:{name:'QA branch',timezone}, service_name_snapshot:id, minimum_met, booked_spots:0,capacity:8});
+  const data=[row('waiting','2026-11-03T15:00:00Z','UTC',false),row('ready','2026-11-04T15:00:00Z','UTC',true),row('outside','2026-10-04T15:00:00Z','UTC',true),row('local-october','2026-11-01T01:00:00Z','America/New_York',true)];
+  const palette={...colors,warning:'#d97706','warning-subtle':'#fffbeb','brand-subtle':'#eef2ff'};
+  const {ClassCalendar}=load('src/components/ClassCalendar.tsx',{
+    react:{useState:()=>['2026-11',()=>{}]},'react/jsx-runtime':{jsx,jsxs:jsx},'react-native':rn,
+    'lucide-react-native':{ChevronLeft:'ChevronLeft',ChevronRight:'ChevronRight'},
+    '@tanstack/react-query':{useQuery:()=>({data,isPending:false})},'expo-router':{router:{push(){}}},
+    '../lib/session':{useSession:fn=>fn({user:{id:'user'}})},'../lib/organizations':{useOrganization:fn=>fn({organization:{id:'org'}})},
+    '../lib/preferences':{usePreferences:fn=>fn({locale:'en'})},'../lib/i18n':{useT:()=>((key,values)=>key.replace('{{count}}',String(values?.count)))},
+    '../design/theme':{useTheme:()=>({colors:palette})},'../lib/bookingCalendar':calendar,
+    './ui':{Label:'Label',Muted:'Muted',Button:'Button'},'./PageElements':{ErrorState:'ErrorState',EmptyState:'EmptyState'},'./LoadingState':{LoadingState:'LoadingState'},
+  });
+  const rendered=descendants(ClassCalendar({status:'SCHEDULED'}));
+  assert.ok(rendered.some(n=>n.type==='Muted'&&n.props.children==='Classes: 2'));
+  const sessions=rendered.filter(n=>n.type==='Pressable'&&n.props.style?.borderRadius===12);
+  assert.equal(sessions.length,2);
+  assert.equal(sessions[0].props.style.backgroundColor,palette['warning-subtle']);
+  assert.equal(sessions[1].props.style.backgroundColor,palette['brand-subtle']);
+});
+
+test('changed settings deep links request permission to leave drafts and do not override manual tabs', () => {
+  let ref, effect, pending;const changes=[];
+  const {useRouteTab}=load('src/hooks/useRouteTab.ts',{
+    react:{useRef:value=>ref??(ref={current:value}),useEffect:fn=>{effect=fn;}},
+    '../lib/unsavedChanges':{requestLeave:fn=>{pending=fn;}},
+  });
+  const render=(route,current)=>{useRouteTab(route,['general','social','payments'],current,next=>changes.push(next));effect();};
+  render('general','general');assert.equal(pending,undefined);
+  render('general','social');assert.equal(pending,undefined,'manual tab stays selected');
+  render('payments','social');assert.equal(changes.length,0,'waits for draft decision');
+  pending=undefined;render('payments','social');assert.equal(pending,undefined,'cancelled transition is not retriggered');
+  render('unknown','social');assert.equal(pending,undefined);
+  render('general','social');pending();assert.deepEqual(changes,['general']);
 });

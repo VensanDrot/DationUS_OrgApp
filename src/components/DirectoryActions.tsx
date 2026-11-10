@@ -1,4 +1,6 @@
-import { useRef, useState } from "react";
+import { useUnsavedChanges } from "../hooks/useUnsavedChanges";
+import { ErrorState } from "./PageElements";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Sheet } from "./Sheet";
 import { Button, Label, Muted } from "./ui";
@@ -20,6 +22,7 @@ export type DirectoryTarget = {
   name: string;
   is_active: boolean;
   action?: DirectoryAction;
+  booking_type?: string;
 };
 export function DirectoryActions({
   kind,
@@ -27,12 +30,16 @@ export function DirectoryActions({
   onClose,
   refresh,
   onEdit,
+  loadError,
+  retry,
 }: {
   kind: DirectoryKind;
   target: DirectoryTarget;
   onClose: () => void;
   refresh: () => Promise<unknown>;
   onEdit?: () => void;
+  loadError?: string;
+  retry?: () => void;
 }) {
   const org = useOrganization((s) => s.organization)!,
     user = useSession((s) => s.user)!,
@@ -47,6 +54,14 @@ export function DirectoryActions({
     [error, setError] = useState(""),
     [uncertain, setUncertain] = useState(false);
   const flight = useRef(false);
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const currentReadError = useRef(loadError);
+  useLayoutEffect(() => { currentReadError.current = loadError; }, [loadError]);
+  useUnsavedChanges(null, busy);
   const allowed = (a: DirectoryAction) =>
     canDirectoryAction(org, kind, a, target.id);
   const toggle = target.is_active ? "deactivate" : "activate";
@@ -59,6 +74,8 @@ export function DirectoryActions({
   const stillAllowed = () => {
     const state = useOrganization.getState();
     return (
+      mounted.current &&
+      !currentReadError.current &&
       useSession.getState().user?.id === user.id &&
       state.mode === "management" &&
       state.organization?.id === org.id &&
@@ -116,6 +133,7 @@ export function DirectoryActions({
           `/orgs/${org.id}${request.path}`,
           request.body,
         );
+      if (!mounted.current) return;
       showSuccess(
         action === "remove"
           ? "Record removed. History is preserved."
@@ -125,6 +143,7 @@ export function DirectoryActions({
       void cache.invalidateQueries({ queryKey: ["org", org.id] });
       onClose();
     } catch (e) {
+      if (!mounted.current) return;
       if (
         writing &&
         customerWriteUncertain(
@@ -140,28 +159,31 @@ export function DirectoryActions({
   }
   return (
     <Sheet
-      title={action ? t(label) : t("Actions")}
+      title={action && kind === "services" && target.booking_type === "CLASS" && action !== "remove" ? t(action === "deactivate" ? "Deactivate class program?" : "Activate class program?") : action ? t(label) : t("Actions")}
       busy={busy}
       onClose={() => void close()}
     >
+      {loadError ? <ErrorState message={loadError} onRetry={() => { if (!busy) retry?.(); }} /> : null}
       <Label>{target.name}</Label>
       {!action ? (
         <>
           {onEdit ? (
-            <Button variant="outline" label={t("Edit")} onPress={onEdit} />
+            <Button variant="outline" label={t("Edit")} disabled={!!loadError} onPress={() => { if (!currentReadError.current) onEdit(); }} />
           ) : null}
           {allowed(toggle) ? (
             <Button
               variant="outline"
               label={t(target.is_active ? "Deactivate" : "Activate")}
-              onPress={() => setAction(toggle)}
+              disabled={!!loadError}
+              onPress={() => { if (!currentReadError.current) setAction(toggle); }}
             />
           ) : null}
           {allowed("remove") ? (
             <Button
               variant="danger"
               label={t("Remove")}
-              onPress={() => setAction("remove")}
+              disabled={!!loadError}
+              onPress={() => { if (!currentReadError.current) setAction("remove"); }}
             />
           ) : null}
         </>
@@ -174,7 +196,7 @@ export function DirectoryActions({
               )}
             </Muted>
           ) : null}
-          {kind === "services" && action === "remove" ? (
+          {(kind === "services" || kind === "branches") && action === "remove" ? (
             <Muted>
               {t(
                 "Existing bookings are not cancelled or refunded by deletion. Review and manage upcoming bookings before continuing.",
@@ -200,14 +222,14 @@ export function DirectoryActions({
             <Field
               label={t(kind === "services" ? "Reason" : "Reason (optional)")}
               value={reason}
+              editable={!loadError && !busy && !uncertain}
               onChangeText={setReason}
               maxLength={500}
               multiline
-              editable={!busy && !uncertain}
             />
           ) : null}
           {kind === "services" && action === "activate" ? (
-            <ServiceActivationChoices value={mode} onChange={(v)=>setMode(v as typeof mode)} disabled={busy || uncertain}/>
+            <ServiceActivationChoices value={mode} onChange={(v)=>setMode(v as typeof mode)} disabled={!!loadError || busy || uncertain}/>
 
           ) : null}
           {!allowed(action) ? (
@@ -233,7 +255,7 @@ export function DirectoryActions({
               variant={action === "activate" ? "primary" : "danger"}
               loading={busy}
               disabled={
-                !allowed(action) ||
+                !!loadError || !allowed(action) ||
                 (kind === "services" &&
                   action === "deactivate" &&
                   !reason.trim())

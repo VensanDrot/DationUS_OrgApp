@@ -84,7 +84,12 @@ export function PageMotion({
         useNativeDriver: nativeDriver,
       });
       animation.start();
-      return () => animation.stop();
+      return () => {
+        animation.stop();
+        // A native focus interruption can leave the route mounted. Never keep
+        // its body transparent when the entrance animation is cancelled.
+        progress.setValue(1);
+      };
     }, [progress, reduce]),
   );
   return (
@@ -92,7 +97,8 @@ export function PageMotion({
       style={[
         style,
         {
-          opacity: progress,
+          // Keep page content visible even if UIKit interrupts native animation
+          // delivery while presenting or dismissing a modal.
           transform: [
             {
               translateY: progress.interpolate({

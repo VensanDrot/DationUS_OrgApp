@@ -1,3 +1,4 @@
+import { isAxiosError } from "axios";
 import { CustomerSection, CustomerContactList, SharedCustomerContacts } from "./CustomerPresentation";
 import { ScreenFooter } from "./ScreenFooter";
 import { CustomerContactRows } from "./CustomerContactRows";
@@ -56,7 +57,8 @@ export function CustomerWorkspace({ id }: { id: string }) {
         )
       ).data,
   });
-  if (!query.data)
+  const accessDenied = isAxiosError(query.error) && [401, 403].includes(query.error.response?.status ?? 0);
+  if (!query.data || accessDenied)
     return (
       <Screen>
         <PageBackLink href="/customers" label="Back" />
@@ -71,10 +73,12 @@ export function CustomerWorkspace({ id }: { id: string }) {
       </Screen>
     );
   return (
-    <CustomerContent key={`${org.id}:${user.id}:${id}`} customer={query.data} />
+    <CustomerContent key={`${org.id}:${user.id}:${id}`} customer={query.data}
+      loadError={query.error ? errorText(query.error, t("Unable to load. Try again.")) : undefined}
+      retry={() => void query.refetch()} />
   );
 }
-function CustomerContent({ customer: c }: { customer: CustomerDetail }) {
+function CustomerContent({ customer: c, loadError, retry }: { customer: CustomerDetail; loadError?: string; retry?: () => void }) {
   const org = useOrganization((s) => s.organization)!,
     t = useT(),
     { colors } = useTheme(),
@@ -93,7 +97,7 @@ function CustomerContent({ customer: c }: { customer: CustomerDetail }) {
     dirty ? JSON.stringify({ draft, active }) : null,
     action.busy,
   );
-  const locked = action.busy || action.uncertain || !action.allowed;
+  const locked = action.busy || action.uncertain || !action.allowed || !!loadError;
   const locale = usePreferences((s) => s.locale);
   const name =
     c.shares_account_contacts && c.user
@@ -164,6 +168,7 @@ function CustomerContent({ customer: c }: { customer: CustomerDetail }) {
   );
   return (
     <Screen maxWidth={1024}>
+      {loadError ? <ErrorState message={loadError} onRetry={() => retry?.()} /> : null}
       <View style={{ gap: 16, flexDirection: width >= 640 ? "row" : "column", alignItems: width >= 640 ? "flex-start" : undefined }}>
       <View style={{ gap: 12, flex: width >= 640 ? 1 : undefined, minWidth: 0 }}>
       <PageBackLink href="/customers" label="Back" />
@@ -231,6 +236,7 @@ function CustomerContent({ customer: c }: { customer: CustomerDetail }) {
                 style={width < 640 ? { flex: 1 } : undefined}
                 label={t("Edit")}
                 leading={<Pencil size={16} color={colors.text} />}
+                disabled={locked}
                 onPress={startEdit}
               />
             )}
@@ -429,7 +435,7 @@ function CustomerContent({ customer: c }: { customer: CustomerDetail }) {
             <SharedCustomerContacts customer={c} />
           </>
         ) : null}
-        {tab === "account" ? <CustomerTools customer={c} /> : null}
+        {tab === "account" ? <CustomerTools customer={c} loadError={loadError} retry={retry} /> : null}
         {tab === "bookings" ? <RelatedBookings customerId={c.id} /> : null}
       </TabPanel>
     </Screen>

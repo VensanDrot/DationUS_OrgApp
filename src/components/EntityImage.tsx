@@ -25,6 +25,7 @@ export function EntityImage({
   disabled = false,
   onBusyChange,
   authorize,
+  validateRead,
   removeImage,
   canRemove = true,
   chooseDisabled = false,
@@ -35,6 +36,7 @@ export function EntityImage({
   organizationStyle = false,
 }: {
   authorize?: () => Promise<void>;
+  validateRead?: () => void;
   removeImage?: () => Promise<void>;
   canRemove?: boolean;
   chooseDisabled?: boolean;
@@ -66,6 +68,7 @@ export function EntityImage({
     busy,
   );
   const assertAccess = async () => {
+    validateRead?.();
     if (!actor || useSession.getState().user?.id !== actor)
       throw new Error(t("Access denied"));
     if (target.entity_type === "USER") {
@@ -294,7 +297,7 @@ export function EntityImage({
               }
             />
           ) : (
-            <Muted>
+            <Muted style={{ maxWidth: "100%", flexShrink: 1 }}>
               {t(
                 "The upload could not be confirmed. Retry confirmation for this image.",
               )}

@@ -39,7 +39,7 @@ export function BookingFinancialActions({
     t = useT(),
     locale = usePreferences((s) => s.locale);
   const [mode, setMode] = useState<"charge" | "refund" | null>(null),
-    [target, setTarget] = useState<BookingPaymentLedgerRow | null>(null),
+    [selectedTarget, setTarget] = useState<BookingPaymentLedgerRow | null>(null),
     [card, setCard] = useState(
       booking.customer?.cards?.find((c) => c.is_default)?.id ??
         booking.customer?.cards?.[0]?.id ??
@@ -50,6 +50,7 @@ export function BookingFinancialActions({
     [reason, setReason] = useState(""),
     [confirmed, setConfirmed] = useState(false),
     [notice, setNotice] = useState("");
+  const [confirmedChargeVersion, setConfirmedChargeVersion] = useState("");
   const operation = useDurablePayment(
     `booking.${booking.id}.financial`,
     "idempotency_key",
@@ -76,6 +77,8 @@ export function BookingFinancialActions({
     staleTime: 0,
     retry: false,
   });
+  const chargeVersion = JSON.stringify([card, preview.data?.subtotal_cents, preview.data?.tax_cents, preview.data?.tip_cents, preview.data?.customer_fee_cents, preview.data?.total_cents]);
+  const chargeConfirmed = confirmed && confirmedChargeVersion === chargeVersion;
   useEffect(() => {
     onBusyChange(!!mode || operation.busy || !!operation.pending);
     return () => onBusyChange(false);
@@ -85,7 +88,9 @@ export function BookingFinancialActions({
       style: "currency",
       currency: booking.currency,
     }).format(v / 100);
-  const refundable = (ledger.data?.items ?? []).filter(
+  const ledgerBlocked = !!ledger.error || ledger.isFetching || !ledger.data;
+  const formBlocked = disabled || operation.busy || !operation.ready || ledgerBlocked;
+  const refundable = (ledger.error ? [] : ledger.data?.items ?? []).filter(
     (p) =>
       p.type === "PAYMENT" &&
       p.settlement_status === "SUCCEEDED" &&
@@ -93,6 +98,7 @@ export function BookingFinancialActions({
       !p.tax_reconciliation_pending &&
       !p.refund_in_progress,
   );
+  const target = refundable.find(row => row.id === selectedTarget?.id) ?? null;
   const cents = parseUsd(amount),
     tipCents = parseUsd(tip || "0");
   const refundError = target ? refundValidation(cents, tipCents, target.refundable_amount_cents ?? 0, target.refundable_tip_cents ?? 0) : null;
@@ -116,7 +122,7 @@ export function BookingFinancialActions({
     setConfirmed(false);
     await ledger.refetch();
   }
-  const collection = cashCollection(booking, ledger.data);
+  const collection = cashCollection(booking, ledger.error ? undefined : ledger.data);
   const status = collection.allocation === "SERVICE" ? ledger.data?.summary?.paymentStatus : ledger.data?.cancellation_fee_summary?.paymentStatus;
   const owesBalance = collection.collectible && (collection.remaining ?? 0) > 0 && (status === "UNPAID" || status === "PARTIALLY_PAID");
   const canCharge = owesBalance && !!booking.customer?.cards?.length;
@@ -157,9 +163,11 @@ export function BookingFinancialActions({
             variant="outline"
             label={t("Charge saved card")}
             disabled={
-              disabled || !operation.ready || !booking.customer?.cards?.length
+              formBlocked || !booking.customer?.cards?.length
             }
             onPress={() => {
+              if (formBlocked) return;
+              if (operation.error) operation.restore();
               setMode("charge");
               setConfirmed(false);
             }}
@@ -175,12 +183,12 @@ export function BookingFinancialActions({
             variant="outline"
             label={t("Manage refunds")}
             disabled={
-              disabled ||
-              !operation.ready ||
-              ledger.isFetching ||
+              formBlocked ||
               !refundable.length
             }
             onPress={() => {
+              if (formBlocked) return;
+              if (operation.error) operation.restore();
               setMode("refund");
               setTarget(null);
               setConfirmed(false);
@@ -200,14 +208,16 @@ export function BookingFinancialActions({
         <Sheet
           title={t(mode === "charge" ? "Charge saved card" : "Manage refunds")}
           busy={operation.busy}
-          onClose={() => setMode(null)}
+          onClose={() => { if (!operation.busy) setMode(null); }}
         >
           {operation.error ? (
             <Label accessibilityRole="alert">{operation.error}</Label>
           ) : null}
+          {ledger.error ? <View style={{gap:12}}><Label accessibilityRole="alert" style={{color:colors.danger}}>{errorText(ledger.error, t("Unable to load. Try again."))}</Label><Button label={t("Refresh")} disabled={operation.busy || ledger.isFetching} loading={ledger.isFetching} onPress={() => void ledger.refetch()} /></View> : null}
           {mode === "charge" ? (
             <>
               <OptionPicker
+                disabled={formBlocked}
                 label={t("Card to charge")}
                 value={card}
                 onChange={(v) => {
@@ -253,33 +263,36 @@ export function BookingFinancialActions({
               )}
               <CheckField
                 label={t("I confirm this charge to the selected saved card.")}
-                value={confirmed}
-                onChange={setConfirmed}
+                value={chargeConfirmed}
+                disabled={formBlocked || preview.isFetching || !!preview.error}
+                onChange={(value) => { setConfirmed(value); setConfirmedChargeVersion(value ? chargeVersion : ""); }}
               />
               <Button
                 label={t("Charge card")}
                 disabled={
-                  disabled ||
-                  !confirmed ||
+                  formBlocked ||
+                  !chargeConfirmed ||
                   preview.isFetching ||
                   !!preview.error ||
                   !preview.data ||
                   preview.data.total_cents <= 0
                 }
                 loading={operation.busy}
-                onPress={() =>
+                onPress={() => {
+                  if (formBlocked || !chargeConfirmed || preview.isFetching || preview.error || !preview.data || preview.data.total_cents <= 0) return;
                   void operation
                     .submit(prefix + "/charge-saved-card", {
                       card_id: card,
                       expected_total_cents: preview.data!.total_cents,
                     })
-                    .then(done)
-                }
+                    .then(done);
+                }}
               />
             </>
           ) : (
             <>
               <OptionPicker
+                disabled={formBlocked}
                 label={t("Payment")}
                 value={target?.id ?? ""}
                 onChange={(id) => {
@@ -320,6 +333,7 @@ export function BookingFinancialActions({
                       setAmount(v);
                       setConfirmed(false);
                     }}
+                    editable={!formBlocked}
                     keyboardType="decimal-pad"
                   />
                   <Muted>{t(
@@ -335,6 +349,7 @@ export function BookingFinancialActions({
                       setTip(v);
                       setConfirmed(false);
                     }}
+                    editable={!formBlocked}
                     keyboardType="decimal-pad"
                   />
                   <Muted>{t("For a tip-only refund, enter the same value in both fields. Up to {{amount}} of tip remains refundable.", { amount: money(target.refundable_tip_cents ?? 0) })}</Muted>
@@ -346,6 +361,7 @@ export function BookingFinancialActions({
                       setReason(v);
                       setConfirmed(false);
                     }}
+                    editable={!formBlocked}
                     maxLength={500}
                   />
                   <CheckField
@@ -355,6 +371,7 @@ export function BookingFinancialActions({
                         : "I have already returned this money to the customer.",
                     )}
                     value={confirmed}
+                    disabled={formBlocked}
                     onChange={setConfirmed}
                   />
                   <Button
@@ -364,17 +381,18 @@ export function BookingFinancialActions({
                         ? "Issue refund"
                         : "Record refund",
                     )}
-                    disabled={disabled || !confirmed || !validRefund}
+                    disabled={formBlocked || !confirmed || !validRefund}
                     loading={operation.busy}
-                    onPress={() =>
+                    onPress={() => {
+                      if (formBlocked || !confirmed || !validRefund || !target) return;
                       void operation
                         .submit(prefix + `/payments/${target.id}/refund`, {
                           amount_cents: cents,
                           tip_cents: tipCents,
                           reason: reason.trim(),
                         })
-                        .then(done)
-                    }
+                        .then(done);
+                    }}
                   />
                 </>
               ) : null}

@@ -1,3 +1,4 @@
+import normalizeColor from "@react-native/normalize-colors";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -14,11 +15,11 @@ function loadGuard() {
   }).outputText, { exports, require: () => ({ create }) });
   return exports;
 }
-function fixture({ creating = false, refreshFails = false } = {}) {
+function fixture({ creating = false, refreshFails = false, color = "#123456" } = {}) {
   let cursor = 0, draft, closed = 0;
   const guard = loadGuard();
   const hooks = [], writes = [];
-  const category = { id: "cat-a", name: "Hair", color: "#123456", image_url: "/photo" };
+  const category = { id: "cat-a", name: "Hair", color, image_url: "/photo" };
   const state = { mode: "management", organization: { id: "org-a" } };
   const user = { id: "user-a" };
   const api = {
@@ -34,7 +35,7 @@ function fixture({ creating = false, refreshFails = false } = {}) {
       return [hooks[i], (value) => { hooks[i] = value; }];
     } },
     "react/jsx-runtime": { jsx, jsxs: jsx },
-    "react-native": { Image: "Image", View: "View", Pressable: "Pressable" },
+    "react-native": { processColor: normalizeColor, Image: "Image", View: "View", Pressable: "Pressable" },
     axios: { create: () => ({}) },
     "lucide-react-native": {},
     "@tanstack/react-query": {},
@@ -47,7 +48,8 @@ function fixture({ creating = false, refreshFails = false } = {}) {
     "../lib/unsavedChanges": guard,
     "../lib/pickImage": { pickImage: async () => ({ uri: "file:photo", metadata: {}, bytes: [] }) },
     "../lib/imageUpload": { imageUpload: () => ({ run: async () => { throw Error("upload lost"); } }) },
-    "../lib/validationError": {},
+    "../lib/validationError": { LocalValidationError: Error },
+    "../components/PageElements": {Tabs:"Tabs",ErrorState:"ErrorState"},
     "../components/ui": { Button: "Button", Label: "Label", Muted: "Muted" },
   };
   const exports = {};
@@ -70,7 +72,7 @@ function fixture({ creating = false, refreshFails = false } = {}) {
   };
   const render = () => { cursor = 0; return exports.CategoryEditor(props); };
   const node = (type, label) => nodes(render()).find((n) => n.type === type && (!label || n.props.label === label));
-  return { render, node, writes, guard, get closed() { return closed; }, get draft() { return draft; } };
+  return { props, render, node, writes, guard, get closed() { return closed; }, get draft() { return draft; } };
 }
 
 test("inline category image removal uses the category endpoint without changing form fields", async () => {
@@ -134,3 +136,39 @@ for (const method of ["close icon", "Cancel"]) {
     assert.equal(f.closed, 1);
   });
 }
+
+
+test("editing a category preserves named colors accepted by the website and API", async () => {
+  const f = fixture({ color: "violet" });
+  assert.equal(f.node("Field", "Color").props.maxLength, 20);
+  f.node("Field", "Name").props.onChangeText("Hair updated");
+  assert.equal(Boolean(f.node("Button", "Save").props.disabled), false);
+  await f.node("Button", "Save").props.onPress();
+  assert.equal(f.writes[0].body.color, "violet");
+  assert.equal(f.writes[0].body.name, "Hair updated");
+});
+
+test("category colors beyond the API limit keep Save disabled", () => {
+  const f = fixture();
+  f.node("Field", "Color").props.onChangeText("a".repeat(21));
+  assert.equal(f.node("Button", "Save").props.disabled, true);
+});
+
+
+test("category read failure retains fields, blocks direct save/media and recovers inside sheet", async () => {
+ const f=fixture();f.node("Field","Name").props.onChangeText("Unsaved category");
+ f.props.loadError="Offline";let retried=0;f.props.refresh=async()=>{retried++;f.props.loadError=undefined;};
+ assert.equal(f.node("Field","Name").props.value,"Unsaved category");
+ assert.equal(f.node("Field","Name").props.editable,false);
+ f.node("Button","Save").props.onPress();assert.equal(f.writes.length,0);
+ await assert.rejects(f.node("EntityImage").props.authorize(),/Offline/);
+ await assert.rejects(f.node("EntityImage").props.removeImage(),/Offline/);
+ f.node("ErrorState").props.onRetry();await tick();assert.equal(retried,1);
+ assert.equal(f.node("Field","Name").props.value,"Unsaved category");
+ assert.equal(f.node("Button","Save").props.disabled,false);
+});
+
+test('invalid category color is explained and cannot be saved; valid named and hex colors remain supported',async()=>{
+ const f=fixture();f.node('Field','Color').props.onChangeText('not-a-color');assert.equal(f.node('Button','Save').props.disabled,true);assert.ok(f.node('Field','Color').props.helperText);await f.node('Button','Save').props.onPress();assert.equal(f.writes.length,0);
+ for(const color of ['rebeccapurple','#112233','rgba(1,2,3,.5)']){f.node('Field','Color').props.onChangeText(color);assert.equal(f.node('Button','Save').props.disabled,false);}
+});

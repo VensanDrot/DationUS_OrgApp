@@ -25,6 +25,10 @@ function fixture(component = "login", supported = true) {
   const deps = {
     "../lib/appLink": {appLinkReturn:()=>null},
     react: {
+      useEffect: (effect) => {
+        const i = cursor++;
+        if (!(i in slots)) slots[i] = { cleanup: effect() };
+      },
       useState: (initial) => {
         const i = cursor++;
         if (!(i in slots)) slots[i] = typeof initial === "function" ? initial() : initial;
@@ -53,6 +57,7 @@ function fixture(component = "login", supported = true) {
     "../hooks/useUnsavedChanges": {useUnsavedChanges() {}},
     "../design/theme": {fonts: {}, useTheme: () => ({colors: {}})},
     "../components/AuthLayout": {AuthLayout: "AuthLayout"},
+    "../components/OtpInput":{OtpInput:"OtpInput"},
     "../components/Field": {Field: "Field"},
     "../components/BiometricSignInOffer": {BiometricSignInOffer: "Offer"},
   };

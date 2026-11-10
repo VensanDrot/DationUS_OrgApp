@@ -1,3 +1,4 @@
+import { usePaginatedQuery } from "../hooks/usePaginatedQuery";
 import { BookingFiltersPanel } from "../components/bookings/BookingFiltersPanel";
 import { BookingListRow } from "../components/bookings/BookingListRow";
 import { BookingManagement } from "../components/bookings/BookingManagement";
@@ -246,7 +247,7 @@ function BookingsContent() {
       statuses: "",
     });
   };
-  const q = useQuery({
+  const q = usePaginatedQuery({
     queryKey: ["org", org.id, user.id, "bookings", view, filters, page],
     queryFn: async ({ signal }) => {
       const load = async (nextPage: number) =>
@@ -273,7 +274,7 @@ function BookingsContent() {
     enabled: view === "calendar" ? !!branchId : !dateError,
     refetchInterval: 15000,
     refetchIntervalInBackground: false,
-  });
+  }, page, setPage, ["org", org.id, user.id, "bookings", view, filters]);
   const allWorkers = [
     ...new Map(
       workers
@@ -329,12 +330,18 @@ function BookingsContent() {
   const graphLoading =
     workerQueries.some((q) => q.isPending) ||
     (branchId !== "ALL" && details.isPending);
-  const failure =
-    branches.error ||
-    q.error ||
-    (view === "calendar"
-      ? workerQueries.find((q) => q.error)?.error || details.error
-      : undefined);
+  const readErrors = [branches.error, q.error, ...(view === "calendar" ? [...workerQueries.map((query) => query.error), details.error] : [])];
+  const failure = readErrors.find(Boolean);
+  const accessDenied = readErrors.some((error) => {
+    const status = (error as { response?: { status?: number } } | null)?.response?.status;
+    return status === 401 || status === 403;
+  });
+  const reloadBookings = () => Promise.all([
+    branches.refetch({ throwOnError: true }),
+    q.refetch({ throwOnError: true }),
+    ...(view === "calendar" ? workerQueries.map((query) => query.refetch({ throwOnError: true })) : []),
+    ...(view === "calendar" && branchId && branchId !== "ALL" ? [details.refetch({ throwOnError: true })] : []),
+  ]);
   const refresh = () => {
     void branches.refetch();
     if (view === "calendar" ? !!branchId : !dateError) void q.refetch();
@@ -354,6 +361,7 @@ function BookingsContent() {
       )
     : undefined;
   function openBooking(b: Booking) {
+    if (failure) return;
     router.push(
       b.class_session_id
         ? { pathname: "/class/[id]", params: { id: b.class_session_id } }
@@ -384,6 +392,7 @@ function BookingsContent() {
               <Button
                 style={compact ? { width: "100%" } : undefined}
                 label={t("Add booking")}
+                disabled={!branches.data?.length}
                 leading={<Plus size={16} color="#fff" />}
                 onPress={() => router.push({pathname:"/booking/new",params:{...(view === "calendar" && branchId !== "ALL" ? {branch:branchId,date} : view === "list" && listBranch !== "ALL" ? {branch:listBranch} : {})}})}
               />
@@ -469,6 +478,11 @@ function BookingsContent() {
       </View>
       {view === "list" && (
         <View style={{ gap: 12 }}>
+          {dateError ? (
+            <Label accessibilityRole="alert" style={{ color: colors.danger }}>
+              {t("Choose valid dates with the end on or after the start.")}
+            </Label>
+          ) : null}
           <BookingFiltersPanel open={filtersOpen} onToggle={() => setFiltersOpen(value => !value)} title={t("Filters")}
             summary={activeFilters ? t("{{count}} active", { count: activeFilters }) : t("All bookings")}>
               <ResponsiveFields columns={5}>
@@ -539,14 +553,6 @@ function BookingsContent() {
                   />
                 </View>
               </ResponsiveFields>
-              {dateError ? (
-                <Label
-                  accessibilityRole="alert"
-                  style={{ color: colors.danger }}
-                >
-                  {t("Choose valid dates with the end on or after the start.")}
-                </Label>
-              ) : null}
               {listWorkers.isError || listServices.isError ? (
                 <ErrorState
                   message={t("Some filter options could not be loaded.")}
@@ -641,7 +647,8 @@ function BookingsContent() {
           message={errorText(failure, t("Unable to load. Try again."))}
           onRetry={refresh}
         />
-      ) : branches.isPending ||
+      ) : null}
+      {failure && (!q.data || accessDenied) ? null : branches.isPending ||
         (q.isPending && (view === "calendar" ? !!branchId : !dateError)) ||
         (view === "calendar" && branchId && graphLoading) ? (
         <LoadingState />
@@ -662,12 +669,12 @@ function BookingsContent() {
       ) : !dateError ? (
         <>
           <View style={{gap: 12}}>{q.data?.items.map((booking) => (
-            <BookingListRow key={booking.id} booking={booking} onOpen={() => router.push({pathname: "/booking/[id]", params: {id: booking.id}})} actions={<BookingManagement compact booking={booking} refreshing={q.isFetching} loadError={!!q.error} reload={() => q.refetch({throwOnError: true})}
+            <BookingListRow key={booking.id} booking={booking} onOpen={() => router.push({pathname: "/booking/[id]", params: {id: booking.id}})} actions={<BookingManagement compact booking={booking} refreshing={q.isFetching} loadError={!!failure} reload={reloadBookings}
               onDetails={() => router.push({pathname: "/booking/[id]", params: {id: booking.id}})}
               onRebook={!booking.class_session_id && permits(org, bookingCreationPermissions) ? () => router.push({pathname: "/booking/new", params: {rebook: booking.id}}) : undefined}
             />} />
           ))}</View>
-          {q.data && !q.data.items.length && (
+          {!failure && q.data && !q.data.items.length && (
             <EmptyState
               title={t("No bookings match")}
               description={t(
@@ -678,10 +685,10 @@ function BookingsContent() {
           <Pagination
         total={q.data?.total ?? 0}
         pageSize={25}
-            page={page}
+            page={q.displayPage}
             hasMore={!!q.data?.has_more}
             busy={q.isFetching}
-            onChange={setPage}
+            onChange={q.changePage}
             onRefresh={refresh}
           />
         </>

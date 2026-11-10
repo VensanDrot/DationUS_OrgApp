@@ -1,3 +1,5 @@
+import { isAxiosError } from "axios";
+import { usePaginatedQuery } from "../hooks/usePaginatedQuery";
 import { View } from "react-native";
 import { parseISO } from "date-fns";
 import { localDate } from "../lib/bookingCalendar";
@@ -100,7 +102,7 @@ function Content({ closure }: { closure?: string }) {
       setDate(row.local_date);
     }
   }, [context.data, t]);
-  const q = useQuery({
+  const q = usePaginatedQuery({
     queryKey: [
       "org",
       org.id,
@@ -126,7 +128,11 @@ function Content({ closure }: { closure?: string }) {
           },
         )
       ).data,
-  });
+  }, page, setPage, ["org", org.id, "booking-recovery", branch?.id, worker?.id, date]);
+  const errors = [q.error, context.error];
+  const denied = errors.some(error => isAxiosError(error) && [401, 403].includes(error.response?.status ?? 0));
+  const loadError = errors.find(error => isAxiosError(error) && [401, 403].includes(error.response?.status ?? 0)) ?? q.error ?? context.error;
+  const retry = () => { void q.refetch(); if (closure) void context.refetch(); };
   return (
     <Screen>
       <PageHeader
@@ -182,7 +188,7 @@ function Content({ closure }: { closure?: string }) {
           )}
         </Card>
       ) : null}
-      <Card style={{padding:20,gap:20}}>
+      {!denied ? <Card style={{padding:20,gap:20}}>
         <ResponsiveFields columns={3}>
           <WorkflowPicker
             orgId={org.id}
@@ -225,8 +231,10 @@ function Content({ closure }: { closure?: string }) {
             }}
           />
         </ResponsiveFields>
-      </Card>
-      {!branch || !worker ? (
+      </Card> : null}
+      {loadError ? (
+        <ErrorState message={errorText(loadError, t("Unable to load. Try again."))} onRetry={retry} />
+      ) : !branch || !worker ? (
         <Card style={{padding:28,gap:16,alignItems:"center"}}><CalendarDays size={28} color={colors.brand}/><Label style={{fontWeight:"600",textAlign:"center"}}>{t("Find bookings that need a new worker")}</Label><Muted style={{textAlign:"center"}}>{t("Choose a branch, unavailable worker, and date to begin.")}</Muted></Card>
       ) : q.error ? (
         <ErrorState
@@ -283,16 +291,18 @@ function Content({ closure }: { closure?: string }) {
       <Pagination
         total={q.data?.total ?? 0}
         pageSize={25}
-        page={page}
-        hasMore={page * 25 < (q.data?.total ?? 0)}
+        page={q.displayPage}
+        hasMore={q.displayPage * 25 < (q.data?.total ?? 0)}
         busy={q.isFetching}
-        onChange={setPage}
+        onChange={q.changePage}
         onRefresh={() => {
           void q.refetch();
         }}
       />
-      <SheetPresence>{selected ? (
+      <SheetPresence>{selected && !denied ? (
         <Replacement
+          loadError={loadError}
+          onRetry={retry}
           booking={selected}
           date={date}
           onClose={() => setSelected(null)}
@@ -307,7 +317,11 @@ function Replacement({
   date,
   onClose,
   onDone,
+  loadError,
+  onRetry,
 }: {
+  loadError?: unknown;
+  onRetry?: () => void;
   booking: Affected;
   date: string;
   onClose: () => void;
@@ -344,6 +358,7 @@ function Replacement({
   const change = useMutation({
     mutationFn: async (mode: "offer" | "move") => {
       if (
+        !!loadError ||
         !slot ||
         q.isFetching ||
         !permits(org, ["UPDATE_BOOKING"]) ||
@@ -392,6 +407,7 @@ function Replacement({
       onClose={onClose}
       busy={change.isPending}
     >
+      {loadError ? <ErrorState message={errorText(loadError, t("Unable to load. Try again."))} onRetry={() => onRetry?.()} /> : null}
       <Muted>{booking.customer_name_snapshot} · {booking.service_name_snapshot}</Muted>
       <View style={{ backgroundColor: colors["surface-soft"], borderRadius: 12, padding: 12, gap: 4 }}>
         <Muted>{t("Current appointment")}</Muted>
@@ -401,7 +417,7 @@ function Replacement({
       <DateField
         label={t("Replacement date")}
         minimumDate={parseISO(localDate(new Date(), booking.branch_timezone_snapshot))}
-        disabled={change.isPending}
+        disabled={change.isPending || !!loadError}
         value={day}
         onChange={(v) => {
           setDay(v);
@@ -426,7 +442,7 @@ function Replacement({
           <OptionPicker
             label={t("Replacement worker")}
             placeholder={t("Choose worker")}
-            disabled={change.isPending}
+            disabled={change.isPending || !!loadError}
             value={worker}
             onChange={(v) => {
               setWorker(v);
@@ -439,7 +455,7 @@ function Replacement({
             <OptionPicker
               label={t("Proposed time")}
               placeholder={t("Choose an available time")}
-              disabled={change.isPending}
+              disabled={change.isPending || !!loadError}
               initialValue={
                 slots.reduce<Slot | null>(
                   (best, s) =>
@@ -506,7 +522,7 @@ function Replacement({
           </Muted>
           <Button
             label={t("Send replacement offer")}
-            disabled={q.isFetching}
+            disabled={q.isFetching || !!loadError}
             loading={change.isPending}
             onPress={() => change.mutate("offer")}
           />
@@ -514,12 +530,12 @@ function Replacement({
             label={t("Customer agreement confirmed")}
             value={confirmed}
             onChange={setConfirmed}
-            disabled={change.isPending}
+            disabled={change.isPending || !!loadError}
           />
           <Button
             variant="outline"
             label={t("Reschedule booking")}
-            disabled={!confirmed || q.isFetching}
+            disabled={!confirmed || q.isFetching || !!loadError}
             loading={change.isPending}
             onPress={() => change.mutate("move")}
           />

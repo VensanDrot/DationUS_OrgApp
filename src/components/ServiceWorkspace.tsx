@@ -1,3 +1,4 @@
+import { isAxiosError } from "axios";
 import { SheetPresence } from "./SheetPresence";
 import { useState } from "react";
 import { Image, View } from "react-native";
@@ -48,7 +49,9 @@ export function ServiceWorkspace({ id }: { id: string }) {
         )
       ).data,
   });
-  if (!query.data)
+  const accessDenied = isAxiosError(query.error) &&
+    [401, 403].includes(query.error.response?.status ?? 0);
+  if (!query.data || accessDenied)
     return (
       <Screen>
         <PageBackLink href="/services" label="Services" />
@@ -66,6 +69,8 @@ export function ServiceWorkspace({ id }: { id: string }) {
     <Content
       key={`${org.id}:${user.id}:${id}`}
       service={query.data}
+      loadError={query.error ? errorText(query.error, t("Unable to load. Try again.")) : undefined}
+      retry={() => void query.refetch()}
       reload={async () => {
         await query.refetch({ throwOnError: true });
       }}
@@ -74,9 +79,13 @@ export function ServiceWorkspace({ id }: { id: string }) {
 }
 function Content({
   service: s,
+  loadError,
+  retry,
   reload,
 }: {
   service: ServiceDetail;
+  loadError?: string;
+  retry?: () => void;
   reload: () => Promise<void>;
 }) {
   const org = useOrganization((x) => x.organization)!,
@@ -101,6 +110,7 @@ function Content({
   ];
   const tab = items.some((x) => x.value === selected) ? selected : "overview";
   const authorizePhotos = async () => {
+    if (loadError) throw new Error(loadError);
     const state = useOrganization.getState();
     if (
       state.mode !== "management" ||
@@ -120,6 +130,7 @@ function Content({
         }
         label={program ? "Class programs" : "Services"}
       />
+      {loadError ? <ErrorState message={loadError} onRetry={() => retry?.()} /> : null}
       <Card style={{ padding: 0, gap: 0, overflow: "hidden" }}>
         <View style={{ padding: 16, gap: 16 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
@@ -145,7 +156,7 @@ function Content({
                 <Scissors color={colors["text-subtle"]} size={20} />
               )}
             </View>
-            <View style={{ flex: 1, gap: 6 }}>
+            <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
               <View
                 style={{
                   flexDirection: "row",
@@ -154,7 +165,7 @@ function Content({
                   alignItems: "center",
                 }}
               >
-                <Label numberOfLines={1} accessibilityRole="header" style={{fontFamily: fonts.bold, fontSize: 20, lineHeight: 28, flexShrink: 1}}>{s.name}</Label>
+                <Label accessibilityRole="header" style={{fontFamily: fonts.bold, fontSize: 20, lineHeight: 28, flexShrink: 1}}>{s.name}</Label>
                 <Label
                   style={{
                     fontFamily: fonts.semibold,
@@ -274,12 +285,12 @@ function Content({
               service={s}
               program={program}
               embedded
-              readOnly={!canEdit}
+              readOnly={!canEdit || !!loadError}
               gallery={
                 <PhotoGallery
                   entity="SERVICE"
                   id={s.id}
-                  readOnly={!canEdit}
+                  readOnly={!!loadError || !canEdit}
                   authorize={authorizePhotos}
                   refreshEntity={reload}
                 />
@@ -288,12 +299,12 @@ function Content({
 
           </>
         ) : null}
-        {tab === "addons" ? <ServiceAddons service={s} /> : null}
+        {tab === "addons" ? <ServiceAddons service={s} loadError={loadError} retry={retry} /> : null}
         {tab === "branches" ? (
-          <ServiceBranches service={s} />
+          <ServiceBranches service={s} loadError={loadError} retry={retry} />
         ) : null}
         {tab === "translations" ? (
-          <OrganizationTranslations
+          <OrganizationTranslations readOnly={!!loadError}
             orgId={org.id}
             entityType="SERVICE"
             entityId={s.id}
@@ -310,7 +321,7 @@ function Content({
       <SheetPresence>{lifecycle ? (
         <DirectoryActions
           kind="services"
-          target={s}
+          target={{ ...s, action: s.is_active ? "deactivate" : "activate" }}
           onClose={() => setLifecycle(false)}
           refresh={reload}
         />

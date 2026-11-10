@@ -45,9 +45,10 @@ function Content({ id }: { id: string }) {
           `/orgs/${org.id}/class-enrollments`,
           { params: { enrollment_id: id, page: 1, page_size: 1 }, signal },
         )
-      ).data.items[0],
+      ).data.items[0] ?? null,
   });
-  const e = q.data;
+  const status = (q.error as { response?: { status?: number } } | null)?.response?.status;
+  const e = status === 401 || status === 403 || status === 404 ? undefined : q.data;
   const money = (c: number) =>
     new Intl.NumberFormat(locale, {
       style: "currency",
@@ -91,15 +92,23 @@ function Content({ id }: { id: string }) {
             void q.refetch();
           }}
         />
-      ) : q.isPending ? (
+      ) : null}
+      {q.isPending ? (
         <LoadingState />
-      ) : !e ? (
+      ) : !e && !q.error ? (
         <EmptyState title={t("No results found.")} />
-      ) : (
+      ) : e ? (
         <>
           <Card>
             <StatusBadge status={e.status} />
             <Muted>{t(e.billing_mode)}</Muted>
+            <Muted>{e.cancel_at_cycle_end
+              ? t("Cancels at cycle end")
+              : e.billing_mode === "COURSE"
+                ? t("Fixed course")
+                : e.credits_granted == null
+                  ? t("Unlimited visits")
+                  : t("Visits left: {{count}}", { count: Math.max(0, e.credits_granted - e.credits_used - e.refunded_visits) })}</Muted>
             <Label>
               {t("Paid")}: {money(e.paid_cents)}
             </Label>
@@ -120,6 +129,8 @@ function Content({ id }: { id: string }) {
               </Muted>
             ) : null}
           </Card>
+          {e.course_refund_review_required ? <Muted>{t("The business needs to review the adjustment for a cancelled course session.")}</Muted> : null}
+          {e.course_refunds_due?.length ? <Muted>{t("Cancelled course sessions awaiting refund: {{count}}", { count: e.course_refunds_due.length })}</Muted> : null}
           {permits(org, ["MANAGE_BILLING"])
             ? e.course_cancellation_adjustments
                 ?.filter((a) => a.requires_review)
@@ -128,21 +139,24 @@ function Content({ id }: { id: string }) {
                     key={a.session_id}
                     variant="outline"
                     label={t("Review cancelled session")+" · "+enrollmentSessionLabel(e,a.session_id,locale)}
-                    onPress={() => setReview(a.session_id)}
+                    disabled={!!q.error}
+                    onPress={() => { if (!q.error) setReview(a.session_id); }}
                   />
                 ))
             : null}
-          <EnrollmentActions key={`actions:${e.id}`} enrollment={e} />
+          <EnrollmentActions key={`actions:${e.id}`} enrollment={e} disabled={!!q.error} onRetry={() => void q.refetch()} />
           <RelatedBookings key={`bookings:${e.id}`} enrollmentId={e.id} />
           <Label style={{ fontWeight: "700" }}>{t("Transactions")}</Label>
           {e.transactions.map((x) => (
             <Card key={x.id}>
               <Label>
-                {t(x.type)} · {money(x.amount_cents)}
+                {x.type === "REFUND" ? t("Refund") : x.channel === "ONLINE_CHECKOUT" && x.provider === "STRIPE" ? "Stripe" : t(x.method)} · {money(x.amount_cents)}
               </Label>
-              <Muted>
-                {t(x.method)} · {t(x.settlement_status)}
-              </Muted>
+              {x.type === "REFUND" || x.settlement_status !== "SUCCEEDED" ? <Muted>
+                {x.type === "REFUND"
+                  ? t(x.settlement_status === "FAILED" ? "Refund failed" : x.settlement_status === "SUCCEEDED" ? "Refund completed" : "Refund pending")
+                  : t(x.settlement_status.toLowerCase())}
+              </Muted> : null}
               <Muted>
                 {new Intl.DateTimeFormat(locale, {
                   dateStyle: "medium",
@@ -157,11 +171,13 @@ function Content({ id }: { id: string }) {
             <Review
               enrollment={e}
               sessionId={review}
+              disabled={!!q.error}
+              onRetry={() => void q.refetch()}
               onClose={() => setReview(null)}
             />
           ) : null}</SheetPresence>
         </>
-      )}
+      ) : null}
     </Screen>
   );
 }

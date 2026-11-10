@@ -1,8 +1,10 @@
+import { isAxiosError } from "axios";
 import { router, useLocalSearchParams } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { OrganizationGate } from "../../../components/OrganizationGate";
 import { Screen, Button, Label, Muted } from "../../../components/ui";
-import { PageHeader } from "../../../components/PageElements";
+import { ErrorState, PageHeader } from "../../../components/PageElements";
+import { BackButton } from "../../../components/ListControls";
 import { EntityImage } from "../../../components/EntityImage";
 import { PhotoGallery } from "../../../components/PhotoGallery";
 import { LoadingState } from "../../../components/LoadingState";
@@ -97,12 +99,13 @@ function Content({ kind, id }: { kind: PhotoKind; id: string }) {
     });
   };
   const back = workspaceBackTarget(`/photos/${kind}/${id}`)!;
+  const denied = isAxiosError(query.error) && [401, 403].includes(query.error.response?.status ?? 0);
+  const loadError = query.error ? errorText(query.error, t("Unable to load. Try again.")) : undefined;
   const allowed =
     query.data && canManagePhotos(org, kind, id, query.data.branches);
   return (
     <Screen maxWidth={768}>
-      <Button
-        variant="ghost"
+      <BackButton
         label={t(back.label)}
         onPress={() =>
           requestLeave(() =>
@@ -112,8 +115,10 @@ function Content({ kind, id }: { kind: PhotoKind; id: string }) {
           )
         }
       />
-      <PageHeader title={t(c.title)} description={query.data?.name} />
-      {query.isPending ? (
+      <PageHeader title={t(c.title)} description={denied ? undefined : query.data?.name} />
+      {denied ? (
+        <ErrorState message={loadError || t("Access denied")} onRetry={() => void query.refetch()} />
+      ) : query.isPending ? (
         <LoadingState />
       ) : query.isError && !query.data ? (
         <>
@@ -125,15 +130,20 @@ function Content({ kind, id }: { kind: PhotoKind; id: string }) {
       ) : !allowed ? (
         <Label>{t("Access denied")}</Label>
       ) : kind === "services" || kind === "branches" ? (
+        <>
+        {loadError ? <ErrorState message={loadError} onRetry={() => void query.refetch()} /> : null}
         <PhotoGallery
           key={`${org.id}:${kind}:${id}`}
+          loadError={loadError}
           entity={kind === "services" ? "SERVICE" : "BRANCH"}
           id={id}
           authorize={authorize}
           refreshEntity={refresh}
         />
+        </>
       ) : (
         <>
+          {loadError ? <ErrorState message={loadError} onRetry={() => void query.refetch()} /> : null}
           {kind === "workers" ? (
             <Muted>
               {t("This photo is used for the worker's business profile.")}
@@ -147,6 +157,7 @@ function Content({ kind, id }: { kind: PhotoKind; id: string }) {
               purpose: kind === "workers" ? "avatar" : "logo",
             }}
             title={c.title}
+            disabled={!!loadError}
             imageUrl={
               kind === "workers"
                 ? query.data?.avatar_url

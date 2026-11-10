@@ -20,11 +20,17 @@ import type { ServiceDetail } from "../types/service.types";
 import type { Paginated } from "../types/pagination.types";
 export function ServiceAssignments({
   service,
+  readOnly = false,
+  loadError,
+  retry,
   reload,
   branchId,
   availabilityInHeader = false,
 }: {
   service: ServiceDetail;
+  readOnly?: boolean;
+  loadError?: string;
+  retry?: () => void;
   branchId?: string;
   availabilityInHeader?: boolean;
   reload: () => Promise<unknown>;
@@ -53,6 +59,7 @@ export function ServiceAssignments({
     );
   const flight = useRef(false);
   const allowed = () =>
+    !readOnly &&
     useSession.getState().user?.id === user.id &&
     useOrganization.getState().organization?.id === org.id &&
     useOrganization.getState().mode === "management" &&
@@ -108,7 +115,7 @@ export function ServiceAssignments({
       {branchId ? (
         <>
         {!availabilityInHeader ? <View style={{ flexDirection: "row", gap: 8 }}>
-          {branches.map(b => <AssignmentEditor key={b.id} lifecycleOnly compact controls="availability" serviceId={service.id} branch={b} />)}
+          {branches.map(b => <AssignmentEditor loadError={loadError} retry={retry} key={b.id} lifecycleOnly compact controls="availability" serviceId={service.id} branch={b} />)}
         </View> : null}
         <Tabs
           value={section}
@@ -157,13 +164,13 @@ export function ServiceAssignments({
                 </Pressable> : null}
                 {branchId || expanded === b.branch_id ? (
                   <View style={{ gap: 20 }}>
-                    <AssignmentSettings service={service} branch={b} />
-                    {!branchId ? <AssignmentEditor
+                    <AssignmentSettings readOnly={readOnly} service={service} branch={b} />
+                    {!branchId ? <AssignmentEditor loadError={loadError} retry={retry}
                       lifecycleOnly
                       serviceId={service.id}
                       branch={b}
                     /> : null}
-                    <AssignmentPaymentFields
+                    <AssignmentPaymentFields readOnly={readOnly}
                       service={service}
                       branchId={b.branch_id}
                     />
@@ -179,7 +186,7 @@ export function ServiceAssignments({
               <Choice
                 label={t("Choose branch")}
                 value={branch}
-                disabled={busy || blocked}
+                disabled={readOnly || busy || blocked}
                 queryKey={[
                   "org",
                   org.id,
@@ -213,14 +220,14 @@ export function ServiceAssignments({
                   "I confirm this service should be available at the selected branch.",
                 )}
                 value={confirmed}
-                disabled={busy || blocked || !branch}
+                disabled={readOnly || busy || blocked || !branch}
                 onChange={setConfirmed}
               />
               <Button
                 variant="outline"
                 label={t("Assign branch")}
                 loading={busy}
-                disabled={blocked || !branch || !confirmed}
+                disabled={readOnly || blocked || !branch || !confirmed}
                 onPress={() => void add("branches")}
               />
             </>
@@ -231,13 +238,13 @@ export function ServiceAssignments({
         <BranchContainer style={{ gap: 12 }}>
           <Label style={{ fontSize: 14, fontWeight: "600" }}>{t(branchId ? "Workers who can perform this service" : "Worker assignments")}</Label>
           {branchId ? <Muted style={{ fontSize: 12 }}>{t("Only workers assigned to this branch appear here.")}</Muted> : null}
-          {branchId && canEdit && permits(org, ["VIEW_WORKERS"]) && active.length ? <Button variant="outline" label={t("Assign worker")} disabled={busy || blocked} onPress={() => requestLeave(() => { setWorker(null); setWorkerPickerOpen(!workerPickerOpen); })} /> : null}
+          {branchId && canEdit && permits(org, ["VIEW_WORKERS"]) && active.length ? <Button variant="outline" label={t("Assign worker")} disabled={readOnly || busy || blocked} onPress={() => requestLeave(() => { setWorker(null); setWorkerPickerOpen(!workerPickerOpen); })} /> : null}
           {canEdit && permits(org, ["VIEW_WORKERS"]) && active.length && (!branchId || workerPickerOpen) ? (
             <>
               {!branchId ? <OptionPicker
                 label={t("Branch")}
                 value={currentScope}
-                disabled={busy || blocked}
+                disabled={readOnly || busy || blocked}
                 options={[
                   { value: "", label: t("Choose branch") },
                   ...active.map((b) => ({
@@ -254,7 +261,7 @@ export function ServiceAssignments({
                 label={t(branchId ? "Worker" : "Choose worker")}
                 placeholder={branchId ? t("Pick a worker at this branch") : undefined}
                 value={worker}
-                disabled={busy || blocked || !currentScope}
+                disabled={readOnly || busy || blocked || !currentScope}
                 queryKey={[
                   "org",
                   org.id,
@@ -300,7 +307,7 @@ export function ServiceAssignments({
                 variant={branchId ? "primary" : "outline"}
                 label={t(branchId ? "Add" : "Assign worker")}
                 loading={busy}
-                disabled={blocked || !worker || !currentScope}
+                disabled={readOnly || blocked || !worker || !currentScope}
                 onPress={() => void add("workers")}
               />
               {branchId ? <Button label={t("Cancel")} variant="secondary" disabled={busy} onPress={() => requestLeave(() => { setWorker(null); setWorkerPickerOpen(false); })} /> : null}
@@ -344,20 +351,20 @@ export function ServiceAssignments({
                     <ChevronRight size={18} color={colors["text-muted"]} />
                   )}
                 </Pressable>
-                {branchId ? <AssignmentEditor lifecycleOnly compact controls="remove" serviceId={service.id} worker={w} /> : null}
+                {branchId ? <AssignmentEditor loadError={loadError} retry={retry} lifecycleOnly compact controls="remove" serviceId={service.id} worker={w} /> : null}
                 </View>
                 <CollapsibleContent open={workerExpanded === w.id} lazy>
                   <View style={{ gap: 20 }}>
-                    <AssignmentSettings service={service} worker={w} onClose={branchId ? () => requestLeave(() => setWorkerExpanded(null)) : undefined}>
+                    <AssignmentSettings readOnly={readOnly} service={service} worker={w} onClose={branchId ? () => requestLeave(() => setWorkerExpanded(null)) : undefined}>
                       {branchId || w.branch_id ? (
-                        <AssignmentPaymentFields
+                        <AssignmentPaymentFields readOnly={readOnly}
                           service={service}
                           branchId={(branchId ?? w.branch_id)!}
                           workerId={w.worker_id}
                         />
                       ) : null}
                     </AssignmentSettings>
-                    {!branchId ? <AssignmentEditor lifecycleOnly serviceId={service.id} worker={w} /> : null}
+                    {!branchId ? <AssignmentEditor loadError={loadError} retry={retry} lifecycleOnly serviceId={service.id} worker={w} /> : null}
                   </View>
                 </CollapsibleContent>
               </Card>

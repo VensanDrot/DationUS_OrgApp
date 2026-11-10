@@ -33,6 +33,21 @@ export default function LegalDocument() {
   return (
     <Screen maxWidth={768}>
       <PageBackLink href="/" label="Back" />
+      {q.error ? (
+        <>
+          <Label accessibilityRole="alert">
+            {errorText(q.error, t("Unable to load. Try again."))}
+          </Label>
+          <Button
+            label={t("Retry")}
+            loading={q.isFetching}
+            disabled={q.isFetching}
+            onPress={() => {
+              void q.refetch();
+            }}
+          />
+        </>
+      ) : null}
       {!valid ? (
         <Title>{t("Not found")}</Title>
       ) : q.data ? (
@@ -119,19 +134,6 @@ export default function LegalDocument() {
         </Card>
       ) : q.isPending ? (
         <LoadingState />
-      ) : null}
-      {q.error ? (
-        <>
-          <Label accessibilityRole="alert">
-            {errorText(q.error, t("Unable to load. Try again."))}
-          </Label>
-          <Button
-            label={t("Retry")}
-            onPress={() => {
-              void q.refetch();
-            }}
-          />
-        </>
       ) : null}
       {valid ? (
         <Button

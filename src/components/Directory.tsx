@@ -1,3 +1,4 @@
+import { isAxiosError } from "axios";
 import { ServiceDirectoryCard } from "./ServiceDirectoryCard";
 import { CustomerDirectoryRow } from "./CustomerDirectoryRow";
 import { SheetPresence } from "./SheetPresence";
@@ -30,6 +31,7 @@ import {
 } from "lucide-react-native";
 import { fonts, useTheme } from "../design/theme";
 import { useEffect, useState } from "react";
+import { usePaginatedQuery } from "../hooks/usePaginatedQuery";
 import { useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { api, errorText, useSession } from "../lib/session";
@@ -88,7 +90,7 @@ export function Directory({
         })
       ).data,
   });
-  const q = useQuery({
+  const q = usePaginatedQuery({
     queryKey: [
       "org",
       org.id,
@@ -116,11 +118,26 @@ export function Directory({
           signal,
         })
       ).data,
-  });
-  const lastPage = q.data
-    ? Math.max(1, Math.ceil(q.data.total / pageSize))
-    : page;
-  if (q.data && !q.data.items.length && page > lastPage) setPage(lastPage);
+  }, page, setPage, [kind, programs, search, filter, category, pageSize]);
+  const readError = q.error ? errorText(q.error, t("Unable to load. Try again.")) : undefined;
+  const denied = isAxiosError(q.error) && [401, 403].includes(q.error.response?.status ?? 0);
+  // An open confirmation belongs to the permission scope in which it was opened.
+  const actionScope = JSON.stringify([org.id, org.branch_scope, org.effective_permissions, org.role]);
+  const [previousActionScope, setPreviousActionScope] = useState(actionScope);
+  if (previousActionScope !== actionScope) {
+    setPreviousActionScope(actionScope);
+    if (target) setTarget(null);
+  }
+  const targetAllowed = previousActionScope === actionScope && (!target || (
+    target.action
+      ? canDirectoryAction(org, kind, target.action, target.id)
+      : canDirectoryAction(org, kind, target.is_active ? "deactivate" : "activate", target.id) ||
+        canDirectoryAction(org, kind, "remove", target.id)
+  ));
+  if (target && (denied || !targetAllowed)) setTarget(null);
+  const data = denied ? undefined : q.data;
+  const lastPage = q.data ? Math.max(1, Math.ceil(q.data.total / pageSize)) : page;
+  if (q.isSuccess && !q.isFetching && q.data && !q.data.items.length && page > lastPage) setPage(lastPage);
   function title(row: Item) {
     if ("name" in row) return row.name;
     if ("first_name" in row)
@@ -145,18 +162,18 @@ export function Directory({
     return row.profession ?? "";
   }
   function wrap(row: Item, content: ReactNode) {
-    const canManage =
+    const canManage = !readError && (
       canDirectoryAction(
         org,
         kind,
         row.is_active ? "deactivate" : "activate",
         row.id,
-      ) || canDirectoryAction(org, kind, "remove", row.id);
+      ) || canDirectoryAction(org, kind, "remove", row.id));
     return (
       <EnterMotion
         key={row.id}
         delay={Math.min(
-          (q.data?.items.findIndex((item) => item.id === row.id) ?? 0) * 35,
+          (data?.items.findIndex((item) => item.id === row.id) ?? 0) * 35,
           400,
         )}
         style={{ position: "relative" }}
@@ -323,8 +340,8 @@ export function Directory({
           </Card>,
         );
       return wrap(row, <ServiceDirectoryCard key={row.id} service={row} price={price} onOpen={open}
-        onToggle={canDirectoryAction(org, kind, row.is_active ? "deactivate" : "activate", row.id) ? () => setTarget({ id: row.id, name: row.name, is_active: row.is_active, action: row.is_active ? "deactivate" : "activate" }) : undefined}
-        onDelete={canDirectoryAction(org, kind, "remove", row.id) ? () => setTarget({ id: row.id, name: row.name, is_active: row.is_active, action: "remove" }) : undefined} />);
+        onToggle={!readError && canDirectoryAction(org, kind, row.is_active ? "deactivate" : "activate", row.id) ? () => setTarget({ id: row.id, name: row.name, is_active: row.is_active, action: row.is_active ? "deactivate" : "activate" }) : undefined}
+        onDelete={!readError && canDirectoryAction(org, kind, "remove", row.id) ? () => setTarget({ id: row.id, name: row.name, is_active: row.is_active, action: "remove" }) : undefined} />);
     }
     if ("address" in row)
       return wrap(
@@ -607,6 +624,7 @@ export function Directory({
             <OptionPicker
               label={t("Category")}
               hideLabel
+              disabled={categories.isPending || !!categories.error}
               value={category}
               onChange={(value) => {
                 setCategory(value);
@@ -645,6 +663,11 @@ export function Directory({
             }
             value={draft}
             onChange={setDraft}
+            onClear={() => {
+              setDraft("");
+              setSearch("");
+              setPage(1);
+            }}
             onSearch={() => {
               setSearch(draft.trim());
               setPage(1);
@@ -652,7 +675,7 @@ export function Directory({
           />
         ) : null}
       </View>) : null}
-      {q.isPending ? <LoadingState /> : null}
+      {q.isPending && !data ? <LoadingState /> : null}
       {q.error ? (
         <ErrorState
           message={errorText(q.error, t("Unable to load. Try again."))}
@@ -663,7 +686,7 @@ export function Directory({
       ) : null}
       {kind === "branches" ? (
         [true, false].map((active) => {
-          const rows = (q.data?.items ?? []).filter(
+          const rows = (data?.items ?? []).filter(
             (row) => row.is_active === active,
           );
           return rows.length ? (
@@ -686,7 +709,7 @@ export function Directory({
           ) : null;
         })
       ) : kind === "customers" ? (
-        q.data?.items.length ? (
+        data?.items.length ? (
           <View
             style={{
               borderWidth: 1,
@@ -695,7 +718,7 @@ export function Directory({
               overflow: "hidden",
             }}
           >
-            {(q.data.items as CustomerListItem[]).map(
+            {(data.items as CustomerListItem[]).map(
               (customer, index, all) => (
                 <CustomerDirectoryRow
                   key={customer.id}
@@ -726,11 +749,11 @@ export function Directory({
         ) : null
       ) : (
         <ResponsiveGrid minWidth={600} max={kind === "services" ? 2 : 1}>
-          {q.data?.items.map(renderItem)}
+          {data?.items.map(renderItem)}
         </ResponsiveGrid>
       )}
 
-      {q.data && !q.data.items.length ? (
+      {data && !data.items.length ? (
         <EmptyState
           title={t(filtered ? "No results found." : "Nothing here yet")}
           description={t(
@@ -741,25 +764,27 @@ export function Directory({
         />
       ) : null}
       <Pagination
-        total={q.data?.total ?? 0}
+        total={data?.total ?? 0}
         pageSize={pageSize}
         alwaysShow={kind === "customers"}
         pageSizeOptions={kind === "customers" ? [10, 20, 50] : undefined}
         onPageSizeChange={kind === "customers" ? (size) => {setPageSize(size); setPage(1);} : undefined}
-        page={page}
-        hasMore={!!q.data?.has_more}
+        page={q.displayPage}
+        hasMore={!!data?.has_more}
         busy={q.isFetching}
-        onChange={setPage}
+        onChange={q.changePage}
         onRefresh={() => {
           void q.refetch();
         }}
       />
       <SheetPresence>
-        {target ? (
+        {target && !denied && targetAllowed ? (
           <DirectoryActions
             key={`${kind}:${target.id}`}
             kind={kind}
             target={target}
+            loadError={readError}
+            retry={() => void q.refetch()}
             onClose={() => setTarget(null)}
             onEdit={
               kind === "branches" &&

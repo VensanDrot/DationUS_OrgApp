@@ -2,7 +2,7 @@ import { create as axiosCreate } from "axios";
 import { pickImage, type SelectedImage } from "../lib/pickImage";
 import { imageUpload, type UploadTicket } from "../lib/imageUpload";
 import { ResponsiveFields } from "../components/ResponsiveFields";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Image, View } from "react-native";
 import { router, Redirect, type Href } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -40,7 +40,13 @@ export default function CreateOrganization() {
 }
 function Form() {
   const actor = useSession((s) => s.user?.id),
-    flight = useRef(false);
+    flight = useRef(false),
+    mounted = useRef(true),
+    openFlight = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const [logo, setLogo] = useState<SelectedImage | null>(null),
     [picking, setPicking] = useState(false);
   const t = useT(),
@@ -51,7 +57,7 @@ function Form() {
     [slugEdited, setSlugEdited] = useState(false),
     [step, setStep] = useState(0),
     [review, setReview] = useState(false),
-    [accepted, setAccepted] = useState(false),
+    [acceptedVersion, setAcceptedVersion] = useState(""),
     [created, setCreated] = useState<{
       id: string;
       company_name: string;
@@ -68,6 +74,10 @@ function Form() {
         }>("/legal")
       ).data,
   });
+  const legalVersion = legal.data
+    ? JSON.stringify([legal.data.terms.version, legal.data.privacy.version])
+    : "";
+  const accepted = !legal.isError && !!legalVersion && acceptedVersion === legalVersion;
   const create = useMutation({
     mutationFn: async () => {
       if (!legal.data || !accepted || !review)
@@ -131,7 +141,7 @@ function Form() {
       flight.current = false;
     },
     onError: () => {
-      setAccepted(false);
+      setAcceptedVersion("");
       void legal.refetch();
     },
   });
@@ -172,7 +182,10 @@ function Form() {
     }
   };
   const open = async (destination: Href) => {
-    if (!created) return;
+    if (!created || openFlight.current) return;
+    openFlight.current = true;
+    const valid = () => mounted.current && useSession.getState().user?.id === actor &&
+      !useSession.getState().user?.legal?.acceptance_required;
     setOpening(true);
     setMessage("");
     try {
@@ -180,15 +193,17 @@ function Form() {
         orgs: Organization[];
         worker_orgs: WorkerOrganization[];
       }>("/orgs/me");
+      if (!valid()) return;
       const org = data.orgs.find((o) => o.id === created.id);
       if (!org) throw new Error(t("Unable to load. Try again."));
       access.setAccess(data.orgs, data.worker_orgs);
       access.select(org);
       router.replace(destination);
     } catch (e) {
-      setMessage(errorText(e, t("Unable to load. Try again.")));
+      if (valid()) setMessage(errorText(e, t("Unable to load. Try again.")));
     } finally {
-      setOpening(false);
+      openFlight.current = false;
+      if (mounted.current) setOpening(false);
     }
   };
   if (created)
@@ -444,9 +459,11 @@ function Form() {
                 <Label>
                   {key === "slug"
                     ? value + ".dation.us"
-                    : key === "business_field" && value === "Other"
-                      ? form.custom_business_field || t("Other")
-                      : value}
+                    : key === "language"
+                      ? t(languages.find((language) => language.value === value)?.label ?? value)
+                      : key === "business_field"
+                        ? value === "Other" ? form.custom_business_field || t("Other") : t(value)
+                        : value}
                 </Label>
               </View>
             ))}
@@ -473,8 +490,8 @@ function Form() {
           <CheckField
             label={t("I accept the Terms of Use and Privacy Policy.")}
             value={accepted}
-            disabled={create.isPending || !legal.data}
-            onChange={setAccepted}
+            disabled={create.isPending || !legal.data || legal.isError}
+            onChange={(value) => setAcceptedVersion(value ? legalVersion : "")}
           />
           {legal.error && (
             <Button

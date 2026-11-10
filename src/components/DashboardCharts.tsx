@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { View, Pressable, useWindowDimensions } from "react-native";
 import Svg, { Circle, Line, Polyline, Text as SvgText } from "react-native-svg";
-import { Card, Label, Muted, Button } from "./ui";
+import { Label, Muted, Button } from "./ui";
 import { SegmentedControl } from "./SegmentedControl";
 import { useTheme, fonts } from "../design/theme";
 import { useT } from "../lib/i18n";
@@ -313,17 +313,20 @@ export function IncomeTrendChart({
         label={t(details ? "Hide data" : "View data")}
         onPress={() => setDetails(!details)}
       />
-      {details &&
-        series.map((p) => (
-          <Card key={p.bucket_start}>
-            <Label>{date(p.bucket_start, true)}</Label>
-            {lines.map((d) => (
-              <Label key={d.key}>
-                {t(d.name)}: {money(p[d.key])}
-              </Label>
+      {details && <View>
+        {series.map((point) => (
+          <View key={point.bucket_start} style={{ borderTopWidth: 1, borderColor: colors.border, paddingVertical: 12, gap: 8 }}>
+            <Label style={{ fontSize: 12, fontFamily: fonts.semibold }}>{date(point.bucket_start, true)}</Label>
+            {lines.map(line => (
+              <View key={line.key} style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 8 }}>
+                <Muted style={{ fontSize: 12, flexShrink: 1 }}>{t(line.name)}</Muted>
+                <Label style={{ fontSize: 12, fontFamily: fonts.medium }}>{money(point[line.key])}</Label>
+              </View>
             ))}
-          </Card>
+          </View>
         ))}
+        <Button variant="ghost" label={t("Hide data")} onPress={() => setDetails(false)} />
+      </View>}
     </View>
   );
 }

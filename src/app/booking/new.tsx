@@ -6,9 +6,7 @@ import { ScreenFooter } from "../../components/ScreenFooter";
 import { requestLeave } from "../../lib/unsavedChanges";
 import { validCalendarDate } from "../../lib/bookingCalendar";
 import { SheetPresence } from "../../components/SheetPresence";
-import { LocalValidationError } from "../../lib/validationError";
-import { FormSheet } from "../../components/FormSheet";
-import { customerPayload } from "../../lib/customerForm";
+import { BookingCustomerSheet } from "../../components/BookingCustomerSheet";
 import { CheckField, OptionPicker } from "../../components/WorkflowControls";
 import { parseUsd } from "../../lib/money";
 import type {
@@ -861,58 +859,9 @@ function NewBooking({
         </>
       )}
       <SheetPresence>{newCustomer ? (
-        <FormSheet
-          title="New customer"
-          permissions={["CREATE_CUSTOMER"]}
+        <BookingCustomerSheet
           onClose={() => setNewCustomer(false)}
-          fields={[
-            {
-              key: "first",
-              label: "First name",
-              required: true,
-              maxLength: 255,
-            },
-            { key: "last", label: "Last name", maxLength: 255 },
-            { key: "email", label: "Email address", maxLength: 255 },
-            { key: "phone", label: "Phone number", maxLength: 20 },
-          ]}
-          write={async (v) => {
-            const contact = (value: string) =>
-              value.trim() ? [{ value, label: "", primary: true }] : [];
-            let body: ReturnType<typeof customerPayload>;
-            try {
-              body = customerPayload({
-                first: String(v.first),
-                last: String(v.last),
-                notes: "",
-                emails: contact(String(v.email)),
-                phones: contact(String(v.phone)),
-              });
-            } catch (error) {
-              throw new LocalValidationError(
-                error instanceof Error
-                  ? error.message
-                  : t("Check the name and notes."),
-              );
-            }
-            const { data } = await api.post<{ id: string }>(
-              `/orgs/${org.id}/customers`,
-              { ...body, send_invite: false },
-            );
-            if (
-              useSession.getState().user?.id === user.id &&
-              useOrganization.getState().organization?.id === org.id
-            ) {
-              setCustomer({
-                id: data.id,
-                label: [body.first_name, body.last_name]
-                  .filter(Boolean)
-                  .join(" "),
-              });
-              setConfirm(false);
-            }
-            return data;
-          }}
+          onSelect={(selected) => { setCustomer(selected); setConfirm(false); }}
         />
       ) : null}</SheetPresence>
     </Screen>

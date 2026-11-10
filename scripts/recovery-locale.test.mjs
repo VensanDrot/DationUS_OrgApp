@@ -151,6 +151,7 @@ function fixture(kind, failAt) {
     "components/LoadingState": { LoadingState: "LoadingState" },
     "components/Sheet": { Sheet: "Sheet" },
     "components/FormSheet": { FormSheet: "FormSheet" },
+    "components/BookingCustomerSheet": { BookingCustomerSheet: "BookingCustomerSheet" },
     "lib/validationError": load("src/lib/validationError.ts", {}),
     "lib/rebooking": load("src/lib/rebooking.ts", {}),
     "lib/customerForm": load("src/lib/customerForm.ts", {}),

@@ -1,3 +1,4 @@
+import { isAxiosError } from "axios";
 import { CalendarX, Clock, Repeat } from "lucide-react-native";
 import { useTheme } from "../design/theme";
 import { usePreferences } from "../lib/preferences";
@@ -41,9 +42,15 @@ type Exception = Omit<ScheduleException, "type"> & {
 };
 export function WorkerSchedules({
   worker,
+  disabled = false,
+  loadError,
+  retry,
   branchId: fixedBranch,
 }: {
   worker: Worker;
+  loadError?: string;
+  retry?: () => void;
+  disabled?: boolean;
   branchId?: string;
 }) {
   const t = useT(),
@@ -84,23 +91,30 @@ export function WorkerSchedules({
       ).data,
   });
   const blocks = q.data?.blocks.filter((b) => b.branch_id === branch) ?? [],
-    canEdit = permits(org, ["MANAGE_SCHEDULES"]);
+    canEdit = permits(org, ["MANAGE_SCHEDULES"]),
+    unavailable = disabled || !!q.error || (permits(org, ["VIEW_BRANCHES"]) && (branchQuery.isError || !branchQuery.data));
+  const readError = loadError || (q.error ? errorText(q.error, t("Unable to load. Try again.")) : undefined)
+    || (branchQuery.isError && permits(org, ["VIEW_BRANCHES"]) ? errorText(branchQuery.error, t("Unable to load. Try again.")) : undefined);
+  const recover = () => {
+    retry?.();
+    void q.refetch();
+    if (branch && permits(org, ["VIEW_BRANCHES"])) void branchQuery.refetch();
+  };
+  const denied = [q.error, ...(permits(org, ["VIEW_BRANCHES"]) ? [branchQuery.error] : [])]
+    .some(error => error && isAxiosError(error) && [401, 403].includes(error.response?.status ?? 0));
+  if (denied) return <Card title={t("Weekly schedule")}><ErrorState message={readError ?? t("Unable to load. Try again.")} onRetry={recover} /></Card>;
   if (!branch) return <Card title={t("Weekly schedule")}><EmptyState title={t("No branches assigned")} description={t("Assign this worker to at least one branch before setting a schedule.")}/></Card>;
   return (
     <>
       <Card title={t("Weekly schedule")} description={t("Recurring hours per branch. Split shifts are supported — just add more than one range for a day.")}>
         {!fixedBranch && branches.length > 1 ? <Tabs value={branch} onChange={next=>requestLeave(()=>{setBranch(next);setDateRequest(undefined);})} items={branches.map(b=>({value:b.branch_id,label:b.branch_name}))}/> : null}
-        {q.isPending ? (
-          <LoadingState />
-        ) : q.error ? (
-          <ErrorState
-            message={errorText(q.error, t("Unable to load. Try again."))}
-            onRetry={() => void q.refetch()}
-          />
-        ) : branchQuery.isFetching && !branchQuery.data && permits(org,["VIEW_BRANCHES"]) ? <LoadingState/> : branchQuery.isError && permits(org,["VIEW_BRANCHES"]) ? <ErrorState message={errorText(branchQuery.error,t("Unable to load. Try again."))} onRetry={()=>void branchQuery.refetch()}/> : canEdit && branch && q.data ? (
+        {q.error && !loadError ? <ErrorState message={errorText(q.error, t("Unable to load. Try again."))} onRetry={() => void q.refetch()} /> : null}
+        {branchQuery.isError && !loadError && permits(org, ["VIEW_BRANCHES"]) ? <ErrorState message={errorText(branchQuery.error, t("Unable to load. Try again."))} onRetry={() => void branchQuery.refetch()} /> : null}
+        {q.isPending ? <LoadingState /> : !q.data ? null : canEdit && branch ? (
           <WeekEditor
             key={branch}
             inline
+            disabled={unavailable}
             workerId={worker.id}
             branchId={branch}
             blocks={blocks}
@@ -128,6 +142,9 @@ export function WorkerSchedules({
           workerId={worker.id}
           branchId={branch}
           dateRequest={dateRequest}
+          disabled={unavailable}
+          loadError={readError}
+          retry={recover}
           entries={q.data.exceptions.filter(
             (e) => !e.branch_id || e.branch_id === branch,
           )}
@@ -141,6 +158,7 @@ function WeekEditor({
   workerId,
   branchId,
   inline = false,
+  disabled = false,
   onDatePress,
   blocks,
   exceptions = [],
@@ -151,6 +169,7 @@ function WeekEditor({
   workerId: string;
   branchId: string;
   inline?: boolean;
+  disabled?: boolean;
   onDatePress?: (date: string) => void;
   blocks: ScheduleBlock[];
   exceptions?: ScheduleException[];
@@ -175,7 +194,7 @@ function WeekEditor({
     [from, setFrom] = useState(blocks[0]?.effective_from?.slice(0, 10) ?? ""),
     [to, setTo] = useState(blocks[0]?.effective_to?.slice(0, 10) ?? ""),
     [confirmed, setConfirmed] = useState(false);
-  const locked = action.busy || action.uncertain;
+  const locked = disabled || action.busy || action.uncertain;
   const valid =
     Object.entries(week).every(([day, ranges]) => {
       const sorted = [...ranges].sort((a, b) => a.start.localeCompare(b.start));
@@ -213,7 +232,7 @@ function WeekEditor({
           setWeek(next);
           setConfirmed(false);
         }}
-        onDatePress={onDatePress}
+        onDatePress={locked ? undefined : onDatePress}
       />
       <DateField
         label={t("Effective from (optional)")}
@@ -264,7 +283,7 @@ function WeekEditor({
         loading={action.busy}
         disabled={!valid || !confirmed || locked}
         onPress={() =>
-          void action
+          !locked && void action
             .run(async () => {
               const latest = (
                 await api.get<WorkerSchedule>(
@@ -362,12 +381,18 @@ function ScheduleExceptions({
   branchId,
   dateRequest,
   entries,
+  disabled = false,
+  loadError,
+  retry,
   reload,
 }: {
   workerId?: string;
   dateRequest?: { date: string; key: number };
   branchId: string;
   entries: Exception[];
+  loadError?: string;
+  retry?: () => void;
+  disabled?: boolean;
   reload: () => Promise<unknown>;
 }) {
   const t = useT(),
@@ -378,7 +403,7 @@ function ScheduleExceptions({
     permission = workerId ? "MANAGE_SCHEDULES" : "UPDATE_BRANCH",
     url = `/orgs/${org.id}/${workerId ? `workers/${workerId}` : `branches/${branchId}`}/exceptions`,
     canEdit =
-      permits(org, [permission]) &&
+      !disabled && permits(org, [permission]) &&
       (org.branch_scope === null || org.branch_scope.includes(branchId));
   const {colors}=useTheme(),locale=usePreferences(s=>s.locale);
   const dateLabel=(value:string, yearly = false)=>new Date(value.slice(0,10)+"T12:00:00").toLocaleDateString(locale,{month:"short",day:"numeric",...(yearly ? {} : { year: "numeric" as const })});
@@ -408,6 +433,8 @@ function ScheduleExceptions({
           <FormSheet
             key={open === "add" ? "add" : open.id}
             inline={open === "add"}
+            disabled={disabled}
+            summary={loadError ? <ErrorState message={loadError} onRetry={() => retry?.()} /> : undefined}
             submitLabel={open === "add" ? "Add" : undefined}
             requireConfirmation={open !== "add"}
             fieldUpdates={open === "add" && dateRequest ? { key: dateRequest.key, values: { start_date: dateRequest.date, end_date: dateRequest.date } } : undefined}
@@ -498,6 +525,7 @@ function ScheduleExceptions({
             }
             onClose={() => setOpen(null)}
             write={async (v) => {
+              if (disabled) throw new LocalValidationError(t("Unable to load. Try again."));
               const current = useOrganization.getState().organization;
               if (!current || current.id !== org.id || !permits(current, [permission]) ||
                   (current.branch_scope !== null && (!current.branch_scope.includes(branchId) ||

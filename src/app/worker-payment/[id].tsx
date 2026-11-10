@@ -1,3 +1,4 @@
+import { isAxiosError } from "axios";
 import { LoadingState } from "../../components/LoadingState";
 import { router, useLocalSearchParams } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
@@ -24,11 +25,14 @@ function Details() {
   const userId = useSession((s) => s.user?.id);
   const validDate = /^\d{4}-\d{2}-\d{2}$/.test(date ?? "");
   const q = useQuery({
-    queryKey: ["worker", worker.id, userId, "bookings", date, worker.worker_id],
+    queryKey: ["worker", worker.id, userId, "bookings", date, worker.worker_id, { branches: worker.branches.map((branch) => branch.id).sort(), permissions: [...worker.permissions].sort() }],
     enabled: validDate,
     queryFn: ({ signal }) => fetchWorkerBookings(worker.id, { date }, signal),
   });
-  const booking = q.data?.find((b) => b.id === id);
+  const readStatus = isAxiosError(q.error) ? q.error.response?.status : undefined;
+  const booking = [401, 403, 404].includes(readStatus ?? 0)
+    ? undefined
+    : q.data?.find((b) => b.id === id);
   const allowed = worker.permissions.some((p) =>
     ["RECORD_OWN_PAYMENT", "SEND_OWN_PAYMENT_LINK"].includes(p),
   );

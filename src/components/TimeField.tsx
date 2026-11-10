@@ -26,6 +26,7 @@ export function TimeField({
     { colors, dark } = useTheme(),
     t = useT(),
     locale = usePreferences((s) => s.locale);
+  if (disabled && open) setOpen(false);
   // Wall-clock input: never convert branch hours through a device/UTC offset.
   const parts = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value);
   const date = new Date(

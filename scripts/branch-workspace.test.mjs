@@ -156,7 +156,7 @@ function workspace({ canEdit = true, width = 390 } = {}) {
     URL,
     require: (k) => deps[k],
   });
-  const render = () => {
+  const render = (extra = {}) => {
     index = 0;
     refIndex = 0;
     return nodes(
@@ -164,6 +164,7 @@ function workspace({ canEdit = true, width = 390 } = {}) {
         branch,
         defaults: branch.org_policy_defaults,
         reload: async () => {},
+        ...extra,
       }),
     );
   };
@@ -285,4 +286,48 @@ test("branch status remains part of the validated save payload", () => {
   assert.equal(model.branchPayload(draft).is_active, true);
   draft.is_active = false;
   assert.equal(model.branchPayload(draft).is_active, false);
+});
+
+
+test("branch edit alias admits branch viewers to the existing read-only editor", () => {
+  const route = load("src/app/branch/edit/[id].tsx", {
+    "react/jsx-runtime": { jsx, jsxs: jsx },
+    "expo-router": { useLocalSearchParams: () => ({ id: "branch-a" }) },
+    "../../../components/OrganizationGate": { OrganizationGate: "OrganizationGate" },
+    "../../../components/BranchEditor": { BranchEditor: "BranchEditor" },
+  });
+  const tree = route.default();
+  assert.equal(tree.type, "OrganizationGate");
+  assert.deepEqual(Array.from(tree.props.permissions), ["VIEW_BRANCHES"]);
+  assert.equal(tree.props.children.type, "BranchEditor");
+  assert.equal(tree.props.children.props.id, "branch-a");
+});
+
+test("branch cached GET failure preserves draft and locks save until recovery", async () => {
+  const f = workspace();
+  f.render().find(n => n.type === "Field" && n.props.label === "Branch name").props.onChangeText("Unsaved branch name");
+  let n = f.render({ loadError: "Offline", retry() {} });
+  assert.equal(n.find(n => n.type === "Field" && n.props.label === "Branch name").props.value, "Unsaved branch name");
+  assert.equal(n.find(n => n.type === "Field" && n.props.label === "Branch name").props.editable, false);
+  assert.ok(n.some(n => n.type === "ErrorState"));
+  n.find(n => n.props.label === "Save changes").props.onPress();
+  await Promise.resolve();
+  assert.equal(f.events.length, 0);
+  n = f.render();
+  assert.equal(n.find(n => n.type === "Field" && n.props.label === "Branch name").props.value, "Unsaved branch name");
+  assert.equal(n.find(n => n.type === "Field" && n.props.label === "Branch name").props.editable, true);
+});
+
+test("Details and Policies share the branch draft without asking to discard it", () => {
+  const f = workspace();
+  f.field("Branch name").props.onChangeText("Unsaved location");
+  f.block();
+  f.render().find(n => n.type === "Tabs").props.onChange("policies");
+  assert.equal(f.render().find(n => n.type === "Tabs").props.value, "policies");
+  f.render().find(n => n.type === "Tabs").props.onChange("details");
+  assert.equal(f.field("Branch name").props.value, "Unsaved location");
+  assert.equal(f.button("Save changes").props.disabled, false);
+  f.render().find(n => n.type === "Tabs").props.onChange("hours");
+  assert.equal(f.render().find(n => n.type === "Tabs").props.value, "details");
+  assert.equal(f.events.length, 0);
 });

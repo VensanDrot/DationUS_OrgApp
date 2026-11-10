@@ -1,3 +1,5 @@
+import { usePaginatedQuery } from "../hooks/usePaginatedQuery";
+import { LoadingState } from "./LoadingState";
 import { SheetPresence } from "./SheetPresence";
 import { View } from "react-native";
 import { Plus } from "lucide-react-native";
@@ -21,9 +23,13 @@ import type { EffectiveServiceAddon } from "../types/service.types";
 export function BookingExtras({
   booking: b,
   inline = false,
+  bookingBlocked = false,
+  bookingError,
 }: {
   booking: BookingDetail;
   inline?: boolean;
+  bookingBlocked?: boolean;
+  bookingError?: string;
 }) {
   const Container = inline ? View : Card;
   const { colors } = useTheme();
@@ -36,7 +42,8 @@ export function BookingExtras({
     [reason, setReason] = useState(""),
     [confirmed, setConfirmed] = useState(false),
     [closing, setClosing] = useState(false),
-    [conflict, setConflict] = useState(false);
+    [conflict, setConflict] = useState(false),
+    [overrideError, setOverrideError] = useState(false);
   const addons = useQuery({
     queryKey: ["org", org.id, "booking-addons", b.id],
     enabled: open && permits(org, ["VIEW_SERVICES"]),
@@ -67,7 +74,7 @@ export function BookingExtras({
         <Container style={{ gap: 12, ...(inline ? { borderTopWidth: 1, borderColor: colors.border, paddingTop: 16 } : {}) }}>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
             <Muted style={{ fontSize: 12, fontFamily: fonts.semibold, textTransform: "uppercase", flex: 1 }}>{t("Selected add-ons")}</Muted>
-            {canAdd ? <Button size="sm" variant="outline" label={t("Add extras")} leading={<Plus size={16} color={colors.text} />} onPress={() => setOpen(true)} /> : null}
+            {canAdd ? <Button size="sm" variant="outline" label={t("Add extras")} disabled={bookingBlocked} leading={<Plus size={16} color={colors.text} />} onPress={() => { if (bookingBlocked) return; setIds([]); setReason(""); setConfirmed(false); setClosing(false); setConflict(false); setOverrideError(false); action.clearError(); setOpen(true); }} /> : null}
           </View>
           {!b.addons.length ? <Muted>{t("No extras selected.")}</Muted> : null}
           {b.addons.map((a) => (
@@ -87,19 +94,28 @@ export function BookingExtras({
           busy={action.busy}
           onClose={() => setOpen(false)}
         >
+          <Label>{b.customer_name_snapshot} · {b.service_name_snapshot}</Label>
+          <Label>{t("Choose what the customer wants to add.")}</Label>
+          {bookingError ? <Label accessibilityRole="alert" style={{color: colors.danger}}>{bookingError}</Label> : null}
           <Muted>
             {t(
               "The appointment length and balance update immediately. Payments already collected are kept, and no card is charged automatically.",
             )}
           </Muted>
-          {addons.error ? (
-            <Label>
-              {errorText(addons.error, t("Unable to load. Try again."))}
-            </Label>
+          <Label>{t("Available extras")}</Label>
+          {addons.isPending ? <LoadingState rows={2} /> : addons.error ? (
+            <>
+              <Label accessibilityRole="alert">
+                {errorText(addons.error, t("Extras could not be loaded. Try again."))}
+              </Label>
+              <Button secondary label={t("Retry")} loading={addons.isFetching} onPress={() => void addons.refetch()} />
+            </>
+          ) : options.length === 0 ? (
+            <Muted>{t("No other extras are currently available for this team member and location.")}</Muted>
           ) : null}
-          {options.map((a) => (
+          {!addons.error && options.map((a) => (
+            <View key={a.id} style={{ gap: 4 }}>
             <CheckField
-              key={a.id}
               label={`${a.name} · ${a.duration_minutes} ${t("minutes")} · ${money(a.price_cents)}`}
               value={ids.includes(a.id)}
               onChange={(yes) => {
@@ -109,47 +125,58 @@ export function BookingExtras({
                     : current.filter((id) => id !== a.id),
                 );
                 setConfirmed(false);
+                setClosing(false);
+                setConflict(false);
+                setOverrideError(false);
+                action.clearError();
               }}
-              disabled={action.busy || action.uncertain}
+              disabled={bookingBlocked || action.busy || action.uncertain || addons.isFetching}
             />
+            {a.description ? <Muted>{a.description}</Muted> : null}
+            </View>
           ))}
+          {selected.length > 0 && !addons.error ? <>
           <Label>
-            {t("Added duration")}:{" "}
-            {selected.reduce((n, a) => n + a.duration_minutes, 0)}{" "}
-            {t("minutes")}
+            {t("+{{minutes}} min · {{total}} min total", {
+              minutes: selected.reduce((n, a) => n + a.duration_minutes, 0),
+              total: b.duration_minutes + selected.reduce((n, a) => n + a.duration_minutes, 0),
+            })}
           </Label>
           <Label>
             {t("Added price")}:{" "}
             {money(selected.reduce((n, a) => n + a.price_cents, 0))}
           </Label>
+          </> : null}
           <Field
-            label={t("Reason")}
+            label={t("Reason for adding extras")}
+            required
+            multiline
+            editable={!bookingBlocked && !action.busy && !action.uncertain}
             value={reason}
             onChangeText={setReason}
             maxLength={500}
           />
-          <CheckField
-            label={t("Allow extending beyond closing hours")}
-            value={closing}
-            onChange={setClosing}
-          />
-          <CheckField
-            label={t("Allow overlapping this customer's other bookings")}
-            value={conflict}
-            onChange={setConflict}
-          />
+          {(closing || conflict) && selected.length > 0 ? (
+            <Card style={{ borderColor: colors.warning }}>
+              {closing ? <Label accessibilityRole="alert">{t("These extras extend the appointment beyond closing. Confirm the override to continue.")}</Label> : null}
+              {conflict ? <Label accessibilityRole="alert">{t("The longer appointment overlaps another booking for this customer. Confirm the override to continue.")}</Label> : null}
+              <Muted>{t("Select “Add with override” to record this decision in audit history.")}</Muted>
+            </Card>
+          ) : null}
           <CheckField
             label={t(
               "I confirm these extras and the updated duration and price.",
             )}
             value={confirmed}
             onChange={setConfirmed}
+            disabled={bookingBlocked || action.busy || action.uncertain || addons.isFetching || !!addons.error || !selected.length}
           />
-          <ActionFeedback action={action} />
+          <ActionFeedback action={{ ...action, error: overrideError ? "" : action.error }} recoveryMessage={t("We could not confirm whether the extras were saved. Refresh and review the booking's selected extras. Before making another change, leave this booking page and open it again. Do not repeat extras already recorded.")} />
           <Button
-            label={t("Add extras")}
+            label={t(closing || conflict ? "Add with override" : "Add extras")}
             loading={action.busy}
             disabled={
+              bookingBlocked ||
               !confirmed ||
               !selected.length ||
               reason.trim().length < 3 ||
@@ -157,7 +184,8 @@ export function BookingExtras({
               addons.isFetching ||
               !!addons.error
             }
-            onPress={() =>
+            onPress={() => {
+              if (bookingBlocked) return;
               void action
                 .run(() =>
                   api.post(`/orgs/${org.id}/bookings/${b.id}/addons`, {
@@ -167,6 +195,11 @@ export function BookingExtras({
                     allow_closing_override: closing,
                     allow_customer_conflict: conflict,
                     override_reason: closing || conflict ? reason.trim() : null,
+                  }).catch((error) => {
+                    setOverrideError(["CLOSING_OVERRIDE_REQUIRED", "CUSTOMER_CONFLICT"].includes(error?.response?.data?.code));
+                    if (error?.response?.data?.code === "CLOSING_OVERRIDE_REQUIRED") setClosing(true);
+                    if (error?.response?.data?.code === "CUSTOMER_CONFLICT") setConflict(true);
+                    throw error;
                   }),
                 )
                 .then((result) => {
@@ -175,9 +208,10 @@ export function BookingExtras({
                     setIds([]);
                     setConfirmed(false);
                   }
-                })
-            }
+                });
+            }}
           />
+          <Button secondary label={t("Cancel")} disabled={action.busy} onPress={() => setOpen(false)} />
         </Sheet>
       ) : null}</SheetPresence>
       {!inline ? (
@@ -215,7 +249,7 @@ export function BookingIntake({ bookingId }: { bookingId: string }) {
         )
       ).data,
   });
-  const answers = useQuery({
+  const answers = usePaginatedQuery({
     queryKey: ["org", org.id, "intake-answers", bookingId, page],
     enabled: open && canView,
     gcTime: 0,
@@ -232,7 +266,7 @@ export function BookingIntake({ bookingId }: { bookingId: string }) {
           } | null;
         }>(base + "/intake", { params: { page }, signal })
       ).data,
-  });
+  }, page, setPage, ["org", org.id, "intake-answers", bookingId]);
   if (status.data?.status === "NOT_REQUIRED") return null;
   return (
     <Card>
@@ -308,10 +342,10 @@ export function BookingIntake({ bookingId }: { bookingId: string }) {
             </Card>
           ))}
           <Pagination
-            page={page}
-            hasMore={page * 10 < answers.data.total}
+            page={answers.displayPage}
+            hasMore={answers.displayPage * 10 < answers.data.total}
             busy={answers.isFetching}
-            onChange={setPage}
+            onChange={answers.changePage}
             onRefresh={() => void answers.refetch()}
           />
           {page === 1 &&

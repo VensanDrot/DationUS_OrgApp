@@ -18,7 +18,8 @@ export function CustomerContactRows({
 }) {
   const t = useT(),
     { colors } = useTheme(),
-    { fontScale } = useWindowDimensions();
+    { width, fontScale } = useWindowDimensions();
+  const stacked = width < 640 || fontScale > 1.4;
   const update = (index: number, patch: Partial<ContactDraft>) =>
     onChange(rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
   return (
@@ -56,12 +57,13 @@ export function CustomerContactRows({
           <View
             key={index}
             style={{
-              flexDirection: fontScale > 1.4 ? "column" : "row",
+              flexDirection: "row",
+              flexWrap: stacked ? "wrap" : "nowrap",
               alignItems: "center",
               gap: 8,
             }}
           >
-            <View style={{ flex: fontScale > 1.4 ? undefined : 1, minWidth: 0, alignSelf: "stretch" }}>
+            <View style={{ flex: stacked ? undefined : 1, width: stacked ? "100%" : undefined, minWidth: 0, alignSelf: "stretch" }}>
               <Field
                 hideLabel
                 label={`${t(kind === "emails" ? "Email" : "Phone")} ${index + 1}`}
@@ -70,6 +72,8 @@ export function CustomerContactRows({
                   kind === "emails" ? "maria@example.com" : "(555) 013-4000"
                 }
                 autoCapitalize="none"
+                autoCorrect={false}
+                spellCheck={false}
                 keyboardType={kind === "emails" ? "email-address" : "phone-pad"}
                 maxLength={kind === "emails" ? 255 : 20}
                 editable={!disabled}
@@ -78,7 +82,9 @@ export function CustomerContactRows({
             </View>
             <View
               style={{
-                width: fontScale > 1.4 ? "100%" : 112,
+                width: stacked ? undefined : 112,
+                flex: stacked ? 1 : undefined,
+                minWidth: 0,
               }}
             >
               <Field
@@ -103,7 +109,7 @@ export function CustomerContactRows({
                   )
                 }
                 style={{
-                  width: 40,
+                  width: 44,
                   minHeight: 44,
                   borderRadius: 12,
                   backgroundColor: row.primary ? colors["warning-subtle"] : "transparent",
@@ -129,13 +135,13 @@ export function CustomerContactRows({
                   onChange(next);
                 }}
                 style={{
-                  width: 40,
+                  width: 44,
                   minHeight: 44,
                   alignItems: "center",
                   justifyContent: "center",
                 }}
               >
-                <Trash2 size={16} color={colors["text-subtle"]} />
+                <Trash2 size={18} color={colors["text-muted"]} />
               </Pressable>
             </View>
           </View>

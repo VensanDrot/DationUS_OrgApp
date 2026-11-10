@@ -1,3 +1,4 @@
+import { usePaginatedQuery } from "../hooks/usePaginatedQuery";
 import { View, Pressable } from "react-native";
 import {
   CalendarDays,
@@ -23,7 +24,8 @@ import {
 } from "../components/PageElements";
 import { Pagination } from "../components/ListControls";
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { requestLeave } from "../lib/unsavedChanges";
+import { useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { OrganizationGate } from "../components/OrganizationGate";
 import { Screen, Card, Label, Muted, Button } from "../components/ui";
@@ -57,7 +59,7 @@ function Classes() {
     params.view === "programs" ? "programs" : "sessions",
   );
   const programs = tab === "programs" && permits(org, ["VIEW_SERVICES"]);
-  const q = useQuery({
+  const q = usePaginatedQuery({
     enabled: tab === "sessions" && view === "list",
     queryKey: ["org", org.id, user.id, "classes", page],
     queryFn: async ({ signal }) =>
@@ -71,7 +73,9 @@ function Classes() {
           signal,
         })
       ).data,
-  });
+  }, page, setPage, ["org", org.id, user.id, "classes"]);
+  const status = (q.error as { response?: { status?: number } } | null)?.response?.status;
+  const visible = status !== 401 && status !== 403;
   return (
     <Screen
       refreshing={q.isRefetching}
@@ -109,7 +113,7 @@ function Classes() {
       (permits(org, ["VIEW_SERVICES"]) || permits(org, ["VIEW_BILLING"])) ? (
         <Tabs
           value={tab}
-          onChange={setTab}
+          onChange={(value) => requestLeave(() => setTab(value))}
           items={[
             {
               value: "sessions",
@@ -218,11 +222,12 @@ function Classes() {
                   }}
                 />
               ) : null}
-              {q.data?.items.map((s) => (
+              {visible ? q.data?.items.map((s) => (
                 <Pressable
                   key={s.id}
                   accessibilityRole="button"
-                  onPress={() =>
+                  disabled={!!q.error}
+                  onPress={() => !q.error &&
                     router.push({
                       pathname: "/class/[id]",
                       params: { id: s.id },
@@ -284,15 +289,15 @@ function Classes() {
                     </View>
                   </Card>
                 </Pressable>
-              ))}
-              {q.data && !q.data.items.length ? (
+              )) : null}
+              {!q.error && q.data && !q.data.items.length ? (
                 <EmptyState title={t("No classes found.")} />
               ) : null}
               <Pagination
-                page={page}
-                hasMore={!!q.data && page * q.data.page_size < q.data.total}
+                page={q.displayPage}
+                hasMore={!!q.data && q.displayPage * q.data.page_size < q.data.total}
                 busy={q.isFetching}
-                onChange={setPage}
+                onChange={q.changePage}
                 onRefresh={() => {
                   refresh();
                 }}
