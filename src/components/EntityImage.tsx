@@ -274,7 +274,7 @@ export function EntityImage({
               }
               label={t(
                 organizationStyle ? (imageUrl || selected ? "Change logo" : "Upload logo") : accountStyle
-                  ? "Change photo"
+                  ? imageUrl || selected ? "Change photo" : "Add photo"
                   : selected || imageUrl
                     ? "Choose another image"
                     : galleryStyle

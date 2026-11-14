@@ -131,7 +131,7 @@ export function PushNotificationSettings() {
       {!pushConfigured() ? (
         <Muted>
           {t(
-            "Phone notifications will be available after app setup is complete.",
+            "Phone notifications need to be enabled by Dation for this app version. Your in-app inbox still works.",
           )}
         </Muted>
       ) : (

@@ -60,7 +60,7 @@ export default function Organizations() {
         query.data?.worker_orgs.length ? (
         <LoadingState />
       ) : (
-        <EmptyState title={t("No organizations available.")}>
+        <EmptyState title={t("You do not have an organization yet.")}>
           <Button
             label={t("Create organization")}
             onPress={() => router.push("/create-organization")}

@@ -300,3 +300,20 @@ test('changed settings deep links request permission to leave drafts and do not 
   render('unknown','social');assert.equal(pending,undefined);
   render('general','social');pending();assert.deepEqual(changes,['general']);
 });
+
+test("disabled solid buttons stay legible without translucent label blending",()=>{
+ const tree=ui.Button({label:"Create organization",disabled:true,onPress(){}});
+ const button=tree.props.children;
+ assert.equal(button.props.accessibilityState.disabled,true);
+ const style=button.props.style({pressed:false})[1];
+ assert.equal(style.opacity,1);assert.equal(style.backgroundColor,colors["surface-soft"]);
+ const label=button.props.children.find(child=>child?.props?.children==="Create organization");
+ assert.equal(label.props.style.color,colors.text);
+ const tokens=JSON.parse(readFileSync("src/design/tokens.json","utf8"));
+ const luminance=hex=>{const rgb=hex.slice(1).match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);return rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722};
+ for(const palette of [tokens.light,tokens.dark]){const a=luminance(palette.text),b=luminance(palette['surface-soft']);assert.ok((Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5)}
+});
+test("email and URL fields disable autocorrect and spell checking by default",()=>{
+ const {Field}=load("src/components/Field.tsx",{react:{useState:v=>[v,()=>{}]},'react/jsx-runtime':{jsx,jsxs:jsx},'react-native':{TextInput:'TextInput',View:'View'},'./ui':{Label:'Label'},'../design/theme':theme});
+ for(const keyboardType of ['email-address','url']){const input=descendants(Field({label:'Contact',keyboardType})).find(n=>n.type==='TextInput');assert.equal(input.props.autoCorrect,false);assert.equal(input.props.spellCheck,false)}
+});

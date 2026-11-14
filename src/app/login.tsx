@@ -226,7 +226,7 @@ export default function Login() {
             <Field
               label={t("Password")}
               hideLabel
-              placeholder="••••••••"
+              placeholder={t("Enter your password")}
               value={password}
               onChangeText={(v) => {
                 setPassword(v);

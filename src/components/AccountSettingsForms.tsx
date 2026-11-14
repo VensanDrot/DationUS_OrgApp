@@ -201,7 +201,7 @@ export function AccountPhones({ userId }: {
                 }
             }}/></> : null}
     {adding ? <>
-      <Field label={t("US phone number (+1)")} placeholder="555-000-1234" value={formatPhoneDigits(digits)} onChangeText={v => setDigits(normalizeUSPhoneInput(v))} keyboardType="phone-pad" editable={!locked}/>
+      <Field autoFocus helperText={t("Enter all 10 digits to add this number.")} label={t("US phone number (+1)")} placeholder="555-000-1234" value={formatPhoneDigits(digits)} onChangeText={v => setDigits(normalizeUSPhoneInput(v))} keyboardType="phone-pad" editable={!locked}/>
       <View style={{ flexDirection: "row", gap: 8 }}><Button label={t("Add")} disabled={locked || !/^\d{10}$/.test(digits)} loading={busy} onPress={() => void run(() => api.post("/auth/me/phones", phoneRequest(digits)))}/><Button variant="outline" label={t("Cancel")} disabled={busy} onPress={() => { setAdding(false); setDigits(""); }}/></View>
     </> : null}
   </Card>

@@ -1,9 +1,11 @@
+import { ScreenFooter } from "../components/ScreenFooter";
+import { organizationBusinessErrors, organizationSlugError, organizationServerErrors, type OrganizationErrors } from "../lib/organizationValidation";
 import { create as axiosCreate } from "axios";
 import { pickImage, type SelectedImage } from "../lib/pickImage";
 import { imageUpload, type UploadTicket } from "../lib/imageUpload";
 import { ResponsiveFields } from "../components/ResponsiveFields";
 import { useEffect, useRef, useState } from "react";
-import { Image, View } from "react-native";
+import { Image, View, type TextInput } from "react-native";
 import { router, Redirect, type Href } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Screen, Card, Title, Muted, Label, Button } from "../components/ui";
@@ -64,6 +66,7 @@ function Form() {
     } | null>(null),
     [message, setMessage] = useState(""),
     [opening, setOpening] = useState(false);
+  const [openingTarget,setOpeningTarget]=useState<Href|null>(null);
   const legal = useQuery({
     queryKey: ["legal-versions"],
     queryFn: async () =>
@@ -77,6 +80,16 @@ function Form() {
   const legalVersion = legal.data
     ? JSON.stringify([legal.data.terms.version, legal.data.privacy.version])
     : "";
+  const [fieldErrors, setFieldErrors] = useState<OrganizationErrors>({});
+  const inputs=useRef<Record<string,TextInput|null>>({});
+  const [focusField,setFocusField]=useState<{key:string}|null>(null);
+  useEffect(()=>{if(focusField)inputs.current[focusField.key]?.focus();},[focusField]);
+  function showErrors(errors:OrganizationErrors) {
+    setFieldErrors(errors);
+    setStep(errors.company_name||errors.email||errors.phone||errors.website?0:1);
+    const key=Object.entries(errors).find(([,value])=>value)?.[0];
+    setFocusField(key?{key}:null);
+  }
   const accepted = !legal.isError && !!legalVersion && acceptedVersion === legalVersion;
   const create = useMutation({
     mutationFn: async () => {
@@ -84,6 +97,10 @@ function Form() {
         throw new Error(
           t("Accept the Terms of Use and Privacy Policy to continue."),
         );
+      const invalid = organizationBusinessErrors(form);
+      const slugError=organizationSlugError(form.slug);
+      if(slugError)invalid.slug=slugError;
+      if(Object.keys(invalid).length) { showErrors(invalid); throw new Error(t("Check the highlighted fields.")); }
       const { custom_business_field, ...body } = form;
       return (
         await api.post<{ id: string; company_name: string }>("/orgs", {
@@ -140,9 +157,10 @@ function Form() {
     onSettled: () => {
       flight.current = false;
     },
-    onError: () => {
-      setAcceptedVersion("");
-      void legal.refetch();
+    onError: (error) => {
+      const {fields,policyChanged}=organizationServerErrors(error);
+      if(Object.keys(fields).length) { showErrors(fields); }
+      if(policyChanged) { setAcceptedVersion(""); void legal.refetch(); }
     },
   });
   const [checking, setChecking] = useState(false);
@@ -156,13 +174,19 @@ function Form() {
   const update = (key: keyof typeof empty, value: string) => {
     setForm((old) => ({ ...old, [key]: value }));
     setReview(false);
+    setFieldErrors(old=>({...old,[key]:undefined}));
+    create.reset();
   };
   const next = async () => {
     setMessage("");
     if (step === 0) {
-      if (form.company_name.trim()) setStep(1);
+      const errors=organizationBusinessErrors(form);
+      if(Object.keys(errors).length)showErrors(errors);
+      else { setFieldErrors({}); setStep(1); }
       return;
     }
+    const invalidSlug=organizationSlugError(form.slug);
+    if(invalidSlug) { showErrors({slug:invalidSlug}); return; }
     setChecking(true);
     try {
       const { data } = await api.get<{ available: boolean }>(
@@ -170,10 +194,9 @@ function Form() {
         { params: { slug: form.slug } },
       );
       if (!data.available) {
-        setMessage(t("Already taken"));
+        showErrors({slug:"Already taken"});
         return;
       }
-      setReview(false);
       setStep(2);
     } catch (e) {
       setMessage(errorText(e, t("Unable to load. Try again.")));
@@ -187,6 +210,7 @@ function Form() {
     const valid = () => mounted.current && useSession.getState().user?.id === actor &&
       !useSession.getState().user?.legal?.acceptance_required;
     setOpening(true);
+    setOpeningTarget(destination);
     setMessage("");
     try {
       const { data } = await api.get<{
@@ -203,7 +227,7 @@ function Form() {
       if (valid()) setMessage(errorText(e, t("Unable to load. Try again.")));
     } finally {
       openFlight.current = false;
-      if (mounted.current) setOpening(false);
+      if (mounted.current) { setOpening(false); setOpeningTarget(null); }
     }
   };
   if (created)
@@ -221,6 +245,7 @@ function Form() {
         <Button
           variant="outline"
           label={t("Add organization logo")}
+          loading={opening && typeof openingTarget === "object" && openingTarget?.pathname === "/organization-settings" && openingTarget.params?.tab === "general"}
           disabled={opening || create.isPending}
           onPress={() =>
             void open({
@@ -231,12 +256,15 @@ function Form() {
         />
         <Button
           label={t("Add first branch")}
+          loading={opening && openingTarget === "/branch/new"}
           disabled={opening || create.isPending}
           onPress={() => void open("/branch/new")}
         />
         <Button
           label={t("Set up payments & tax")}
-          loading={opening}
+          variant="outline"
+          disabled={opening || create.isPending}
+          loading={opening && typeof openingTarget === "object" && openingTarget?.pathname === "/organization-settings" && openingTarget.params?.tab === "payments"}
           onPress={() =>
             void open({
               pathname: "/organization-settings",
@@ -247,6 +275,7 @@ function Form() {
         <Button
           variant="outline"
           label={t("Skip for now and open dashboard")}
+          loading={opening && openingTarget === "/dashboard"}
           disabled={opening || create.isPending}
           onPress={() => void open("/dashboard")}
         />
@@ -255,6 +284,7 @@ function Form() {
     );
   return (
     <Screen maxWidth={768}>
+      <Button variant="ghost" label={t(step>0?"Back":"Back to workspace")} disabled={create.isPending||checking||picking} onPress={()=>{if(step>0)setStep(step-1);else if(router.canGoBack())router.back();else router.replace("/organizations");}} />
       <PageHeader
         title={t(
           access.organizations.length
@@ -266,7 +296,7 @@ function Form() {
         )}
       />
       <View style={{ flexDirection: "row", gap: 12 }}>
-        {["Business", "Booking details", "Review"].map((label, i) => (
+        {["Business", "Web address", "Review"].map((label, i) => (
           <View key={label} style={{ flex: 1, gap: 8 }}>
             <View
               style={{
@@ -337,6 +367,10 @@ function Form() {
             <Field
               label={t("Business name")}
               value={form.company_name}
+              inputRef={input=>{inputs.current.company_name=input;}}
+              error={fieldErrors.company_name ? t(fieldErrors.company_name!) : undefined}
+              onBlur={()=>{ const errors=organizationBusinessErrors(form); setFieldErrors(old=>({...old,company_name: errors.company_name})); }}
+              required
               maxLength={255}
               onChangeText={(v) => {
                 setForm({
@@ -353,10 +387,12 @@ function Form() {
                         .slice(0, 50),
                 });
                 setReview(false);
+                setFieldErrors(old=>({...old,company_name:undefined}));
+                create.reset();
               }}
             />
             <OptionPicker
-              label={t("Business type")}
+              label={t("Business type (optional)")}
               value={form.business_field}
               onChange={(v) => update("business_field", v)}
               options={[
@@ -370,7 +406,7 @@ function Form() {
                 "Tattoo & Piercing",
                 "Pet Care",
                 "Other",
-              ].map((value) => ({ value, label: t(value || "Not set") }))}
+              ].map((value) => ({ value, label: t(value || "Select a business type") }))}
             />
             {form.business_field === "Other" && (
               <Field
@@ -383,6 +419,10 @@ function Form() {
             <Field
               label={t("Phone")}
               value={form.phone}
+              inputRef={input=>{inputs.current.phone=input;}}
+              error={fieldErrors.phone ? t(fieldErrors.phone!) : undefined}
+              onBlur={()=>{ const errors=organizationBusinessErrors(form); setFieldErrors(old=>({...old,phone: errors.phone})); }}
+              helperText={t("Optional")}
               keyboardType="phone-pad"
               maxLength={20}
               onChangeText={(v) => update("phone", v)}
@@ -390,6 +430,10 @@ function Form() {
             <Field
               label={t("Business email")}
               value={form.email}
+              inputRef={input=>{inputs.current.email=input;}}
+              error={fieldErrors.email ? t(fieldErrors.email!) : undefined}
+              onBlur={()=>{ const errors=organizationBusinessErrors(form); setFieldErrors(old=>({...old,email: errors.email})); }}
+              helperText={t("Optional")}
               keyboardType="email-address"
               autoCapitalize="none"
               maxLength={255}
@@ -398,6 +442,10 @@ function Form() {
             <Field
               label={t("Website")}
               value={form.website}
+              inputRef={input=>{inputs.current.website=input;}}
+              error={fieldErrors.website ? t(fieldErrors.website!) : undefined}
+              onBlur={()=>{ const errors=organizationBusinessErrors(form); setFieldErrors(old=>({...old,website: errors.website})); }}
+              helperText={t("Optional")}
               keyboardType="url"
               autoCapitalize="none"
               maxLength={255}
@@ -412,7 +460,13 @@ function Form() {
           <Field
             label={t("Subdomain")}
             value={form.slug}
+              inputRef={input=>{inputs.current.slug=input;}}
+            error={fieldErrors.slug ? t(fieldErrors.slug!) : undefined}
+            onBlur={()=>{ setFieldErrors(old=>({...old,slug: organizationSlugError(form.slug)})); }}
+            required
             autoCapitalize="none"
+            autoCorrect={false}
+            spellCheck={false}
             maxLength={50}
             editable={!checking}
             onChangeText={(v) => {
@@ -440,8 +494,8 @@ function Form() {
           {Object.entries(form)
             .filter(([key, v]) => v && key !== "custom_business_field")
             .map(([key, value]) => (
-              <View key={key}>
-                <Muted>
+              <View key={key} style={{flexDirection:"row",alignItems:"flex-start",gap:12}}>
+                <View style={{flex:1,gap:4}}><Muted>
                   {t(
                     (
                       {
@@ -464,7 +518,8 @@ function Form() {
                       : key === "business_field"
                         ? value === "Other" ? form.custom_business_field || t("Other") : t(value)
                         : value}
-                </Label>
+                </Label></View>
+                <Button variant="ghost" label={t("Edit {{field}}", {field:t(({company_name:"Business name",slug:"Public URL",business_field:"Business type",phone:"Phone",website:"Website",email:"Business email",language:"Primary content language"} as Record<string,string>)[key])})} onPress={()=>{setStep(key==="slug"||key==="language"?1:0);}} />
               </View>
             ))}
           <CheckField
@@ -477,12 +532,12 @@ function Form() {
           />
           <View style={{ flexDirection: "row", gap: 8 }}>
             <Button
-              variant="ghost"
+              variant="outline"
               label={t("Terms of Use")}
               onPress={() => router.push("/legal/terms")}
             />
             <Button
-              variant="ghost"
+              variant="outline"
               label={t("Privacy Policy")}
               onPress={() => router.push("/legal/privacy")}
             />
@@ -503,11 +558,12 @@ function Form() {
         </Card>
       )}
       {(message || create.error) && (
-        <Label accessibilityRole="alert">
+        <Label accessibilityRole="alert" style={{color:colors.danger}} >
           {message || errorText(create.error, t("Unable to save. Try again."))}
         </Label>
       )}
-      <View style={{ flexDirection: "row", gap: 12 }}>
+      {step===2 && (!review||!accepted) ? <Muted>{t("Review the details and accept the Terms of Use and Privacy Policy to create your organization.")}</Muted> : null}
+      <ScreenFooter><View style={{ flexDirection: "row", gap: 12 }}>
         {step > 0 && (
           <Button
             variant="outline"
@@ -517,16 +573,13 @@ function Form() {
           />
         )}
         <Button
+          style={{flex:1}}
           label={t(step === 2 ? "Create organization" : "Continue")}
           loading={checking || create.isPending}
           disabled={
             picking ||
             create.isPending ||
-            (step === 2
-              ? !review || !accepted || !legal.data
-              : step === 0
-                ? !form.company_name.trim()
-                : !/^[a-z0-9-]{3,50}$/.test(form.slug))
+            (step === 2 ? !review || !accepted || !legal.data : false)
           }
           onPress={() => {
             if (flight.current || picking) return;
@@ -536,7 +589,7 @@ function Form() {
             } else void next();
           }}
         />
-      </View>
+      </View></ScreenFooter>
     </Screen>
   );
 }

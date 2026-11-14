@@ -406,7 +406,7 @@ function Dashboard() {
           },
           {
             value: "performance",
-            label: t("Team & services"),
+            label: t("Performance"),
             icon: (
               <UsersRound
                 size={16}
@@ -492,6 +492,7 @@ function Dashboard() {
           {errorText(branchData.error, t("Unable to load. Try again."))}
         </Label>
       )}
+      {tab==="overview" && !branchData.isPending && !branchData.error && branchData.data?.branches.length===0 && permits(org,["VIEW_BRANCHES","CREATE_BRANCH"]) ? <Card><Label>{t("Add your first branch")}</Label><Muted>{t("Create a branch to start adding services, staff and bookable times.")}</Muted><Button label={t("Add first branch")} onPress={()=>router.push("/branch/new")} /></Card> : null}
       <TabPanel
         value={`${tab}:${valid ? (failed ? "error" : loading ? "loading" : "ready") : "invalid"}`}
       >

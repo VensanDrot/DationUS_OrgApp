@@ -39,6 +39,7 @@ function AccountPage({ user }: { user: UserProfile }) {
   useRouteTab<AccountTab>(params.tab, ["profile", "phones", "security"], tab, setTab);
   return (
     <Screen maxWidth={672}>
+      <Button variant="ghost" label={t("Back")} onPress={()=>requestLeave(()=>{if(router.canGoBack())router.back();else router.replace("/organizations");})} />
       <PageHeader
         title={t("Account settings")}
         description={t(

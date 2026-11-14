@@ -180,21 +180,16 @@ function harness(path, initialReduced = false) {
     },
   };
 }
-test("tab exits then enters at website timing, leaving the outgoing panel inert", () => {
-  const h = harness("src/components/TabPanel.tsx");
-  const render = (value, children) =>
-    h.render((m) => m.TabPanel({ value, children }));
-  render("a", "First");
-  h.timings.at(-1).finish();
-  let tree = render("b", "Second");
-  assert.equal(tree.props.children, "First");
-  assert.equal(tree.props.pointerEvents, "none");
-  assert.equal(h.timings.at(-1).config.duration, 160);
-  assert.deepEqual([...h.timings.at(-1).config.easing], [0, 0, 0.58, 1]);
-  h.timings.at(-1).finish();
-  tree = render("b", "Second");
-  assert.equal(tree.props.children, "Second");
-  assert.equal(h.timings.at(-1).config.toValue, 1);
+test("tabs show the selected pane immediately without a fully transparent interval", () => {
+  const h=harness("src/components/TabPanel.tsx");
+  const render=(value,children)=>h.render(m=>m.TabPanel({value,children}));
+  render("a","First");h.timings.at(-1).finish();
+  const tree=render("b","Second");
+  assert.equal(tree.props.children,"Second");
+  assert.equal(tree.props.pointerEvents,"auto");
+  assert.ok(tree.props.style.opacity.outputRange.every(value=>value>=0.9));
+  assert.equal(h.timings.at(-1).config.duration,160);
+  assert.deepEqual([...h.timings.at(-1).config.easing],[0,0,0.58,1]);
 });
 test("rapid tab changes render the latest choice, and reduced motion removes the wait", () => {
   const h = harness("src/components/TabPanel.tsx");

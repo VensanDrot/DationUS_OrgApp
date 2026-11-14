@@ -112,7 +112,7 @@ export default function Register() {
                 textTransform: "uppercase",
               }}
             >
-              {t(challenge ? "Step 2 of 3" : "Step 1 of 3")}
+              {t("Account setup")}
             </Label>
           }
           <Title>
@@ -120,7 +120,7 @@ export default function Register() {
           </Title>
           {!challenge ? (
             <Muted>
-              {t("This is your personal account — not your business.")}
+              {t("Use this account to sign in and manage your organizations.")}
             </Muted>
           ) : null}
         </View>
@@ -128,11 +128,7 @@ export default function Register() {
           {challenge ? (
             <>
               <Muted>
-                {t("Check your email for next steps.")}{" "}
-                {email.trim().toLowerCase()}.{" "}
-                {t(
-                  "If you receive a code, enter it below. Already registered? Sign in instead.",
-                )}
+                {t("Check {{email}} for registration instructions. If the email contains a six-digit code, enter it below. Already have an account? Sign in instead.", {email:email.trim().toLowerCase()})}
               </Muted>
               <OtpInput
                 label={t("Verification code")}
@@ -146,9 +142,11 @@ export default function Register() {
             </>
           ) : (
             <>
+              <Muted>{t("Complete the required fields and accept the terms to create your account.")}</Muted>
               <ResponsiveFields>
                 <Field
                   label={t("First name")}
+                  required
                   value={first}
                   onChangeText={setFirst}
                   autoComplete="given-name"
@@ -156,6 +154,7 @@ export default function Register() {
                 />
                 <Field
                   label={t("Last name")}
+                  required
                   value={last}
                   onChangeText={setLast}
                   autoComplete="family-name"
@@ -164,6 +163,7 @@ export default function Register() {
               </ResponsiveFields>
               <Field
                 label={t("Email address")}
+                  required
                 value={email}
                 onChangeText={setEmail}
                 keyboardType="email-address"
@@ -175,6 +175,7 @@ export default function Register() {
                 rules
                 placeholder={t("Min. 8 characters")}
                 label={t("Password")}
+                  required
                 value={password}
                 onChangeText={setPassword}
                 secureTextEntry

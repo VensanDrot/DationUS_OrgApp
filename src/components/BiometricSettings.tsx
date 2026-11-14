@@ -20,7 +20,7 @@ export function BiometricSettings() {
     <Muted>{t("Anyone with biometrics enrolled on this device can sign in to this account. Device access lasts up to 90 days and can be revoked sooner.")}</Muted>
     {!available && !enabled ? <Muted>{t("Set up Face ID or fingerprint in your device settings first.")}</Muted> : null}
     {!available && !enabled ? <Button secondary label={t("Check availability")}
-      disabled={busy} onPress={() => setAvailable(supportsBiometrics())} /> : null}
+      disabled={busy} onPress={() => { const supported=supportsBiometrics(); setAvailable(supported); setMessage(t(supported?"Biometric sign-in is available on this device.":"Biometric sign-in is not available. Check Face ID or fingerprint settings on your device.")); }} /> : null}
     {message ? <Label accessibilityRole="alert">{message}</Label> : null}
     <Button secondary={enabled} label={t(enabled ? "Turn off biometric sign-in" : "Enable biometric sign-in")}
       loading={busy} disabled={!enabled && !available} onPress={async () => {

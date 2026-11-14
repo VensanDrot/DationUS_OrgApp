@@ -349,8 +349,9 @@ export function Button({
     disabled || loading || !["primary", "danger"].includes(kind),
   );
   const solid = kind === "primary" || kind === "danger";
+  const inactiveSolid = disabled && !loading && solid;
   const backgroundColor =
-    kind === "primary"
+    inactiveSolid ? colors["surface-soft"] : kind === "primary"
       ? "#4f46e5"
       : kind === "danger"
         ? "#dc2626"
@@ -381,7 +382,7 @@ export function Button({
               pressed && !solid ? colors["surface-hover"] : backgroundColor,
             borderWidth: kind === "outline" ? 1 : 0,
             borderColor: colors.border,
-            opacity: disabled || loading ? 0.5 : pressed ? 0.9 : 1,
+            opacity: pressed && !disabled && !loading ? 0.9 : 1,
           },
         ]}
       >
@@ -396,7 +397,7 @@ export function Button({
             fontSize: size === "sm" ? 12 : size === "lg" ? 16 : 14,
             lineHeight: 20,
             flexShrink: 1,
-            color: textColor ?? (solid ? "#fff" : colors.text),
+            color: inactiveSolid ? colors.text : textColor ?? (solid ? "#fff" : colors.text),
             textAlign: "center",
           }}
         >

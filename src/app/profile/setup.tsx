@@ -39,9 +39,9 @@ export default function ProfileSetup() {
             letterSpacing: 1.2,
           }}
         >
-          {t("Step 3 of 3")}
+          {t("Account created")}
         </Muted>
-        <Title>{t("Set up your profile")}</Title>
+        <Title>{t("Add a photo (optional)")}</Title>
         <Muted style={{ textAlign: "center" }}>
           {t(
             "Add a profile photo so your team can recognize you. You can change it later in Account settings.",
@@ -61,15 +61,8 @@ export default function ProfileSetup() {
             useSession.setState({ user: data });
         }}
       />
-      <Button label={t("Continue")} disabled={busy} onPress={proceed} />
-      {!user.avatar_url ? (
-        <Button
-          variant="ghost"
-          label={t("Skip for now")}
-          disabled={busy}
-          onPress={proceed}
-        />
-      ) : null}
+      <Muted style={{textAlign:"center"}}>{t(invite ? "Next, review your team invitation." : "Next, create your organization. You can add a photo later.")}</Muted>
+      <Button label={t(invite ? "Continue to invitation" : "Continue to organization setup")} disabled={busy} onPress={proceed} />
     </AuthLayout>
   );
 }
