@@ -250,7 +250,7 @@ function Content({
           </View>
           {canEdit ? (
             <Button
-              variant={s.is_active ? "danger" : "primary"}
+              variant="outline"
               style={{alignSelf: "flex-start"}}
               label={t(s.is_active ? "Deactivate" : "Activate")}
               onPress={() => requestLeave(() => setLifecycle(true))}

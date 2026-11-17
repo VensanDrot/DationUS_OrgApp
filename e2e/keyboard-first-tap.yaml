@@ -1,0 +1,76 @@
+# Requires an English, signed-in local QA account and the software keyboard enabled.
+# Stops at validation/review. Never presses Create organization or saves a branch.
+appId: com.dationus.orgapp
+---
+- openLink: "dation-org:///create-organization"
+- scrollUntilVisible:
+    element:
+      text: "Business name"
+    direction: UP
+- tapOn: "Business name"
+- inputText: "QA first tap checks"
+# Maestro inputText may hide the keyboard. Reopen it and type one native key.
+- tapOn: "Business name"
+# Do not let a hardware-keyboard-only run masquerade as keyboard-open coverage.
+- assertVisible: "space"
+- tapOn: "x"
+- assertVisible: "space"
+- takeScreenshot: keyboard-before-business-continue
+- tapOn:
+    text: "Continue"
+    retryTapIfNoChange: false
+- assertVisible: "Subdomain"
+- tapOn: "Subdomain"
+- eraseText: 60
+- inputText: "qa-first-tap-checks"
+- tapOn: "Subdomain"
+- assertVisible: "space"
+- tapOn: "x"
+- assertVisible: "space"
+- takeScreenshot: keyboard-before-url-continue
+- tapOn:
+    text: "Continue"
+    retryTapIfNoChange: false
+- assertNotVisible: "Subdomain"
+- takeScreenshot: wizard-review-after-one-tap
+# Stress the reported transition without settling delays or tap retries.
+- repeat:
+    times: 3
+    commands:
+      - tapOn:
+          text: "Back"
+          index: 0
+          retryTapIfNoChange: false
+          waitToSettleTimeoutMs: 0
+      - tapOn:
+          text: "Subdomain"
+          retryTapIfNoChange: false
+          waitToSettleTimeoutMs: 0
+      - assertVisible: "space"
+      - tapOn:
+          text: "x"
+          retryTapIfNoChange: false
+          waitToSettleTimeoutMs: 0
+      - tapOn:
+          text: "Continue"
+          retryTapIfNoChange: false
+          waitToSettleTimeoutMs: 0
+      - assertNotVisible: "Subdomain"
+      - takeScreenshot: review-after-single-tap
+- openLink: "dation-org:///branch/new"
+- scrollUntilVisible:
+    element:
+      text: "Branch name"
+    direction: UP
+- tapOn: "Branch name"
+- inputText: "QA first tap branch"
+- tapOn: "Branch name"
+- assertVisible: "space"
+- tapOn: "x"
+- assertVisible: "space"
+- takeScreenshot: keyboard-before-create-branch
+- tapOn:
+    text: "Create branch"
+    retryTapIfNoChange: false
+- assertVisible: "No-show fee.*"
+- takeScreenshot: branch-validation-after-one-tap

@@ -317,3 +317,16 @@ test("email and URL fields disable autocorrect and spell checking by default",()
  const {Field}=load("src/components/Field.tsx",{react:{useState:v=>[v,()=>{}]},'react/jsx-runtime':{jsx,jsxs:jsx},'react-native':{TextInput:'TextInput',View:'View'},'./ui':{Label:'Label'},'../design/theme':theme});
  for(const keyboardType of ['email-address','url']){const input=descendants(Field({label:'Contact',keyboardType})).find(n=>n.type==='TextInput');assert.equal(input.props.autoCorrect,false);assert.equal(input.props.spellCheck,false)}
 });
+
+test('wizard content and its sticky footer allow the first tap while a text field owns the keyboard',()=>{
+ let stateIndex=0;const action=jsx('Action',{label:'Continue'});
+ const screenUI=load('src/components/ui.tsx',{
+  react:{useRef:value=>({current:value}),useState:value=>[stateIndex++===0?action:value,()=>{}],useMemo:fn=>fn(),useEffect(){}},
+  './ScreenFooter':{ScreenFooterContext:{Provider:'FooterProvider'}},'./ScreenDragContext':{ScreenDragContext:{Provider:'Provider'}},
+  'react/jsx-runtime':{jsx,jsxs:jsx},'react-native':rn,'react-native-safe-area-context':{SafeAreaView:'SafeAreaView'},'../design/theme':theme,
+  '../design/motion':{PageMotion:'PageMotion',usePressMotion:()=>({style:{}})},
+ });
+ const scrolls=descendants(screenUI.Screen({keyboardShouldPersistTaps:'always',children:'Fields'})).filter(n=>n.type==='ScrollView');
+ assert.equal(scrolls.length,2);for(const scroll of scrolls)assert.equal(scroll.props.keyboardShouldPersistTaps,'always');
+ assert.equal(scrolls.find(s=>s.props.scrollEnabled===false).props.children,action);
+});

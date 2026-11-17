@@ -33,6 +33,19 @@ export function branchDraft(b?: Branch) {
   };
 }
 export type BranchDraft = ReturnType<typeof branchDraft>;
+export function branchTierErrors(tiers:BranchDraft["tiers"]):Record<string,string> {
+  const errors:Record<string,string>={};
+  const seen=new Set<number>();
+  tiers.forEach((tier,index)=>{
+    if(!tier.label.trim())errors[`tier-${index}-label`]="Enter a label for this tier.";
+    else if(tier.label.length>100)errors[`tier-${index}-label`]="Use 100 characters or fewer for the tier label.";
+    if(!/^\d+$/.test(tier.hours)||!Number.isSafeInteger(Number(tier.hours))||Number(tier.hours)>2147483647)errors[`tier-${index}-hours`]="Enter a whole number of hours, 0 or more.";
+    else if(seen.has(Number(tier.hours)))errors[`tier-${index}-hours`]="Each cancellation tier needs a different notice period.";
+    else seen.add(Number(tier.hours));
+    if(!/^\d+(?:\.\d{1,2})?$/.test(tier.refund)||Number(tier.refund)>100)errors[`tier-${index}-refund`]="Enter a refund percentage from 0 to 100, with at most two decimal places.";
+  });
+  return errors;
+}
 export function branchPayload(
   f: BranchDraft,
   defaults?: { cancellation_tiers: boolean; no_show_fee: boolean },
@@ -56,6 +69,7 @@ export function branchPayload(
       throw new Error("Enter a valid address link.");
     }
   }
+  if(f.phone.trim() && (!/^\+?[\d\s().-]+$/.test(f.phone.trim()) || f.phone.replace(/\D/g,"").length<7 || f.phone.replace(/\D/g,"").length>15))throw new Error("Enter a valid phone number, including the country code.");
   const fee = f.no_show_fee.trim() ? parseUsd(f.no_show_fee) : null;
   if (f.no_show_fee.trim() && (fee === null || fee > 2147483647))
     throw new Error("Enter a valid amount with at most two decimal places.");

@@ -16,7 +16,7 @@ export const emptyService = {
   duration: "30",
   before: "0",
   after: "0",
-  price: "0",
+  price: "",
   upper: "",
   display: "EXACT" as ServicePriceDisplayMode,
   advance: "0",

@@ -83,7 +83,7 @@ export function ServiceBranches({ service, loadError, retry }: { service: Servic
             </View>
             {canEdit(branch.id) ? <View style={{flexDirection:"row",flexWrap:"wrap",gap:8,justifyContent:"flex-end"}}>
               {actions.map(action => <Button key={action} label={t(action === "assign" ? "Add" : titlesByAction[action])} disabled={blocked}
-                variant={action === "deactivate" || (action === "remove" && attachment?.is_active) ? "danger" : action === "remove" ? "secondary" : "primary"}
+                variant={action === "remove" ? "danger" : action === "deactivate" ? "outline" : "primary"}
                 onPress={() => !blocked && setTarget({branch,action,attachment:attachment ? {id:attachment.id,is_active:attachment.is_active} : null})}/>) }
             </View> : null}
           </View>;

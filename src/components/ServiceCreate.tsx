@@ -1,3 +1,4 @@
+import { CollapsibleContent } from "./CollapsibleContent";
 import { Save } from "lucide-react-native";
 import { fonts } from "../design/theme";
 import { PaymentPolicyFields } from "./PaymentPolicyFields";
@@ -308,6 +309,7 @@ export function ServiceCreate({
           disabled ||
           !form.name.trim() ||
           !form.tax ||
+          !form.price.trim() ||
           (service != null && !dirty)
         }
         onPress={() => void save()}
@@ -635,6 +637,7 @@ export function ServiceCreate({
               />
             ) : null}
             <Choice
+              required
               label={t("Tax category")}
               value={
                 tax
@@ -663,17 +666,23 @@ export function ServiceCreate({
                   (c.name + " " + c.description)
                     .toLowerCase()
                     .includes(search.toLowerCase()),
-                );
+                ).sort((a,b)=>Number(b.name.toLowerCase().includes(search.toLowerCase()))-Number(a.name.toLowerCase().includes(search.toLowerCase())));
                 return {
                   items: rows.slice((page - 1) * 25, page * 25).map((c) => ({
                     id: c.id,
                     label: c.name,
-                    detail: c.description,
+                    detail: c.description.length > 180 ? `${c.description.slice(0,180)}…` : c.description,
                   })),
                   has_more: page * 25 < rows.length,
                 };
               }}
             />
+            <CollapsibleContent open={!!tax}>
+              {tax ? <View style={{gap:8}}>
+                <Label>{t("Selected tax category details")}</Label>
+                <Muted>{taxCodes.data?.find(code=>code.id===tax.id)?.description}</Muted>
+              </View> : null}
+            </CollapsibleContent>
             {taxCodes.error ? (
               <ErrorState
                 message={errorText(
@@ -761,7 +770,12 @@ export function ServiceCreate({
           </>
         ) : null}
       </ResponsiveGrid>
-      {!embedded ? actions : null}
+      {!embedded ? <ScreenFooter>
+        {!form.name.trim() ? <Muted>{t("Enter a name in Details.")}</Muted> : null}
+        {!form.tax ? <Muted>{t("Choose a tax category in Pricing.")}</Muted> : null}
+        {!form.price.trim() ? <Muted>{t("Enter a price in Pricing (0 for a free service).")}</Muted> : null}
+        {actions}
+      </ScreenFooter> : null}
     </Container>
   );
 }

@@ -159,7 +159,9 @@ export function Screen({
   onRefresh,
   refreshing = false,
   scrollTarget,
+  keyboardShouldPersistTaps = "handled",
 }: PropsWithChildren<{
+  keyboardShouldPersistTaps?: "handled" | "always";
   scrollTarget?: { y: number; key: number };
   maxWidth?: number;
   onRefresh?: () => void;
@@ -282,7 +284,7 @@ export function Screen({
                   onScroll?.(event);
                 }}
                 scrollEventThrottle={16}
-                keyboardShouldPersistTaps="handled"
+                keyboardShouldPersistTaps={keyboardShouldPersistTaps}
               >
                 <View
                   style={[
@@ -298,8 +300,8 @@ export function Screen({
             </View>
           </ScreenDragContext.Provider>
           {footer ? (
-            <View
-              style={{
+            <ScrollView scrollEnabled={false} keyboardShouldPersistTaps="always" style={{flexGrow:0}}
+              contentContainerStyle={{
                 padding: 12,
                 borderTopWidth: 1,
                 borderColor: colors.border,
@@ -307,7 +309,7 @@ export function Screen({
               }}
             >
               {footer}
-            </View>
+            </ScrollView>
           ) : null}
         </ScreenFooterContext.Provider>
       </KeyboardAvoidingView>

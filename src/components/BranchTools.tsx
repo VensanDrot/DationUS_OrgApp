@@ -1,3 +1,4 @@
+import { router } from "expo-router";
 import { isAxiosError } from "axios";
 import { LocalValidationError } from "../lib/validationError";
 import { usePaginatedQuery } from "../hooks/usePaginatedQuery";
@@ -214,7 +215,7 @@ export function BranchTools({
         options={[{value:"",label:t("All")},{value:"active",label:t("Active")},{value:"inactive",label:t("Inactive")},{value:"not_added",label:t("Not added")}]} /> : null}
       {tab === "workers" && permits(org, ["UPDATE_WORKER"]) ? (
         <Button
-          label={t("Add worker")}
+          label={t("Assign worker")}
           leading={<Plus size={16} color="#fff" />}
           style={{ alignSelf: "flex-start" }}
           disabled={!!readError}
@@ -223,13 +224,16 @@ export function BranchTools({
       ) : null}
       {q.isPending && allowed ? <LoadingState /> : null}
       {q.data?.items.length === 0 ? (
-        <Muted>
+        <View style={{gap:8}}><Muted>
           {t(
             tab === "workers"
               ? "No workers assigned to this branch."
               : "No services found.",
           )}
         </Muted>
+        {tab === "services" ? <Muted>{t("Create services from Services, then configure their branch assignments.")}</Muted> : null}
+        {tab === "services" && permits(org,["VIEW_SERVICES"]) ? <Button label={t("Open Services")} variant="outline" onPress={()=>router.push("/services")} /> : null}
+        </View>
       ) : null}
       {!accessDenied && q.data?.items.map((r) => {
         const name =
@@ -429,7 +433,9 @@ function AssignWorker({
         value={worker}
         onChange={(v) => { setWorker(v); setConfirm(false); }}
         disabled={locked}
+        onManageTeam={() => { if (!locked) dismiss(() => router.push("/team")); }}
       />
+      {worker ? <>
       <CheckField
         label={t("Primary branch")}
         value={primary}
@@ -445,6 +451,7 @@ function AssignWorker({
         onChange={setConfirm}
         disabled={locked}
       />
+      </> : null}
       <ActionFeedback action={action} />
       <View style={{flexDirection:"row",justifyContent:"flex-end",gap:8}}>
       <Button label={t("Cancel")} variant="secondary" disabled={action.busy || action.uncertain} onPress={() => { if(!action.busy && !action.uncertain)dismiss(); }} />

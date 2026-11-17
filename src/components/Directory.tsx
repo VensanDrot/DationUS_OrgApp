@@ -755,13 +755,13 @@ export function Directory({
 
       {data && !data.items.length ? (
         <EmptyState
-          title={t(filtered ? "No results found." : "Nothing here yet")}
+          title={t(filtered ? "No results found." : kind==="branches" ? "No branches yet" : kind==="services" ? "No services yet" : "Nothing here yet")}
           description={t(
             filtered
               ? "Try a different search or filter."
-              : "Records will appear here once they are added.",
+              : kind==="branches" ? permits(org,["CREATE_BRANCH"],true) ? "Add your first branch to start setting up services, staff and bookings." : "Branches will appear here when they are added." : kind==="services" ? "Add a service, then set its pricing, workers and branch availability." : "Records will appear here once they are added.",
           )}
-        />
+        >{!filtered && kind==="branches" && permits(org,["CREATE_BRANCH"],true) ? <Button label={t("Add first branch")} onPress={()=>router.push("/branch/new")} /> : null}</EmptyState>
       ) : null}
       <Pagination
         total={data?.total ?? 0}

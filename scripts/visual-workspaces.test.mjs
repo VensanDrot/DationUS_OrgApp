@@ -558,6 +558,7 @@ for (const program of [false, true]) test(`branch-scoped service creator can sub
   h.field(program ? 'Program name' : 'Service name').props.onChangeText('QA scoped creation');
   h.render().find(n => n.type === 'Tabs').props.onChange('pricing');
   h.render().find(n => n.type === 'Choice' && n.props.label === 'Tax category').props.onChange({ id: 'txcd_20030000', label: 'General services' });
+  h.field('Base price (USD)').props.onChangeText('25');
   const submit = h.button(program ? 'Create program' : 'Create service');
   assert.equal(submit.props.disabled, false);
   submit.props.onPress();
@@ -574,4 +575,22 @@ test('branch-scoped access still cannot save shared service edits', async () => 
   h.button('Save').props.onPress();
   await tick();
   assert.equal(h.events.filter(e => e?.url).length, 0);
+});
+
+test('tax picker ranks category-name matches before description-only matches',async()=>{
+ const source=ts.createSourceFile('ServiceCreate.tsx',readFileSync('src/components/ServiceCreate.tsx','utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);let loader;
+ function visit(n){if(ts.isJsxSelfClosingElement(n)&&n.tagName.getText(source)==='Choice'&&n.getText(source).includes('tax-code-choices')){const attr=n.attributes.properties.find(a=>a.name?.getText(source)==='load');loader=attr.initializer.expression.getText(source);}ts.forEachChild(n,visit);}visit(source);
+ const data=[{id:'goods',name:'Cosmetics',description:'Products for nail care '.repeat(30)},{id:'service',name:'Manicure nail services',description:'Personal services'}];
+ const run=vm.runInNewContext(ts.transpileModule('('+loader+')',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,{taxCodes:{data}});
+ const result=await run('nail',1);assert.deepEqual(Array.from(result.items,x=>x.id),['service','goods']);assert.equal(result.has_more,false);assert.equal(result.items.find(item=>item.id==='goods').detail.length,181);
+});
+
+test('service footer removes completed requirements and permits an explicit zero price',()=>{
+ const h=harness('src/components/ServiceCreate.tsx','ServiceCreate',{});
+ const has=text=>h.render().some(n=>n.props.children===text);
+ assert.ok(has('Enter a name in Details.'));assert.ok(has('Choose a tax category in Pricing.'));assert.ok(has('Enter a price in Pricing (0 for a free service).'));
+ h.field('Service name').props.onChangeText('Consultation');assert.equal(has('Enter a name in Details.'),false);
+ h.render().find(n=>n.type==='Tabs').props.onChange('pricing');
+ h.render().find(n=>n.type==='Choice'&&n.props.label==='Tax category').props.onChange({id:'txcd_20030000',label:'Services'});assert.equal(has('Choose a tax category in Pricing.'),false);assert.ok(has('Enter a price in Pricing (0 for a free service).'));
+ assert.equal(h.button('Create service').props.disabled,true);h.field('Base price (USD)').props.onChangeText('0');assert.equal(has('Enter a price in Pricing (0 for a free service).'),false);assert.equal(h.button('Create service').props.disabled,false);
 });

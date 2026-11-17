@@ -373,7 +373,7 @@ export default function RootLayout() {
           />
           <Stack.Screen
             name="create-organization"
-            options={{ title: t("Create organization") }}
+            options={{ title: t("Add organization") }}
           />
           <Stack.Screen name="home" options={{ title: t("Workspace") }} />
           <Stack.Screen name="bookings" options={{ title: t("Bookings") }} />
