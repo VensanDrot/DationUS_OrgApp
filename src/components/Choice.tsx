@@ -22,6 +22,7 @@ import { errorText } from "../lib/session";
 export type ChoiceItem = { id: string; label: string; detail?: string };
 type Props = {
   label: string;
+  required?: boolean;
   placeholder?: string;
   emptyMessage?: string;
   value: ChoiceItem | null;
@@ -49,10 +50,10 @@ export function Choice(props: Props) {
   const close = () => dismiss();
   return (
     <View style={{ gap: 8 }}>
-      <Label style={{ color: colors["text-muted"] }}>{props.label}</Label>
+      <Label style={{ color: colors["text-muted"] }}>{props.label}{props.required ? <Label style={{color:colors.danger}}> *</Label> : null}</Label>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={props.label}
+        accessibilityLabel={props.required ? `${props.label} *` : props.label}
         accessibilityValue={{text: props.value?.label ?? props.placeholder ?? props.label}}
         accessibilityState={{ expanded: open, disabled: props.disabled }}
         disabled={props.disabled}
@@ -183,7 +184,7 @@ function Choices({
     >
       <FlatList
         style={{ flex: 1 }}
-        keyboardShouldPersistTaps="handled"
+        keyboardShouldPersistTaps="always"
         keyboardDismissMode="on-drag"
         data={q.data?.items ?? []}
         keyExtractor={(item) => item.id}

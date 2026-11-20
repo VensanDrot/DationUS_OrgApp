@@ -1,3 +1,5 @@
+import { ScreenFooter } from "./ScreenFooter";
+import { organizationBusinessErrors } from "../lib/organizationValidation";
 import { isAxiosError } from "axios";
 import { AddressSearch, BranchTools } from "./BranchTools";
 import { BranchExceptions } from "./Schedules";
@@ -16,8 +18,8 @@ import { showSuccess } from "../lib/toast";
 import { LoadingState } from "./LoadingState";
 import { OpeningHoursEditor } from "./OpeningHoursEditor";
 import { BackButton } from "./ListControls";
-import { useRef, useState } from "react";
-import { Linking, Pressable, View, useWindowDimensions } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Linking, Pressable, View, useWindowDimensions, type TextInput } from "react-native";
 import { router } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Screen, Card, Label, Muted, Button } from "./ui";
@@ -31,6 +33,7 @@ import { useUnsavedChanges } from "../hooks/useUnsavedChanges";
 import {
   branchDraft,
   branchPayload,
+  branchTierErrors,
   type BranchDraft,
 } from "../lib/branchForm";
 import { customerWriteUncertain } from "../lib/customerForm";
@@ -155,6 +158,10 @@ function Form({
     [error, setError] = useState(""),
     [uncertain, setUncertain] = useState(false),
     [saved, setSaved] = useState<string | null>(null);
+  const [fieldErrors,setFieldErrors]=useState<Record<string,string>>({});
+  const inputs=useRef<Record<string,TextInput|null>>({});
+  const [focusField,setFocusField]=useState<{key:string}|null>(null);
+  useEffect(()=>{if(focusField)inputs.current[focusField.key]?.focus();},[focusField]);
   const disabled = !!loadError || busy || uncertain || !canEdit,
     dirty = JSON.stringify(form) !== JSON.stringify(initial);
   useUnsavedChanges(
@@ -164,12 +171,23 @@ function Form({
   const change = <K extends keyof BranchDraft>(
     key: K,
     value: BranchDraft[K],
+    tierField?:string,
   ) => {
     setForm((f) => ({ ...f, [key]: value }));
-    setError("");
+    setError("");setFieldErrors(old=>{const next={...old,[key]:""};if(key==="tiers")for(const field of Object.keys(next))if(field.startsWith("tier-")&&(!tierField||field===tierField))delete next[field];return next;});
   };
   async function save() {
     if (disabled || saved || flight.current) return;
+    const contacts=organizationBusinessErrors({company_name:form.name,email:form.email,phone:form.phone,website:"",slug:"branch"});
+    const invalid:Record<string,string>={};
+    if(contacts.company_name)invalid.name="Enter a branch name.";
+    if(contacts.email)invalid.email=contacts.email;
+    if(contacts.phone)invalid.phone=contacts.phone;
+    if(defaults?.no_show_fee===false && !form.no_show_fee.trim())invalid.no_show_fee="Set a no-show fee; the organization has no default.";
+    if(defaults?.cancellation_tiers===false && !form.tiers.length)invalid.tiers="Add a cancellation tier; the organization has no default.";
+    Object.assign(invalid,branchTierErrors(form.tiers));
+    if(Object.keys(invalid).length){setFieldErrors(invalid);setTab(Object.keys(invalid).some(key=>["name","email","phone"].includes(key))?"details":"policies");setFocusField({key:Object.keys(invalid)[0]});setError(t("Check the highlighted fields."));return;}
+    setFieldErrors({});
     let body;
     try {
       body = branchPayload(form, defaults);
@@ -182,7 +200,9 @@ function Form({
             ? "policies"
             : "details",
       );
-      setError(t(message));
+      const key=/no-show fee|amount/.test(message)?"no_show_fee":message.includes("email")?"email":message.includes("name")?"name":message.includes("tier")?"tiers":null;
+      if(key){setFieldErrors({[key]:message});setFocusField({key});}
+      setError(t(key ? "Check the highlighted fields." : message));
       return;
     }
     flight.current = true;
@@ -307,6 +327,8 @@ function Form({
       <Field
         key={key}
         label={t(label)}
+        inputRef={input=>{inputs.current[key]=input;}}
+        error={fieldErrors[key]?t(fieldErrors[key]):undefined}
         value={String(form[key])}
         maxLength={max}
         keyboardType={
@@ -363,13 +385,13 @@ function Form({
         label={t(branch ? "Save changes" : "Create branch")}
         leading={<Save size={16} color="#fff" />}
         loading={busy}
-        disabled={disabled || !dirty || !form.name.trim()}
+        disabled={disabled || (!!branch && !dirty)}
         onPress={() => void save()}
       />
     </View>
   ) : null;
   return (
-    <Screen>
+    <Screen keyboardShouldPersistTaps="always">
       <View
         style={{
           gap: 16,
@@ -410,10 +432,9 @@ function Form({
             />
           </View>
         </View>
-        {tab === "details" || tab === "policies" ? (
-          <View style={{ paddingLeft: row ? 0 : 44 }}>{actions}</View>
-        ) : null}
+        {tab === "details" || tab === "policies" || tab === "hours" ? <ScreenFooter>{actions}</ScreenFooter> : null}
       </View>
+      {!branch && canEdit ? <Muted>{t(defaults?.no_show_fee===false && defaults?.cancellation_tiers===false ? "Enter a branch name, set a no-show fee (0 is allowed), and add a cancellation tier before creating this branch." : "Enter a branch name and complete any required policies below. Set the no-show fee to 0 if you do not charge one.")}</Muted> : null}
       {loadError ? <ErrorState message={loadError} onRetry={() => retry?.()} /> : null}
       {uncertain ? (
         <Card>
@@ -453,7 +474,7 @@ function Form({
         ]}
       />
       {error && !uncertain ? (
-        <Label accessibilityRole="alert">{error}</Label>
+        <Label accessibilityRole="alert" style={{color:colors.danger}}>{error}</Label>
       ) : null}
       <TabPanel value={tab} style={{ gap: 24 }}>
         {tab === "details" ? (
@@ -470,6 +491,8 @@ function Form({
               <Card title={t("Basic info")}>
                 <Field
                   label={t("Branch name")}
+                  inputRef={input=>{inputs.current.name=input;}}
+                  error={fieldErrors.name?t(fieldErrors.name):undefined}
                   required
                   value={form.name}
                   maxLength={255}
@@ -712,7 +735,6 @@ function Form({
                   }))
                 }
               />
-              {actions}
             </Card>
             {branch ? (
               <BranchExceptions
@@ -727,14 +749,17 @@ function Form({
             <Card title={t("Fees")}>
               <Field
                 label={t("No-show fee ($)")}
+                required={defaults?.no_show_fee===false}
                 placeholder={inheritedSettings?.no_show_fee ?? undefined}
+                inputRef={input=>{inputs.current.no_show_fee=input;}}
+                error={fieldErrors.no_show_fee?t(fieldErrors.no_show_fee):undefined}
                 value={form.no_show_fee}
                 keyboardType="decimal-pad"
                 editable={!disabled}
                 onChangeText={(v) => change("no_show_fee", v)}
               />
               {!form.no_show_fee && inheritedSettings?.no_show_fee != null ? <Muted style={{fontSize:12}}>{t("Org default: ${{amount}}",{amount:inheritedSettings.no_show_fee})}</Muted> : null}
-              {inheritedSettings?.no_show_fee == null ? <Muted style={{fontSize:12}}>
+              {!fieldErrors.no_show_fee && inheritedSettings?.no_show_fee == null ? <Muted style={{fontSize:12}}>
                 {t(
                   defaults?.no_show_fee === false
                     ? "Set a no-show fee; the organization has no default."
@@ -771,14 +796,12 @@ function Form({
                 onChange={(v) => change("customer_payment_policy_override", v)}
               /></View>
             </Card>
-            <Card title={t("Cancellation policy")}>
-              <Muted>
-                {t(
-                  defaults?.cancellation_tiers === false
-                    ? "Add a cancellation tier; the organization has no default."
-                    : "Leave tiers empty to use the organization policy, if one is configured.",
-                )}
-              </Muted>
+            <Card title={t("Cancellation policy")+(defaults?.cancellation_tiers===false?" *":"")}>
+              <Label accessibilityRole={fieldErrors.tiers?"alert":undefined} style={{fontSize:14,color:fieldErrors.tiers?colors.danger:colors["text-muted"]}}>
+                {t(fieldErrors.tiers || (defaults?.cancellation_tiers===false
+                    ? !form.tiers.length ? "Add a cancellation tier; the organization has no default." : "Set the notice period and refund percentage for each tier."
+                    : "Leave tiers empty to use the organization policy, if one is configured."))}
+              </Label>
               {!form.tiers.length && inheritedSettings?.cancellation_tiers?.length ? <View style={{borderWidth:1,borderStyle:"dashed",borderColor:colors.border,borderRadius:12,overflow:"hidden"}}>
                 {[...inheritedSettings.cancellation_tiers].sort((a,b)=>b.hours_before-a.hours_before).map((tier,i)=><View key={i} style={{padding:12,gap:8,flexDirection:"row",justifyContent:"space-between",borderTopWidth:i?1:0,borderColor:colors.border}}><Muted style={{fontSize:12,flex:1}}>{tier.label}</Muted><Muted style={{fontSize:12}}>{t("{{hours}}h+ · {{refund}}% refund",{hours:tier.hours_before,refund:tier.refund_pct})}</Muted></View>)}
               </View> : null}
@@ -794,6 +817,10 @@ function Form({
                     <Field
                       key={key}
                       label={t(label)}
+                      required
+                      inputRef={input=>{inputs.current[`tier-${i}-${key}`]=input;}}
+                      error={fieldErrors[`tier-${i}-${key}`]?t(fieldErrors[`tier-${i}-${key}`]):undefined}
+                      placeholder={key==="label"?t("For example, 24 hours before"):undefined}
                       value={tier[key]}
                       maxLength={key === "label" ? 100 : 10}
                       editable={!disabled}
@@ -804,6 +831,7 @@ function Form({
                           form.tiers.map((r, n) =>
                             n === i ? { ...r, [key]: v } : r,
                           ),
+                          `tier-${i}-${key}`,
                         )
                       }
                     />

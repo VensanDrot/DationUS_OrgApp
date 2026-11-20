@@ -14,11 +14,12 @@ import { UserAvatar } from "./UserAvatar";
 import { LoadingState } from "./LoadingState";
 import { ErrorState } from "./PageElements";
 
-export function BranchWorkerPicker({ branchId, value, onChange, disabled }: {
+export function BranchWorkerPicker({ branchId, value, onChange, disabled, onManageTeam }: {
   branchId: string;
   value: WorkerSummary | null;
   onChange: (worker: WorkerSummary) => void;
   disabled: boolean;
+  onManageTeam?: () => void;
 }) {
   const t = useT(), { colors } = useTheme();
   const org = useOrganization(s => s.organization)!;
@@ -38,8 +39,8 @@ export function BranchWorkerPicker({ branchId, value, onChange, disabled }: {
     )).data,
     getNextPageParam: last => last.has_more ? last.page + 1 : undefined,
   });
-  const available = workers.data?.pages.flatMap(page => page.items)
-    .filter(worker => !worker.branches.some(branch => branch.id === branchId)) ?? [];
+  const activeWorkers = workers.data?.pages.flatMap(page => page.items) ?? [];
+  const available = activeWorkers.filter(worker => !worker.branches.some(branch => branch.id === branchId));
   return <>
     <SearchBar value={search} onChange={setSearch} onSearch={() => setQuery(search.trim())}
       autoSearch label={t("Search by name or profession…")} />
@@ -47,8 +48,9 @@ export function BranchWorkerPicker({ branchId, value, onChange, disabled }: {
       message={errorText(workers.error, t("Workers couldn't be loaded"))}
       onRetry={() => void workers.refetch()} /> : <>
       {!available.length && !workers.hasNextPage ? <View style={{ paddingVertical: 20, gap: 6 }}>
-        <Label>{t(query ? "No matches" : "Everyone's already here")}</Label>
-        <Muted>{query ? t('Nothing matches "{{query}}".', { query }) : t("All active workers are already assigned to this branch.")}</Muted>
+        <Label>{t(query ? "No matches" : activeWorkers.length ? "Everyone's already here" : "No active workers yet")}</Label>
+        <Muted>{query ? t('Nothing matches "{{query}}".', { query }) : t(activeWorkers.length ? "All active workers are already assigned to this branch." : "Open Team to add or activate a worker, then return here to assign them.")}</Muted>
+        {!query && onManageTeam && permits(org, ["VIEW_WORKERS"]) ? <Button label={t("Open Team")} variant="outline" disabled={disabled} onPress={onManageTeam} /> : null}
       </View> : null}
       <ScrollView nestedScrollEnabled style={{ maxHeight: 280 }} contentContainerStyle={{ gap: 4 }}>
       {available.map(worker => {
@@ -70,6 +72,6 @@ export function BranchWorkerPicker({ branchId, value, onChange, disabled }: {
         disabled={workers.isFetchingNextPage} onPress={() => void workers.fetchNextPage()} /> : null}
       </ScrollView>
     </>}
-    <Muted>{t(value ? "1 selected" : "Pick a worker to continue")}</Muted>
+    {available.length || value ? <Muted>{t(value ? "1 selected" : "Pick a worker to continue")}</Muted> : null}
   </>;
 }

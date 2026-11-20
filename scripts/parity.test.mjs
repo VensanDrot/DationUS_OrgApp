@@ -361,3 +361,9 @@ test("booking history displays money, changes, localized dates and add-on detail
     "Wash (+15 min, +$10.00)",
   );
 });
+
+test('new services require an explicit price while an intentional zero remains valid',()=>{
+ assert.equal(emptyService.price,'');
+ assert.throws(()=>servicePayload({...emptyService,name:'Manicure',tax:'txcd_20030000'},false),/valid amount/);
+ assert.equal(servicePayload({...emptyService,name:'Free consultation',tax:'txcd_20030000',price:'0'},false).price_cents,0);
+});

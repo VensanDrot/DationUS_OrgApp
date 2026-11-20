@@ -7,12 +7,12 @@ import {readFileSync} from 'node:fs';
 const jsx=(type,props)=>({type,props});
 const nodes=x=>Array.isArray(x)?x.flatMap(nodes):x?.props?[x,...nodes(x.props.children)]:[];
 function fixture(file,extra=''){
- let cursor=0;const states=[],writes=[],dismisses=[],org={id:'org',branch_scope:null},user={id:'user'};
+ let cursor=0;const states=[],writes=[],dismisses=[],routes=[],org={id:'org',branch_scope:null},user={id:'user'};
  const category={id:'cat',name:'Category',sort_order:0},query={data:[category],refetch:()=>{query.error=undefined;}};
  const action={org,user,run:async fn=>fn()},api={delete:async(...a)=>writes.push(a),post:async(...a)=>writes.push(a)};
- const deps={axios:{create:()=>({}),isAxiosError:e=>!!e?.isAxiosError},react:{useEffect(){},useState:init=>{const i=cursor++;if(!(i in states))states[i]=typeof init==='function'?init():init;return[states[i],value=>states[i]=typeof value==='function'?value(states[i]):value];}},'react/jsx-runtime':{jsx,jsxs:jsx},'react-native':{processColor:normalizeColor,View:'View',Pressable:'Pressable'},'@tanstack/react-query':{useQuery:()=>query},'../hooks/usePaginatedQuery':{usePaginatedQuery:()=>query},'../lib/session':{api,errorText:e=>e.message,useSession:Object.assign(fn=>fn({user}),{getState:()=>({user})})},'../lib/organizations':{useOrganization:Object.assign(fn=>fn({organization:org}),{getState:()=>({organization:org,mode:'management'})}),permits:()=>true},'../hooks/useWorkspaceAction':{useWorkspaceAction:()=>action},'../lib/preferences':{usePreferences:fn=>fn({locale:'en'})},'../lib/i18n':{useT:()=>s=>s},'../design/theme':{fonts:{},useTheme:()=>({colors:{}})},'../lib/validationError':{LocalValidationError:Error}};
+ const deps={'expo-router':{router:{push:path=>routes.push(path)}},axios:{create:()=>({}),isAxiosError:e=>!!e?.isAxiosError},react:{useEffect(){},useState:init=>{const i=cursor++;if(!(i in states))states[i]=typeof init==='function'?init():init;return[states[i],value=>states[i]=typeof value==='function'?value(states[i]):value];}},'react/jsx-runtime':{jsx,jsxs:jsx},'react-native':{processColor:normalizeColor,View:'View',Pressable:'Pressable'},'@tanstack/react-query':{useQuery:()=>query},'../hooks/usePaginatedQuery':{usePaginatedQuery:()=>query},'../lib/session':{api,errorText:e=>e.message,useSession:Object.assign(fn=>fn({user}),{getState:()=>({user})})},'../lib/organizations':{useOrganization:Object.assign(fn=>fn({organization:org}),{getState:()=>({organization:org,mode:'management'})}),permits:()=>true},'../hooks/useWorkspaceAction':{useWorkspaceAction:()=>action},'../lib/preferences':{usePreferences:fn=>fn({locale:'en'})},'../lib/i18n':{useT:()=>s=>s},'../design/theme':{fonts:{},useTheme:()=>({colors:{}})},'../lib/validationError':{LocalValidationError:Error}};
  const exports={};vm.runInNewContext(ts.transpileModule(readFileSync(file,'utf8')+extra,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports,Intl,require:k=>deps[k]??new Proxy({},{get:(_,k)=>k})});
- return {exports,query,category,writes,action,dismisses,render:(fn,props={})=>{cursor=0;const tree=fn(props);return [...nodes(tree),...(typeof tree.props.children==='function'?nodes(tree.props.children(()=>dismisses.push(true))):[])];}};
+ return {exports,query,category,writes,action,dismisses,routes,render:(fn,props={})=>{cursor=0;const tree=fn(props);return [...nodes(tree),...(typeof tree.props.children==='function'?nodes(tree.props.children(after=>dismisses.push(after))):[])];}};
 }
 test('category list keeps transient create draft mounted but suppresses forbidden editor',()=>{
  const f=fixture('src/app/categories.tsx','\nexport {Categories};');const render=()=>f.render(f.exports.Categories);
@@ -42,9 +42,21 @@ test('branch assignment Cancel remains available during failed reads but not pen
 test('branch inline descendants suppress inherited error duplication while retaining modal and record recovery',()=>{
  const f=fixture('src/components/BranchTools.tsx','\nexport {BranchRecordPanel};');f.query.data={items:[]};
  const props={branch:{id:'b',name:'Branch'},section:'workers',loadError:'Parent offline',retry(){}};
- let tree=f.render(f.exports.BranchTools,props);assert.equal(tree.filter(n=>n.type==='ErrorState').length,0);assert.equal(tree.find(n=>n.props.label==='Add worker').props.disabled,true);
+ let tree=f.render(f.exports.BranchTools,props);assert.equal(tree.filter(n=>n.type==='ErrorState').length,0);assert.equal(tree.find(n=>n.props.label==='Assign worker').props.disabled,true);
  props.loadError=undefined;f.query.error=Error('Directory offline');assert.equal(f.render(f.exports.BranchTools,props).filter(n=>n.type==='ErrorState').length,1);
  f.query.data={id:'w',branches:[]};const record={branch:props.branch,kind:'workers',id:'w',loadError:'Parent offline'};
  tree=f.render(f.exports.BranchRecordPanel,record);assert.equal(tree.filter(n=>n.type==='ErrorState').length,0);assert.equal(tree.find(n=>n.type==='WorkerSchedules').props.loadError,'Parent offline');
  record.loadError=undefined;assert.equal(f.render(f.exports.BranchRecordPanel,record).filter(n=>n.type==='ErrorState').length,1);
+});
+
+
+test('Open Team waits for assignment sheet dismissal and cannot navigate during a pending action',()=>{
+ const f=fixture('src/components/BranchTools.tsx','\nexport {AssignWorker};');
+ const render=()=>f.render(f.exports.AssignWorker,{branchId:'b',onClose(){}});
+ render().find(n=>n.type==='BranchWorkerPicker').props.onManageTeam();
+ assert.equal(f.routes.length,0);assert.equal(f.dismisses.length,1);
+ assert.equal(typeof f.dismisses[0],'function');f.dismisses[0]();
+ assert.deepEqual(f.routes,['/team']);
+ f.action.busy=true;render().find(n=>n.type==='BranchWorkerPicker').props.onManageTeam();
+ assert.equal(f.dismisses.length,1);assert.deepEqual(f.routes,['/team']);
 });

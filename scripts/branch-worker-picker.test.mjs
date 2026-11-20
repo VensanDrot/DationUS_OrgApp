@@ -27,4 +27,13 @@ test('branch worker picker excludes assignments across pages, preserves paginati
  result.data.pages=[{items:[worker('assigned',[{id:'branch'}])]}];n=nodes(exports.BranchWorkerPicker(props));
  assert.equal(n.some(x=>x.props.children==="Everyone's already here"),false);
  n.find(x=>x.props.label==='Load more').props.onPress();assert.equal(loads,1);
+ result.hasNextPage=false;let opened=0;
+ n=nodes(exports.BranchWorkerPicker({...props,onManageTeam:()=>opened++}));
+ assert.ok(n.some(x=>x.props.children==="Everyone's already here"));
+ result.data.pages=[{items:[]}];n=nodes(exports.BranchWorkerPicker({...props,onManageTeam:()=>opened++}));
+ assert.ok(n.some(x=>x.props.children==='No active workers yet'));
+ assert.equal(n.some(x=>x.props.children==="Everyone's already here"),false);
+ assert.equal(n.some(x=>x.props.children==='Pick a worker to continue'),false);
+ n.find(x=>x.props.label==='Open Team').props.onPress();assert.equal(opened,1);
+
 });

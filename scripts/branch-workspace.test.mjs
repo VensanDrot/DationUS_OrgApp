@@ -35,6 +35,7 @@ function workspace({ canEdit = true, width = 390 } = {}) {
     refs = [],
     events = [],
     exports = {};
+  const effectDeps=[];let effectIndex=0,pendingEffects=[];
   let index = 0,
     refIndex = 0,
     leave,
@@ -64,6 +65,7 @@ function workspace({ canEdit = true, width = 390 } = {}) {
     );
   const api = {
     get: async () => ({ data: stored }),
+    post: async (_url,body)=>{events.push({create:body});return {data:{...body,id:"qa-created"}};},
     patch: async (_url, body) => {
       events.push(body);
       if (hold) await hold;
@@ -84,6 +86,7 @@ function workspace({ canEdit = true, width = 390 } = {}) {
           },
         ];
       },
+      useEffect: (effect,deps)=>{const i=effectIndex++;if(!effectDeps[i]||deps.some((d,j)=>!Object.is(d,effectDeps[i][j])))pendingEffects.push(effect);effectDeps[i]=deps;},
       useRef: (initial) => (refs[refIndex++] ??= { current: initial }),
     },
     "react/jsx-runtime": { jsx, jsxs: jsx },
@@ -118,6 +121,7 @@ function workspace({ canEdit = true, width = 390 } = {}) {
     },
     "../lib/i18n": { useT: () => (s) => s },
     "../lib/branchForm": model,
+    "../lib/organizationValidation": load("src/lib/organizationValidation.ts"),
     "../lib/customerForm": {
       customerWriteUncertain: (status) => !status || status >= 500,
     },
@@ -158,7 +162,7 @@ function workspace({ canEdit = true, width = 390 } = {}) {
   });
   const render = (extra = {}) => {
     index = 0;
-    refIndex = 0;
+    refIndex = 0;effectIndex=0;pendingEffects=[];
     return nodes(
       exports.Form({
         branch,
@@ -171,6 +175,7 @@ function workspace({ canEdit = true, width = 390 } = {}) {
   return {
     render,
     events,
+    flushEffects(){const effects=pendingEffects;pendingEffects=[];effects.forEach(effect=>effect());},
     branch,
     block() {
       gate = true;
@@ -331,3 +336,46 @@ test("Details and Policies share the branch draft without asking to discard it",
   assert.equal(f.render().find(n => n.type === "Tabs").props.value, "details");
   assert.equal(f.events.length, 0);
 });
+
+test('new branch action stays enabled and exposes persistent inline errors before writing',async()=>{
+ const f=workspace();const render=()=>f.render({branch:undefined,defaults:{no_show_fee:false,cancellation_tiers:false}});
+ const button=()=>render().find(n=>n.props.label==='Create branch');
+ assert.equal(render().find(n=>n.type==='Screen').props.keyboardShouldPersistTaps,'always');
+ assert.equal(button().props.disabled,false);await button().props.onPress();
+ assert.equal(render().find(n=>n.type==='Field'&&n.props.label==='Branch name').props.error,'Enter a branch name.');
+ render().find(n=>n.type==='Field'&&n.props.label==='Branch name').props.onChangeText('QA branch');
+ await button().props.onPress();assert.equal(render().find(n=>n.type==='Field'&&n.props.label==='No-show fee ($)').props.error,'Set a no-show fee; the organization has no default.');assert.equal(render().filter(n=>n.props.children==='Set a no-show fee; the organization has no default.').length,0);assert.ok(render().some(n=>n.props.children==='Check the highlighted fields.'));
+ assert.equal(f.events.includes('success'),false);
+});
+
+test('first branch reveals missing policies together and submits valid fee and tier with fake storage',async()=>{
+ const f=workspace();const options={branch:undefined,defaults:{no_show_fee:false,cancellation_tiers:false}};const render=()=>f.render(options);
+ const button=label=>render().find(n=>n.props.label===label);const field=label=>render().find(n=>n.type==='Field'&&n.props.label===label);
+ field('Branch name').props.onChangeText('QA branch');button('Create branch').props.onPress();
+ assert.equal(field('No-show fee ($)').props.required,true);
+ assert.equal(field('No-show fee ($)').props.error,'Set a no-show fee; the organization has no default.');
+ const tierError=render().find(n=>n.props.children==='Add a cancellation tier; the organization has no default.');assert.ok(tierError);assert.equal(tierError.props.accessibilityRole,'alert');
+ field('No-show fee ($)').props.onChangeText('0');button('Create branch').props.onPress();await new Promise(resolve=>setImmediate(resolve));assert.equal(f.events.some(e=>e?.create),false);assert.ok(render().some(n=>n.props.children==='Add a cancellation tier; the organization has no default.'));button('Add tier').props.onPress();field('Label').props.onChangeText('Any time');
+ button('Create branch').props.onPress();await new Promise(resolve=>setImmediate(resolve));
+ const write=f.events.find(e=>e?.create);assert.ok(write);assert.equal(write.create.no_show_fee,0);assert.equal(write.create.cancellation_tiers.length,1);assert.equal(write.create.cancellation_tiers[0].refund_pct,100);
+});
+
+test('empty cancellation label highlights the exact required field and correction clears it',()=>{
+ const f=workspace();const render=()=>f.render({branch:undefined,defaults:{no_show_fee:false,cancellation_tiers:false}});const field=label=>render().find(n=>n.type==='Field'&&n.props.label===label);const button=label=>render().find(n=>n.props.label===label);
+ field('Branch name').props.onChangeText('QA tier');button('Create branch').props.onPress();field('No-show fee ($)').props.onChangeText('0');button('Add tier').props.onPress();button('Create branch').props.onPress();
+ assert.equal(field('Label').props.error,'Enter a label for this tier.');assert.equal(field('Label').props.required,true);assert.equal(field('Label').props.placeholder,'For example, 24 hours before');assert.equal(field('Notice (hours)').props.error,undefined);assert.equal(field('Refund (%)').props.error,undefined);
+ field('Label').props.onChangeText('24 hours before');assert.equal(field('Label').props.error,undefined);assert.equal(f.events.some(e=>e?.create),false);
+});
+test('cancellation tier errors identify invalid notice, refund and duplicate periods',()=>{
+ const invalid=model.branchTierErrors([{label:'',hours:'-1',refund:'101'},{label:'Valid',hours:'24',refund:'100'},{label:'Valid',hours:'24',refund:'2.345'}]);
+ assert.equal(invalid['tier-0-label'],'Enter a label for this tier.');assert.ok(invalid['tier-0-hours']);assert.ok(invalid['tier-0-refund']);assert.equal(invalid['tier-2-hours'],'Each cancellation tier needs a different notice period.');assert.ok(invalid['tier-2-refund']);assert.equal(Object.keys(model.branchTierErrors([{label:'24 hours before',hours:'24',refund:'100'}])).length,0);
+});
+
+ test('validation focuses once per submit without stealing focus on subsequent edits',()=>{
+ const f=workspace();const render=()=>f.render({branch:undefined,defaults:{no_show_fee:true,cancellation_tiers:true}});
+ let focused=0;
+ const mount=()=>{const tree=render();tree.find(n=>n.type==='Field'&&n.props.label==='Branch name').props.inputRef({focus(){focused++;}});f.flushEffects();return tree;};
+ mount().find(n=>n.props.label==='Create branch').props.onPress();mount();assert.equal(focused,1);
+ mount().find(n=>n.type==='Field'&&n.props.label==='Email').props.onChangeText('bad');mount();assert.equal(focused,1);
+ mount().find(n=>n.props.label==='Create branch').props.onPress();mount();assert.equal(focused,2);
+ });

@@ -264,7 +264,7 @@ export function EntityImage({
             ...(accountStyle && !setupStyle ? {flex:1,minWidth:170} : {}),
             flexDirection: accountStyle && !setupStyle ? "row" : "column",
             flexWrap: organizationStyle ? "nowrap" : "wrap",
-            alignItems: organizationStyle ? "stretch" : undefined,
+            alignItems: setupStyle ? "center" : organizationStyle ? "stretch" : undefined,
           }}
         >
           {!confirmationPending ? (

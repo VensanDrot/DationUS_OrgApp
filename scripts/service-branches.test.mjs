@@ -93,3 +93,9 @@ test('branch durations use localized units and a complete translated sentence',(
 test('lookup read failure during lifecycle preflight prevents the later write',async()=>{
  const f=fixture();f.click('Deactivate');let release;f.hold(new Promise(r=>release=r));const pending=f.form().write({reason:'QA current read check'});f.setReadError({isAxiosError:true,message:'Read failed',response:{status:503}});f.render();release();await assert.rejects(pending,/Unable to load/);assert.equal(f.requests.filter(r=>r[0]!=='get').length,0);
 });
+
+test('reversible deactivation is outlined while removal remains destructive',()=>{
+ const tree=fixture().render();
+ assert.equal(tree.find(n=>n.type==='Button'&&n.props.label==='Deactivate').props.variant,'outline');
+ for(const button of tree.filter(n=>n.type==='Button'&&n.props.label==='Remove'))assert.equal(button.props.variant,'danger');
+});

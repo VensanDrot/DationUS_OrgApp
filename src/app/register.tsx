@@ -142,7 +142,7 @@ export default function Register() {
             </>
           ) : (
             <>
-              <Muted>{t("Complete the required fields and accept the terms to create your account.")}</Muted>
+              {(!first.trim()||!last.trim()||!email.trim()||!password||!agreed||!legal.data||legal.isError) ? <Muted>{t("Complete the required fields and accept the terms to create your account.")}</Muted> : null}
               <ResponsiveFields>
                 <Field
                   label={t("First name")}

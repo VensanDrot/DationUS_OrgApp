@@ -265,7 +265,7 @@ export function WorkspaceHeader({ title }: { title: string }) {
         ) : null}
         {!stackedHeader && (<View style={{ flex: 1, minWidth: 0 }}>
           <Label
-            numberOfLines={1}
+            numberOfLines={2}
             style={{ fontFamily: fonts.semibold, fontSize: 15, lineHeight: 20 }}
           >
             {t(pageTitle)}

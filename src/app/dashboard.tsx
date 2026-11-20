@@ -372,7 +372,7 @@ function Dashboard() {
         </View>
       )}
       <View>
-      <View style={wideControls ? {flex: 1, minWidth: 0} : undefined}><Tabs bordered={false}
+      <View style={wideControls ? {flex: 1, minWidth: 0} : undefined}><Tabs compact={width<640} bordered={false}
         value={tab}
         onChange={setTab}
         items={[

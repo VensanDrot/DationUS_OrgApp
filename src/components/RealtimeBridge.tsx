@@ -1,3 +1,4 @@
+import { recoverRealtime } from "../lib/realtimeRecovery";
 import { refreshTeamAccess } from "../lib/team/refreshAccess";
 import { useEffect, useRef } from "react";
 import { AppState } from "react-native";
@@ -33,6 +34,7 @@ export function RealtimeBridge() {
     }
     let disposed = false;
     let socket: Socket | null = null;
+    let stopRecovery: (() => void) | undefined;
     let refresh: ReturnType<typeof setTimeout> | undefined;
     const invalidate = () => {
       if (refresh) return;
@@ -54,6 +56,7 @@ export function RealtimeBridge() {
       }, 150);
     };
     const connect = () => {
+      stopRecovery?.();
       socket?.disconnect();
       socket = io(origin, {
         path: "/api/customer/realtime",
@@ -61,6 +64,7 @@ export function RealtimeBridge() {
         auth: { mode: "staff", token },
         transports: ["websocket"],
       });
+      stopRecovery = recoverRealtime(socket);
       socket.on("connect", () => {
         invalidate();
         void refreshTeamAccess().catch(() => {});
@@ -93,6 +97,7 @@ export function RealtimeBridge() {
     const listener = AppState.addEventListener("change", (state) => {
       if (state === "active") connect();
       else {
+        stopRecovery?.();
         socket?.disconnect();
         socket = null;
       }
@@ -100,6 +105,7 @@ export function RealtimeBridge() {
     return () => {
       disposed = true;
       listener.remove();
+      stopRecovery?.();
       socket?.disconnect();
       if (refresh) clearTimeout(refresh);
     };

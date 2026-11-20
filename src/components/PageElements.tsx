@@ -152,9 +152,11 @@ export function Tabs<T extends string>({
   onChange,
   items,
   bordered = true,
+  compact = false,
 }: {
   value: T;
   bordered?: boolean;
+  compact?: boolean;
   onChange: (value: T) => void;
   items: { value: T; label: string; count?: number; icon?: ReactNode }[];
 }) {
@@ -221,6 +223,7 @@ export function Tabs<T extends string>({
         style={{
           flexDirection: "row",
           flexGrow: 1,
+          ...(compact?{width:"100%" as const}:{}),
           borderBottomWidth: bordered ? 1 : 0,
           borderColor: colors.border,
           gap: 4,
@@ -245,23 +248,26 @@ export function Tabs<T extends string>({
             aria-selected={value === item.value}
             onPress={() => onChange(item.value)}
             style={{
-              flexShrink: 0,
+              flexShrink: compact?1:0,
+              ...(compact?{flex:1,minWidth:0}:{}),
               flexDirection: "row",
               alignItems: "center",
+              justifyContent: compact?"center":"flex-start",
               gap: 8,
-              paddingHorizontal: 16,
+              paddingHorizontal: compact?8:16,
               minHeight: 44,
               paddingVertical: 12,
               borderBottomWidth: 2,
               borderBottomColor: "transparent",
             }}
           >
-            {item.icon}
+            {!compact && item.icon}
             <Label
               style={{
                 fontFamily: fonts.medium,
                 fontSize: 14,
                 lineHeight: 20,
+                ...(compact?{flexShrink:1,textAlign:"center" as const}:{}),
                 color:
                   value === item.value ? colors.text : colors["text-subtle"],
               }}

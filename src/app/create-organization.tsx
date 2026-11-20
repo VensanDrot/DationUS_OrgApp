@@ -67,6 +67,15 @@ function Form() {
     [message, setMessage] = useState(""),
     [opening, setOpening] = useState(false);
   const [openingTarget,setOpeningTarget]=useState<Href|null>(null);
+  const [slugAvailability,setSlugAvailability]=useState<{slug:string;status:"checking"|"available"|"taken"|"error"}|null>(null);
+  useEffect(()=>{
+    if(step!==1 || organizationSlugError(form.slug))return;
+    let cancelled=false;
+    const timer=setTimeout(()=>{setSlugAvailability({slug:form.slug,status:"checking"});void api.get<{available:boolean}>("/orgs/slug-check",{params:{slug:form.slug}}).then(({data})=>{
+      if(!cancelled)setSlugAvailability({slug:form.slug,status:data.available?"available":"taken"});
+    }).catch(()=>{if(!cancelled)setSlugAvailability({slug:form.slug,status:"error"});});},350);
+    return ()=>{cancelled=true;clearTimeout(timer);};
+  },[step,form.slug,actor]);
   const legal = useQuery({
     queryKey: ["legal-versions"],
     queryFn: async () =>
@@ -232,7 +241,7 @@ function Form() {
   };
   if (created)
     return (
-      <Screen maxWidth={768}>
+      <Screen maxWidth={768} keyboardShouldPersistTaps="always">
         <PageHeader
           title={t("Organization created")}
           description={created.company_name}
@@ -283,8 +292,8 @@ function Form() {
       </Screen>
     );
   return (
-    <Screen maxWidth={768}>
-      <Button variant="ghost" label={t(step>0?"Back":"Back to workspace")} disabled={create.isPending||checking||picking} onPress={()=>{if(step>0)setStep(step-1);else if(router.canGoBack())router.back();else router.replace("/organizations");}} />
+    <Screen maxWidth={768} keyboardShouldPersistTaps="always">
+      <Button variant="ghost" label={t(step>0?"Back":access.organizations.length?"Back to workspace":"Back to organizations")} disabled={create.isPending||checking||picking} onPress={()=>{if(step>0)setStep(step-1);else if(router.canGoBack())router.back();else router.replace("/organizations");}} />
       <PageHeader
         title={t(
           access.organizations.length
@@ -475,6 +484,7 @@ function Form() {
             }}
           />
           <Muted>{form.slug}.dation.us</Muted>
+          {slugAvailability?.slug===form.slug ? <View style={{gap:8}}><Label style={{color:slugAvailability.status==="taken"?colors.danger:colors["text-muted"],fontSize:14}} accessibilityRole={slugAvailability.status==="taken"?"alert":"text"} accessibilityLiveRegion="polite">{t(slugAvailability.status==="checking"?"Checking availability…":slugAvailability.status==="available"?"This web address is available.":slugAvailability.status==="taken"?"That web address is taken. Try another name or add a number.":"Availability could not be checked. Continue to try again.")}</Label>{slugAvailability.status==="taken" ? <Button variant="outline" label={t("Try {{address}}",{address:form.slug.slice(0,48)+"-2"})} onPress={()=>update("slug",form.slug.slice(0,48)+"-2")} /> : null}</View> : null}
           <OptionPicker
             label={t("Primary content language")}
             value={form.language}
