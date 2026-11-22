@@ -97,7 +97,7 @@ function Form({ customer, loadError, retry }: { customer?: CustomerDetail; loadE
         },
   );
   const [active, setActive] = useState(customer?.is_active ?? true);
-  const [sendInvite, setSendInvite] = useState(true);
+  const [sendInvite, setSendInvite] = useState(false);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [draft, setDraft] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -400,7 +400,7 @@ function Form({ customer, loadError, retry }: { customer?: CustomerDetail; loadE
           />
           <Button
             style={{ flex: 1, width: 0 }}
-            label={t(customer ? "Save changes" : "Add customer")}
+            label={t(customer ? "Save changes" : sendInvite && inviteEnabled ? "Add customer and send invitation" : "Add customer")}
             loading={busy}
             disabled={locked || !dirty || !draft.first.trim()}
             onPress={() => void save()}

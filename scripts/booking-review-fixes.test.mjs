@@ -796,7 +796,7 @@ test("quick customer Cancel keeps the draft until explicit discard", () => {
   f.press("Cancel"); f.press("Discard changes"); assert.equal(f.closed, 1);
 });
 
-test("full customer editor sends duplicate override in the backend query only after confirmation", async () => {
+for (const sendInvite of [false, true]) test(`full customer editor preserves explicit invitation consent (${sendInvite}) through duplicate confirmation`, async () => {
   const h = hooks(), deps = common(h), posts = [];
   deps["../lib/customerForm"] = load("src/lib/customerForm.ts");
   deps["../design/theme"] = { useTheme: () => ({ colors: { danger: "red" } }) };
@@ -820,11 +820,16 @@ test("full customer editor sends duplicate override in the backend query only af
   const render = () => h.render(() => TestForm({}));
   find(render(), "Field", "First name").props.onChangeText("Alex");
   nodes(render()).find(n => n.type === "CustomerContactRows" && n.props.kind === "emails").props.onChange([{ value: "alex@example.com", label: "", primary: true }]);
-  find(render(), "Button", "Add customer").props.onPress(); await flush();
+  const invitation = find(render(), "ToggleField", "Email them an invitation now");
+  assert.equal(invitation.props.value, false);
+  if (sendInvite) invitation.props.onChange(true);
+  find(render(), "Button", sendInvite ? "Add customer and send invitation" : "Add customer").props.onPress(); await flush();
+  assert.equal(posts[0][1].send_invite, sendInvite);
   assert.equal(posts[0][2].params, undefined);
   assert.equal(nodes(find(render(), "ScreenFooter")).some(n => n.props?.accessibilityRole === "alert"), false);
   find(render(), "Button", "Create anyway").props.onPress(); await flush();
   assert.equal(posts[1][2].params.force, true);
+  assert.equal(posts[1][1].send_invite, sendInvite);
 });
 
 test("duplicate selection refuses a changed workspace permission", async () => {

@@ -1,3 +1,4 @@
+import { requestLeave } from "../lib/unsavedChanges";
 import { SheetPresence } from "../components/SheetPresence";
 import { SegmentedControl } from "../components/SegmentedControl";
 import { DashboardConfirm } from "../components/DashboardConfirm";
@@ -298,7 +299,7 @@ function Dashboard() {
           {heading("Upcoming appointments")}
           <Muted>{t("The next pending and confirmed bookings across the selected branches.")}</Muted>
         </View>
-        <Button variant="ghost" size="sm" label={t("View calendar")} onPress={() => router.push("/bookings")} />
+        <Button variant="ghost" size="sm" label={t("View calendar")} onPress={() => requestLeave(() => router.replace("/bookings"))} />
       </View>
       {!today.data?.upcoming.length && (
         <View style={{ gap: 8, paddingVertical: 32, alignItems: "center" }}>
@@ -358,7 +359,7 @@ function Dashboard() {
               label={t("Go to Bookings")}
               style={{ alignSelf: "stretch", width: wideControls ? undefined : "100%" }}
               leading={<CalendarClock size={16} color="#fff" />}
-              onPress={() => router.push("/bookings")}
+              onPress={() => requestLeave(() => router.replace("/bookings"))}
             />
           </>
         }
@@ -367,7 +368,7 @@ function Dashboard() {
         <View style={{ alignItems: "flex-end" }}>
           <Button secondary label={t("Bookings")}
             leading={<CalendarClock size={16} color={colors.text} />}
-            onPress={() => router.push("/bookings")}
+            onPress={() => requestLeave(() => router.replace("/bookings"))}
             style={{ maxWidth: "100%" }} />
         </View>
       )}

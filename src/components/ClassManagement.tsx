@@ -139,6 +139,7 @@ export function ClassActions({
             label: "Capacity",
             type: "number",
             initial: String(s.capacity),
+            helperText: "Capacity must be a whole number from 2 to 10,000.",
             required: true,
           },
           {
@@ -315,7 +316,7 @@ export function ClassActions({
                 cutoff > 525600
               )
                 throw new LocalValidationError(
-                  t("Check capacity, attendance, and cutoff values."),
+                  t("Capacity must be a whole number from 2 to 10,000.") + " " + t("Capacity cannot be lower than reserved and held places.") + " " + t("Check capacity, attendance, and cutoff values."),
                 );
               return api.patch(url, {
                 capacity,
@@ -967,7 +968,7 @@ export function ClassScheduler({
             <Field
               key={f.label}
               label={t(f.label)}
-              helperText={f.label === "Close bookings before class starts (minutes)" ? t("0 = accept bookings until the class starts. 30 = close bookings 30 minutes before it starts.") : undefined}
+              helperText={f.label === "Capacity" ? t("Capacity must be a whole number from 2 to 10,000.") : f.label === "Close bookings before class starts (minutes)" ? t("0 = accept bookings until the class starts. 30 = close bookings 30 minutes before it starts.") : undefined}
               value={f.value}
               onChangeText={(v) => {
                 f.set(v);

@@ -20,6 +20,7 @@ const labels: Record<string, string> = {
   RECOVERY: "Unresolved closures",
   MESSAGE: "Failed messages",
   FOLLOW_UP: "Customer follow-up",
+  ACCOUNT_LINK: "Account connections",
   WAITLIST: "Live waitlist offers",
 };
 const actions: Record<string, string> = {
@@ -28,6 +29,7 @@ const actions: Record<string, string> = {
   RECOVERY: "Resolve closure",
   MESSAGE: "Review messages",
   FOLLOW_UP: "View customer",
+  ACCOUNT_LINK: "View customer",
   WAITLIST: "View waitlist",
 };
 type Item = {

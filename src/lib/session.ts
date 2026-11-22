@@ -346,6 +346,7 @@ api.interceptors.response.use(
 export function errorText(error: unknown, fallback: string) {
   if (isAxiosError(error)) {
     const data = error.response?.data;
+    if (error.response?.status === 403 && (!data?.error || /permission/i.test(data.error))) return translate("Access is restricted. Ask an organization administrator to review your role permissions and assigned branches.");
     if (typeof data?.issues?.[0]?.message === "string")
       return data.issues[0].message;
     return typeof data?.error === "string" ? data.error : fallback;

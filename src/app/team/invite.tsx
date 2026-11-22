@@ -50,8 +50,8 @@ function Content() {
     [first, setFirst] = useState(""),
     [last, setLast] = useState(""),
     [message, setMessage] = useState(""),
-    [asStaff, setAsStaff] = useState(canStaff),
-    [asWorker, setAsWorker] = useState(!canStaff),
+    [asStaff, setAsStaff] = useState(false),
+    [asWorker, setAsWorker] = useState(false),
     [role, setRole] = useState(""),
     [profession, setProfession] = useState(""),
     [staffBranches, setStaffBranches] = useState<BranchChoice[]>([]),
@@ -91,8 +91,8 @@ function Content() {
     "",
     "",
     "",
-    canStaff,
-    !canStaff,
+    false,
+    false,
     "",
     "",
     [],
@@ -172,6 +172,20 @@ function Content() {
         style={{ flexDirection: width >= 1280 ? "row" : "column", gap: 24 }}
       >
         <View style={{ flex: 3, minWidth: 0, gap: 20 }}>
+          <Card><Heading>{t("Choose access")}</Heading><Muted>{t("Select staff access, booking access, or both. Nothing is selected by default.")}</Muted>
+            <ToggleField
+              label={t("Staff — administration access")}
+              value={asStaff}
+              disabled={!canStaff || save.isPending}
+              onChange={setAsStaff}
+            />
+            <ToggleField
+              label={t("Worker — accepts bookings")}
+              value={asWorker}
+              onChange={setAsWorker}
+              disabled={save.isPending}
+            />
+          </Card>
           <Card>
             <Heading>{t("Identity")}</Heading>
             <Field
@@ -205,12 +219,7 @@ function Content() {
             <Muted>
               {t("Give this person a login and admin dashboard access.")}
             </Muted>
-            <ToggleField
-              label={t("Staff — administration access")}
-              value={asStaff}
-              disabled={!canStaff || save.isPending}
-              onChange={setAsStaff}
-            />
+
             {!canStaff && (
               <Muted>
                 {t("Assign role permission is required when inviting staff.")}
@@ -269,12 +278,7 @@ function Content() {
                 "Show them on the public booking page so customers can book with them.",
               )}
             </Muted>
-            <ToggleField
-              label={t("Worker — accepts bookings")}
-              value={asWorker}
-              onChange={setAsWorker}
-              disabled={save.isPending}
-            />
+
             {asWorker && (
               <>
                 <Field

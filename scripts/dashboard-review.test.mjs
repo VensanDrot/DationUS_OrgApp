@@ -40,6 +40,7 @@ const colors = {
   danger: "#f00",
 };
 const common = {
+  "../lib/unsavedChanges": { requestLeave: action => action() },
   "react/jsx-runtime": { jsx, jsxs: jsx },
   "react-native": { View: "View", Pressable: "Pressable", useWindowDimensions: () => ({ width: 390, fontScale: 1 }) },
   "../design/theme": { useTheme: () => ({ colors }), fonts: {} },
@@ -121,6 +122,7 @@ for (const billing of [true, false])
         error: null,
       };
     };
+    const navigations = [];
     const org = { id: "org-a" },
       user = { id: "user-a" };
     const { default: Page } = load("src/app/dashboard.tsx", {
@@ -133,7 +135,8 @@ for (const billing of [true, false])
       },
       "lucide-react-native": { CircleHelp: "Help" },
       "@tanstack/react-query": { useQuery, useQueryClient: () => client },
-      "expo-router": { router: { push() {} } },
+      "../lib/unsavedChanges": { requestLeave: action => action() },
+      "expo-router": { router: { replace(path) { navigations.push(path); }, push() { throw new Error("Use the sidebar route replacement for dashboard shortcuts"); } } },
       "date-fns": { format, subDays },
       "../components/DashboardConfirm": {
         DashboardConfirm: "DashboardConfirm",
@@ -183,6 +186,8 @@ for (const billing of [true, false])
       assert.equal(header, undefined, "phone dashboard does not repeat the workspace title");
       const shortcut = nodes(dashboard).find((n) => n.type === "Button" && n.props.label === "Bookings");
       assert.ok(shortcut, "phone retains a direct Bookings shortcut");
+      shortcut.props.onPress();
+      assert.deepEqual(navigations, ["/bookings"]);
       assert.equal(shortcut.props.secondary, true, "navigation does not compete with dashboard content");
       const refreshButton = nodes(dashboard).find(
         (n) => n.props.label === "Refresh",

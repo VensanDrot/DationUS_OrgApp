@@ -20,6 +20,7 @@ const labels: Record<string, string> = {
   RECOVERY: "Unresolved closures",
   MESSAGE: "Failed messages",
   FOLLOW_UP: "Customer follow-up",
+  ACCOUNT_LINK: "Account connections",
   WAITLIST: "Live waitlist offers",
 };
 const icons = {
@@ -28,6 +29,7 @@ const icons = {
   RECOVERY: CalendarX2,
   MESSAGE: MailWarning,
   FOLLOW_UP: Users,
+  ACCOUNT_LINK: Users,
   WAITLIST: CalendarClock,
 };
 export function AttentionNotifications({

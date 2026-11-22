@@ -290,7 +290,7 @@ function Content() {
                     <Card style={{ padding: 0, borderRadius: 8, gap: 0 }}>
                       <View style={{ padding: 20, gap: 4, borderBottomWidth: 1, borderColor: colors.border }}>
                         <Label style={{fontSize:14,fontWeight:"600"}}>{t("Access by area")}</Label>
-                        <Muted style={{fontSize:12,lineHeight:20}}>{t("Actions automatically include their required view access. Turning view access off also removes connected actions.")}</Muted>
+                        <Muted style={{fontSize:12,lineHeight:20}}>{t("Actions automatically include their required view access. Turning view access off also removes connected actions.")} {t("Booking screens use View branches, View workers and View services. Creating bookings also needs View customers. Ask an administrator to update the role and check branch assignments.")}</Muted>
                       </View>
                       {catalog.data ? (
                         <RolePermissions

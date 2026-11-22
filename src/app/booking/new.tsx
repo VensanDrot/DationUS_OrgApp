@@ -594,6 +594,9 @@ function NewBooking({
                 />
               </>
             ) : null}
+            {availability.data && !availability.isFetching && !availability.isError && !availability.data.workers.some(w => w.status === "AVAILABLE" && w.slots_count > 0) && (
+              <Muted>{t(availability.data.workers.length ? "No workers have an available time on this date. Choose another date or review their schedules." : "No eligible workers are assigned to this service at this branch. Accept the team invitation and assign an active worker before booking.")}</Muted>
+            )}
             <Choice
               label={t("Worker")}
               placeholder={t(!service ? "Choose service first" : "Choose worker")}
