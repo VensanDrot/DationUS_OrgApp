@@ -7,11 +7,13 @@ import type { Paginated } from "../../types/pagination.types";
 export type BranchChoice = { id: string; label: string };
 export function BranchSelection({
   orgId,
+  primaryFirst,
   value,
   onChange,
   disabled = false,
 }: {
   orgId: string;
+  primaryFirst: boolean;
   value: BranchChoice[];
   onChange: (v: BranchChoice[]) => void;
   disabled?: boolean;
@@ -26,7 +28,7 @@ export function BranchSelection({
         >
           <Label style={{ flex: 1 }}>
             {branch.label}
-            {index === 0 ? ` · ${t("Primary")}` : ""}
+            {primaryFirst && index === 0 ? ` · ${t("Primary")}` : ""}
           </Label>
           <Button
             variant="ghost"

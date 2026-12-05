@@ -148,6 +148,8 @@
   "Their historical records are preserved.": "Se conserva su historial.",
   "Worker saved": "Profesional guardado",
   "Worker update failed": "No se pudo actualizar el profesional",
+  "Invitation saved": "Invitación guardada",
+  "The invitation was saved, but email delivery could not be confirmed. Use Resend invite to try again.": "La invitación se guardó, pero no se pudo confirmar la entrega del correo. Usa la opción de reenviar la invitación para volver a intentarlo.",
   "Invitation sent": "Invitación enviada",
   "Invitation sent again": "Invitación reenviada",
   "Invitation wasn't sent": "No se pudo enviar la invitación",

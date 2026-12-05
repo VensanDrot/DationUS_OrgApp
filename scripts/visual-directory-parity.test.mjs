@@ -51,7 +51,11 @@ test('team card shortcuts preserve self-access, branch, status and permission re
  assert.equal(teamShortcutAllowed({...org,branch_scope:['a']},'me','worker',person,'remove'),false);
  assert.equal(teamShortcutAllowed({...org,effective_permissions:[]},'me','worker',person,'toggle'),false);
  assert.equal(teamShortcutAllowed(org,'me','worker',person,'resend'),false);
- assert.equal(teamShortcutAllowed(org,'me','worker',{...person,invite_status:'PENDING'},'resend'),true);
+ assert.equal(teamShortcutAllowed(org,'me','worker',{...person,invite_status:'PENDING',invite_requires_staff_grant:false},'resend'),true);
+ assert.equal(teamShortcutAllowed(org,'me','worker',{...person,invite_status:'PENDING',invite_requires_staff_grant:true},'resend'),false);
+ const pending={...person,invite_status:'PENDING'};
+ assert.equal(teamShortcutAllowed({...org,effective_permissions:['INVITE_WORKER']},'me','staff',pending,'resend'),false);
+ assert.equal(teamShortcutAllowed({...org,effective_permissions:['INVITE_WORKER','ASSIGN_ROLE']},'me','staff',pending,'resend'),true);
  assert.equal(teamShortcutAllowed(org,'me','worker',person,'save'),false);
 });
 

@@ -45,10 +45,8 @@ export function assignableRoles(roles: OrgRole[], org: Organization) {
   return roles.filter(
     (role) =>
       role.is_active &&
-      (org.role.name === "ORG_OWNER" ||
-        (role.name !== "ORG_OWNER" &&
-          role.permissions.every((p) =>
-            org.effective_permissions.includes(p),
-          ))),
+      org.effective_permissions.includes("ASSIGN_ROLE") &&
+      (role.name !== "ORG_OWNER" || (org.role.name === "ORG_OWNER" && org.branch_scope === null)) &&
+      role.permissions.every(permission => org.effective_permissions.includes(permission)),
   );
 }

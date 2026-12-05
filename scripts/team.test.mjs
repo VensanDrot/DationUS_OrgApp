@@ -53,7 +53,8 @@ test("staff role choices cannot grant permissions the actor lacks or offer retir
   ];
   const org = {
     role: { name: "MANAGER" },
-    effective_permissions: ["VIEW_WORKERS"],
+    effective_permissions: ["VIEW_WORKERS", "ASSIGN_ROLE"],
+    branch_scope: null,
   };
   assert.equal(
     assignableRoles(roles, org)
@@ -61,8 +62,10 @@ test("staff role choices cannot grant permissions the actor lacks or offer retir
       .join(","),
     "view",
   );
+  assert.deepEqual([...assignableRoles(roles, {...org,effective_permissions:["VIEW_WORKERS"]})], []);
+  assert.equal(assignableRoles(roles,{...org,role:{name:"ORG_OWNER"},branch_scope:["A"]}).some(r=>r.id==="owner"),false);
   assert.equal(
     assignableRoles(roles, { ...org, role: { name: "ORG_OWNER" } }).length,
-    3,
+    2,
   );
 });

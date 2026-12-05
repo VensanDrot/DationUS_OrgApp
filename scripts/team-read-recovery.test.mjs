@@ -3,14 +3,16 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import ts from 'typescript';
 import {readFileSync} from 'node:fs';
-const jsx=(type,props)=>({type,props});
+const profile = {};
+vm.runInNewContext(ts.transpileModule(readFileSync('src/lib/team/profile.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{exports:profile});
+const jsx=(type,props,key)=>({type,props,key});
 const nodes=n=>Array.isArray(n)?n.flatMap(nodes):n?.props?[n,...nodes(n.props.children)]:[];
 function fixture(detail=false) {
  const query={data:detail?{id:'person',user:{first_name:'Long',last_name:'Name'},branches:[],permissions:[]}: {members:{items:[{id:'person'}]},workers:{items:[]}},isPending:false,error:null,refetch(){query.retries=(query.retries??0)+1;}};
  const roles={data:[],isPending:false,error:null,refetch(){roles.retried=true;}};
  const org={id:'org'},actor={id:'user'};
  const depth=detail?'../../..':'../..';
- const deps={
+ const deps={'../../../lib/team/profile':profile,
  react:{useState:v=>[typeof v==='function'?v():v,()=>{}],useEffect(){}},
  'react/jsx-runtime':{jsx,jsxs:jsx},'react-native':{View:'View',Image:'Image',Pressable:'Pressable'},
  axios:{isAxiosError:e=>!!e?.isAxiosError},'expo-router':{useLocalSearchParams:()=>({}),router:{}},
@@ -46,9 +48,21 @@ for(const kind of ['worker','staff']) {
   const f=fixture(true);f.query.error=Error('Offline');const n=f.render(kind);
   assert.ok(n.some(x=>x.props.person===f.query.data));assert.ok(n.some(x=>x.type==='ErrorState'));
  });
- for(const status of [401,403]) test(`${kind} cached detail hidden after ${status}`,()=>{
+ for(const status of [401,403,404]) test(`${kind} cached detail hidden after ${status}`,()=>{
   const f=fixture(true);f.query.error=Object.assign(Error('Denied'),{isAxiosError:true,response:{status}});
   const n=f.render(kind);assert.equal(n.some(x=>x.props.person),false);assert.ok(n.some(x=>x.type==='ErrorState'));
   f.query.error=null;assert.ok(f.render(kind).some(x=>x.props.person));
  });
 }
+
+test('equivalent worker refresh preserves the editor while a changed record gets a fresh draft', () => {
+ const f = fixture(true);
+ const editorKey = () => f.render().find(node => node.props.person === f.query.data).key;
+ const original = editorKey();
+ assert.ok(original);
+ f.query.dataUpdatedAt = 2;
+ f.query.data = {...f.query.data, avatar_url: 'renewed-photo-url'};
+ assert.equal(editorKey(), original);
+ f.query.data = {...f.query.data, profession: 'Updated profession'};
+ assert.notEqual(editorKey(), original);
+});

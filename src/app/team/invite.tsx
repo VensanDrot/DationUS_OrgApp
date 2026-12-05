@@ -1,3 +1,4 @@
+import { inviteDelivery } from "../../lib/team/inviteDelivery";
 import { View, useWindowDimensions } from "react-native";
 import { ResponsiveFields } from "../../components/ResponsiveFields";
 import { PageBackLink } from "../../components/PageBackLink";
@@ -19,7 +20,7 @@ import {
   type BranchChoice,
 } from "../../components/team/BranchSelection";
 import { useOrganization, permits } from "../../lib/organizations";
-import { api, errorText } from "../../lib/session";
+import { api, errorText, useSession } from "../../lib/session";
 import { useT } from "../../lib/i18n";
 import { useTheme } from "../../design/theme";
 import { useUnsavedChanges } from "../../hooks/useUnsavedChanges";
@@ -32,9 +33,10 @@ import type { OrgRole } from "../../types/permissions.types";
 import type { InviteTeamMemberPayload } from "../../types/team.types";
 export default function Invite() {
   const org = useOrganization((s) => s.organization);
+  const actorId = useSession(s => s.user?.id);
   return (
     <OrganizationGate permissions={["INVITE_WORKER", "VIEW_WORKERS"]}>
-      {org && <Content key={org.id} />}
+      {org && <Content key={JSON.stringify([org.id, actorId, org.branch_scope && [...org.branch_scope].sort()])} />}
     </OrganizationGate>
   );
 }
@@ -65,10 +67,12 @@ function Content() {
   });
   const available = assignableRoles(roles.data ?? [], org),
     selected = available.find((r) => r.id === role);
+  const branchAccessMissing = !canBranches && (asWorker ||
+    (asStaff && (staffBranches.length > 0 || needsBranch(selected?.name, org.branch_scope))));
   const submitting = useRef(false);
   const save = useMutation({
-    mutationFn: async (body: InviteTeamMemberPayload) =>
-      (await api.post(`/orgs/${org.id}/team/invite`, body)).data,
+    mutationFn: (body: InviteTeamMemberPayload) =>
+      inviteDelivery(api.post(`/orgs/${org.id}/team/invite`, body)),
     onSettled: () => { submitting.current = false; },
     onSuccess: () => {
       void cache.invalidateQueries({ queryKey: ["org", org.id] });
@@ -104,7 +108,7 @@ function Content() {
   );
 
   const submit = () => {
-    if (submitting.current || save.isPending || save.isSuccess || (asStaff && (roles.isPending || roles.error))) return;
+    if (submitting.current || save.isPending || save.isSuccess || branchAccessMissing || (asStaff && (!canStaff || roles.isPending || roles.error))) return;
     setError("");
     if (!email.trim() || !first.trim() || !last.trim()) {
       setError("Email, first name, and last name are required.");
@@ -148,8 +152,8 @@ function Content() {
     return (
       <Screen>
         <PageHeader
-          title={t("Invitation sent")}
-          description={t("An invitation was emailed to {{email}}.", {
+          title={save.data === "saved" ? t("Invitation saved") : t("Invitation sent")}
+          description={save.data === "saved" ? t("The invitation was saved, but email delivery could not be confirmed. Use Resend invite to try again.") : t("An invitation was emailed to {{email}}.", {
             email: email.trim(),
           })}
         />
@@ -176,7 +180,7 @@ function Content() {
             <ToggleField
               label={t("Staff — administration access")}
               value={asStaff}
-              disabled={!canStaff || save.isPending}
+              disabled={(!canStaff && !asStaff) || save.isPending}
               onChange={setAsStaff}
             />
             <ToggleField
@@ -240,13 +244,14 @@ function Content() {
                     label={t("Role")}
                     disabled={save.isPending || roles.isPending}
                     value={role}
-                    onChange={setRole}
+                    onChange={id => { setRole(id); if (available.find(role => role.id === id)?.name === "ORG_OWNER") setStaffBranches([]); }}
                     options={available.map((r) => ({
                       value: r.id,
                       label: t(humanizeRole(r.name)),
                     }))}
                   />
                 )}
+                {selected?.name !== "ORG_OWNER" && <>
                 <Label>
                   {t(
                     needsBranch(selected?.name, org.branch_scope)
@@ -257,6 +262,7 @@ function Content() {
                 {canBranches ? (
                   <BranchSelection
                     orgId={org.id}
+                    primaryFirst={false}
                     value={staffBranches}
                     onChange={setStaffBranches}
                     disabled={save.isPending}
@@ -267,7 +273,7 @@ function Content() {
                       "View branches permission is required to change branch assignments.",
                     )}
                   </Muted>
-                )}
+                )}</>}
               </>
             )}
           </Card>
@@ -292,6 +298,7 @@ function Content() {
                 {canBranches ? (
                   <BranchSelection
                     orgId={org.id}
+                    primaryFirst
                     value={workerBranches}
                     onChange={setWorkerBranches}
                     disabled={save.isPending}
@@ -366,7 +373,7 @@ function Content() {
             <Button
               label={t("Send invitation")}
               loading={save.isPending}
-              disabled={(!asStaff && !asWorker) || save.isPending || (asStaff && (roles.isPending || !!roles.error))}
+              disabled={(!asStaff && !asWorker) || branchAccessMissing || save.isPending || (asStaff && (!canStaff || roles.isPending || !!roles.error))}
               onPress={submit}
             />
           </Card>

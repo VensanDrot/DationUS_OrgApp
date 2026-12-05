@@ -148,6 +148,8 @@
   "Their historical records are preserved.": "Their historical records are preserved.",
   "Worker saved": "Worker saved",
   "Worker update failed": "Worker update failed",
+  "Invitation saved": "Invitation saved",
+  "The invitation was saved, but email delivery could not be confirmed. Use Resend invite to try again.": "The invitation was saved, but email delivery could not be confirmed. Use Resend invite to try again.",
   "Invitation sent": "Invitation sent",
   "Invitation sent again": "Invitation sent again",
   "Invitation wasn't sent": "Invitation wasn't sent",

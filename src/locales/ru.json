@@ -148,6 +148,8 @@
   "Their historical records are preserved.": "Исторические записи сохранены.",
   "Worker saved": "Мастер сохранён",
   "Worker update failed": "Не удалось обновить мастера",
+  "Invitation saved": "Приглашение сохранено",
+  "The invitation was saved, but email delivery could not be confirmed. Use Resend invite to try again.": "Приглашение сохранено, но подтвердить доставку письма не удалось. Попробуйте отправить приглашение повторно.",
   "Invitation sent": "Приглашение отправлено",
   "Invitation sent again": "Приглашение отправлено повторно",
   "Invitation wasn't sent": "Не удалось отправить приглашение",

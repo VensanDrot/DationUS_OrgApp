@@ -24,6 +24,7 @@ export interface MemberSummary {
 }
 
 export interface WorkerSummary {
+  invite_requires_staff_grant: boolean | null;
   id: string;
   profession: string | null;
   is_active: boolean;
@@ -45,7 +46,6 @@ export interface WorkerSummary {
 
 export interface LatestInvite {
   id: string;
-  email: string;
   expires_at: string;
   accepted_at: string | null;
   declined_at: string | null;
@@ -74,6 +74,7 @@ export interface Member {
 }
 
 export interface Worker {
+  invite_requires_staff_grant: boolean | null;
   id: string;
   profession: string | null;
   about: string | null;

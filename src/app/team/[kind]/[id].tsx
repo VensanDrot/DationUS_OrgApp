@@ -1,7 +1,8 @@
+import { inviteDelivery } from "../../../lib/team/inviteDelivery";
 import { isAxiosError } from "axios";
 import { WorkerPermissions } from "../../../components/team/WorkerPermissions";
 import { WorkerInvitationBanner } from "../../../components/team/WorkerInvitationBanner";
-import { profileBranches } from "../../../lib/team/profile";
+import { profileBranches, profileSnapshot } from "../../../lib/team/profile";
 import { TranslationStatusNotice } from "../../../components/TranslationStatusNotice";
 import { TabPanel } from "../../../components/TabPanel";
 import { Scissors } from "lucide-react-native";
@@ -78,6 +79,7 @@ function Content({ kind, id }: { kind: "staff" | "worker"; id: string }) {
   const org = useOrganization((s) => s.organization)!,
     t = useT(),
     [tab, setTab] = useState("profile");
+  const [inviteNotice, setInviteNotice] = useState("");
   const actorId = useSession((s) => s.user?.id);
   const accessContext = {
     actorId,
@@ -105,7 +107,7 @@ function Content({ kind, id }: { kind: "staff" | "worker"; id: string }) {
     enabled:
       kind === "staff" && tab === "history" && permits(org, ["VIEW_ROLES"]),
   });
-  const accessDenied = isAxiosError(query.error) && [401, 403].includes(query.error.response?.status ?? 0);
+  const accessDenied = isAxiosError(query.error) && [401, 403, 404].includes(query.error.response?.status ?? 0);
   const person = accessDenied ? undefined : query.data;
   const header = (actions?: ReactNode) => (<>
       <PageBackLink href="/team" label="Team" />
@@ -122,6 +124,7 @@ function Content({ kind, id }: { kind: "staff" | "worker"; id: string }) {
             : "Change role and branch scope.",
         )}
       />
+      {inviteNotice && <Label accessibilityRole="alert">{t(inviteNotice)}</Label>}
       {kind === "worker" &&
       person &&
       canManagePhotos(org, "workers", id, (person as Worker).branches) ? (
@@ -160,7 +163,7 @@ function Content({ kind, id }: { kind: "staff" | "worker"; id: string }) {
           ]}
         />
       )}
-      {kind === "worker" && person && "permissions" in person ? <WorkerInvitationBanner worker={person}/> : null}
+      {kind === "worker" && person && "permissions" in person ? <WorkerInvitationBanner worker={person} onNotice={setInviteNotice}/> : null}
     </>);
   const readError = query.error ? <ErrorState
     message={errorText(query.error, t("Unable to load. Try again."))}
@@ -229,23 +232,25 @@ function Content({ kind, id }: { kind: "staff" | "worker"; id: string }) {
         ) : tab === "permissions" && "role" in person ? (
           <MemberPermissions memberId={person.id} />
         ) : tab === "permissions" && "permissions" in person ? (
-          <WorkerPermissions key={query.dataUpdatedAt} worker={person} />
+          <WorkerPermissions key={profileSnapshot(person)} worker={person} />
         ) : (
-          <Editor key={query.dataUpdatedAt} person={person} kind={kind} />
+          <Editor key={profileSnapshot(person)} onInviteNotice={setInviteNotice} person={person} kind={kind} />
         ))
       ));
   if (kind === "worker" && person) return (
-    <Screen>{readError}<Editor key={query.dataUpdatedAt} person={person} kind={kind} renderHeader={header} activeTab={tab} secondaryContent={panel}/></Screen>
+    <Screen>{readError}<Editor key={profileSnapshot(person)} onInviteNotice={setInviteNotice} person={person} kind={kind} renderHeader={header} activeTab={tab} secondaryContent={panel}/></Screen>
   );
   return <Screen>{header()}{person ? readError : null}<TabPanel value={tab} style={{gap:24}}>{panel}</TabPanel></Screen>;
 }
 function Editor({
+  onInviteNotice,
   person,
   kind,
   renderHeader,
   activeTab = "profile",
   secondaryContent,
 }: {
+  onInviteNotice: (message: string) => void;
   activeTab?: string;
   secondaryContent?: ReactNode;
   renderHeader?: (actions: ReactNode) => ReactNode;
@@ -303,9 +308,10 @@ function Editor({
   const [permissionReset, setPermissionReset] = useState(0);
   const roleChanging = staff && roleId !== person.role.id;
   const originalBranches = profileBranches(person.branches).map(b=>b.id);
-  const branchChanged =
-    JSON.stringify(branches.map((b) => b.id)) !==
-    JSON.stringify(originalBranches);
+  const selectedBranches = branches.map(branch => branch.id);
+  // Only worker assignments give the first branch a distinct meaning.
+  const branchChanged = (!staff && selectedBranches[0] !== originalBranches[0]) ||
+    JSON.stringify([...selectedBranches].sort()) !== JSON.stringify([...originalBranches].sort());
   const dirty = staff
     ? roleChanging || branchChanged || !!permissionDraft?.dirty
     : branchChanged ||
@@ -344,6 +350,7 @@ function Editor({
       state.mode !== "management" ||
       current?.id !== org.id ||
       !permits(current, [permission]) ||
+      (confirm === "resend" && !teamShortcutAllowed(current, actor?.id, kind, person, "resend")) ||
       (staff && person.user.id === actor?.id && confirm !== "resend")
     )
       throw new Error(t("Your access changed. Refresh and try again."));
@@ -356,6 +363,8 @@ function Editor({
       )
     )
       throw new Error(t("Your access changed. Refresh and try again."));
+    if (confirm === "save" && branchChanged && !permits(current, ["VIEW_BRANCHES"]))
+      throw new Error(t("View branches permission is required to change branch assignments."));
     if (
       staff &&
       confirm === "save" &&
@@ -371,7 +380,7 @@ function Editor({
         throw new Error(t("Refresh before making further changes."));
       const current = (await api.get<Person>(base)).data;
       assertAccess();
-      if (JSON.stringify(current) !== JSON.stringify(person))
+      if (profileSnapshot(current) !== profileSnapshot(person))
         throw new Error(t("This record changed. Refresh and try again."));
       if (
         staff &&
@@ -382,9 +391,7 @@ function Editor({
         throw new Error(t("Review the permission changes before saving."));
       writeStarted.current = true;
       if (confirm === "resend")
-        return api.post(
-          `/orgs/${org.id}/team/invites/${person.latest_invite!.id}/resend`,
-        );
+        return inviteDelivery(api.post(`/orgs/${org.id}/team/invites/${person.latest_invite!.id}/resend`));
       if (confirm === "remove")
         return api.delete(base, { data: { reason: reason.trim() || null } });
       if (confirm === "toggle")
@@ -396,7 +403,7 @@ function Editor({
         return api.patch(base, {
           ...(roleChanging ? { role_id: roleId } : {}),
           ...(branchChanged ? { branch_ids: branches.map((b) => b.id) } : {}),
-          ...(permissionDraft?.roleId === roleId &&
+          ...(selectedRole?.name !== "ORG_OWNER" && permissionDraft?.roleId === roleId &&
           (permissionDraft.dirty || roleChanging) &&
           permits(org, ["VIEW_ROLES", "ASSIGN_ROLE"])
             ? { permission_overrides: permissionDraft.overrides }
@@ -406,11 +413,11 @@ function Editor({
           confirm_role_change_clears_overrides: roleChanging && ack,
         });
       return api.patch(base, {
-        profession: profession.trim() || null,
-        about: about.trim() || null,
-        show_on_booking: show,
-        accepts_tips: tips,
-        enable_sms: sms,
+        ...(profession !== (person.profession ?? "") ? { profession: profession.trim() || null } : {}),
+        ...(about !== (person.about ?? "") ? { about: about.trim() || null } : {}),
+        ...(org.branch_scope == null && show !== person.show_on_booking ? { show_on_booking: show } : {}),
+        ...(tips !== person.accepts_tips ? { accepts_tips: tips } : {}),
+        ...(sms !== person.enable_sms ? { enable_sms: sms } : {}),
         ...(branchChanged ? { branch_ids: branches.map((b) => b.id) } : {}),
       });
     },
@@ -422,7 +429,7 @@ function Editor({
     onSettled: () => {
       flight.current = false;
     },
-    onSuccess: async () => {
+    onSuccess: async (result) => {
       if (
         useSession.getState().user?.id !== actor?.id ||
         useOrganization.getState().organization?.id !== org.id
@@ -430,7 +437,11 @@ function Editor({
         return;
       const removed = confirm === "remove";
       setConfirm(null);
-      setNotice("Changes saved.");
+      if (confirm === "resend") {
+        onInviteNotice(result === "saved"
+          ? "The invitation was saved, but email delivery could not be confirmed. Use Resend invite to try again."
+          : "Invitation sent");
+      } else setNotice("Changes saved.");
       // Invalidation reloads the successful record only; no optimistic staff access changes.
       await cache.invalidateQueries({
         queryKey: ["org", org.id],
@@ -459,6 +470,7 @@ function Editor({
   }
   const open = (next: NonNullable<typeof confirm>) => {
     action.reset();
+    if (next === "resend") onInviteNotice("");
     setError("");
     setReason("");
     setAck(false);
@@ -467,7 +479,7 @@ function Editor({
   const review = () => {
     setError("");
     if (
-      (!staff || needsBranch(selectedRole?.name, org.branch_scope)) &&
+      (staff ? needsBranch(selectedRole?.name ?? person.role.name, org.branch_scope) : branchChanged) &&
       !branches.length
     ) {
       setError(
@@ -572,7 +584,7 @@ function Editor({
                       !permits(org, ["ASSIGN_ROLE"]) ||
                       action.isPending
                     }
-                    onChange={setRoleId}
+                    onChange={id => { setRoleId(id); if (available.find(role => role.id === id)?.name === "ORG_OWNER") setBranches([]); }}
                     options={[
                       ...available,
                       ...(!available.some((r) => r.id === person.role.id)
@@ -630,6 +642,7 @@ function Editor({
             (!staff || selectedRole?.name !== "ORG_OWNER") ? (
               <BranchSelection
                 orgId={org.id}
+                primaryFirst={!staff}
                 value={branches}
                 onChange={setBranches}
                 disabled={action.isPending}
@@ -653,7 +666,7 @@ function Editor({
                 description={t("Customers can pick this worker when booking.")}
                 value={show}
                 onChange={setShow}
-                disabled={!editable || action.isPending}
+                disabled={org.branch_scope != null || !editable || action.isPending}
               />
               <ToggleField
                 label={t("Accepts tips")}
@@ -693,7 +706,7 @@ function Editor({
             <Heading>{t("Actions")}</Heading>
             {staff && person.latest_invite &&
               person.invite_status !== "ACCEPTED" &&
-              permits(org, ["INVITE_WORKER"]) && (
+              teamShortcutAllowed(org, actor?.id, kind, person, "resend") && (
                 <>
                   <Muted>
                     {t("Last sent")}:{" "}
